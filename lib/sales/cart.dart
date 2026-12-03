@@ -22,8 +22,9 @@ class Cart extends ChangeNotifier {
   int get subtotal => _lines.fold(0, (s, l) => s + l.amount);
   int get total => (subtotal - discount.clamp(0, subtotal));
 
-  int quantityOf(String productId) =>
-      _lines.where((l) => l.product.id == productId).fold(0, (s, l) => s + l.quantity);
+  int quantityOf(String productId) => _lines
+      .where((l) => l.product.id == productId)
+      .fold(0, (s, l) => s + l.quantity);
 
   void add(Product p) {
     final i = _lines.indexWhere((l) => l.product.id == p.id);
@@ -57,13 +58,14 @@ class Cart extends ChangeNotifier {
   }
 
   List<CheckoutLine> toCheckoutLines() => [
-        for (final l in _lines)
-          CheckoutLine(
-              productId: l.product.id,
-              name: l.product.name,
-              unitPrice: l.product.price,
-              quantity: l.quantity),
-      ];
+    for (final l in _lines)
+      CheckoutLine(
+        productId: l.product.id,
+        name: l.product.name,
+        unitPrice: l.product.price,
+        quantity: l.quantity,
+      ),
+  ];
 
   void clear() {
     _lines.clear();
@@ -81,7 +83,9 @@ Set<String> descendantIds(String rootId, List<Category> all) {
   while (added) {
     added = false;
     for (final c in all) {
-      if (c.parentId != null && result.contains(c.parentId) && result.add(c.id)) {
+      if (c.parentId != null &&
+          result.contains(c.parentId) &&
+          result.add(c.id)) {
         added = true;
       }
     }

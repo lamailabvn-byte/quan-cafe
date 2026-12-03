@@ -24,24 +24,44 @@ typedef _StartDocNative = Uint32 Function(IntPtr, Uint32, Pointer<_DocInfo1>);
 typedef _StartDocDart = int Function(int, int, Pointer<_DocInfo1>);
 typedef _HNative = Int32 Function(IntPtr);
 typedef _HDart = int Function(int);
-typedef _WriteNative = Int32 Function(IntPtr, Pointer<Uint8>, Uint32, Pointer<Uint32>);
+typedef _WriteNative = Int32 Function(
+  IntPtr,
+  Pointer<Uint8>,
+  Uint32,
+  Pointer<Uint32>,
+);
 typedef _WriteDart = int Function(int, Pointer<Uint8>, int, Pointer<Uint32>);
-typedef _EnumNative = Int32 Function(Uint32, Pointer<Utf16>, Uint32, Pointer<Uint8>,
-    Uint32, Pointer<Uint32>, Pointer<Uint32>);
-typedef _EnumDart = int Function(int, Pointer<Utf16>, int, Pointer<Uint8>, int,
-    Pointer<Uint32>, Pointer<Uint32>);
+typedef _EnumNative = Int32 Function(
+  Uint32,
+  Pointer<Utf16>,
+  Uint32,
+  Pointer<Uint8>,
+  Uint32,
+  Pointer<Uint32>,
+  Pointer<Uint32>,
+);
+typedef _EnumDart = int Function(
+  int,
+  Pointer<Utf16>,
+  int,
+  Pointer<Uint8>,
+  int,
+  Pointer<Uint32>,
+  Pointer<Uint32>,
+);
 
 class WindowsPrinter {
   WindowsPrinter._(DynamicLibrary lib)
-      : _open = lib.lookupFunction<_OpenNative, _OpenDart>('OpenPrinterW'),
-        _startDoc =
-            lib.lookupFunction<_StartDocNative, _StartDocDart>('StartDocPrinterW'),
-        _startPage = lib.lookupFunction<_HNative, _HDart>('StartPagePrinter'),
-        _write = lib.lookupFunction<_WriteNative, _WriteDart>('WritePrinter'),
-        _endPage = lib.lookupFunction<_HNative, _HDart>('EndPagePrinter'),
-        _endDoc = lib.lookupFunction<_HNative, _HDart>('EndDocPrinter'),
-        _close = lib.lookupFunction<_HNative, _HDart>('ClosePrinter'),
-        _enum = lib.lookupFunction<_EnumNative, _EnumDart>('EnumPrintersW');
+    : _open = lib.lookupFunction<_OpenNative, _OpenDart>('OpenPrinterW'),
+      _startDoc = lib.lookupFunction<_StartDocNative, _StartDocDart>(
+        'StartDocPrinterW',
+      ),
+      _startPage = lib.lookupFunction<_HNative, _HDart>('StartPagePrinter'),
+      _write = lib.lookupFunction<_WriteNative, _WriteDart>('WritePrinter'),
+      _endPage = lib.lookupFunction<_HNative, _HDart>('EndPagePrinter'),
+      _endDoc = lib.lookupFunction<_HNative, _HDart>('EndDocPrinter'),
+      _close = lib.lookupFunction<_HNative, _HDart>('ClosePrinter'),
+      _enum = lib.lookupFunction<_EnumNative, _EnumDart>('EnumPrintersW');
 
   static WindowsPrinter? _instance;
   static WindowsPrinter get instance =>
@@ -77,10 +97,15 @@ class WindowsPrinter {
   }
 
   /// Gửi dữ liệu thô. Ném lỗi nếu không mở được máy in.
-  void printRaw(String printerName, List<int> data, {String jobName = 'Hoa don'}) {
+  void printRaw(
+    String printerName,
+    List<int> data, {
+    String jobName = 'Hoa don',
+  }) {
     using((arena) {
       final handle = arena<IntPtr>();
-      if (_open(printerName.toNativeUtf16(allocator: arena), handle, nullptr) == 0) {
+      if (_open(printerName.toNativeUtf16(allocator: arena), handle, nullptr) ==
+          0) {
         throw StateError('Không mở được máy in "$printerName"');
       }
       final h = handle.value;

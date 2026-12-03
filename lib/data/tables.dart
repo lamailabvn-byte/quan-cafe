@@ -81,7 +81,8 @@ class Orders extends Table with SyncColumns {
   TextColumn get code => text()(); // mã in trên phiếu, VD 20261203-0012
   TextColumn get tableLabel => text().nullable()(); // tên bàn, VD "Bàn 5"
   TextColumn get staffId => text().references(Staff, #id)();
-  TextColumn get status => text().withDefault(const Constant('open'))(); // open | paid | cancelled
+  TextColumn get status =>
+      text().withDefault(const Constant('open'))(); // open | paid | cancelled
   IntColumn get subtotal => integer().withDefault(const Constant(0))();
   IntColumn get discount => integer().withDefault(const Constant(0))();
   IntColumn get total => integer().withDefault(const Constant(0))();

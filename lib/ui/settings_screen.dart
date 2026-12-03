@@ -73,64 +73,100 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    if (!_loaded) return const Scaffold(body: Center(child: CircularProgressIndicator()));
-    final printerItems = {..._printers, if (_printer != null && _printer!.isNotEmpty) _printer!};
+    if (!_loaded)
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    final printerItems = {
+      ..._printers,
+      if (_printer != null && _printer!.isNotEmpty) _printer!,
+    };
     return Scaffold(
       appBar: AppBar(title: const Text('Cài đặt')),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 560),
-          child: ListView(padding: const EdgeInsets.all(16), children: [
-            Text('Thông tin in trên hóa đơn', style: Theme.of(context).textTheme.titleMedium),
-            TextField(controller: _name, decoration: const InputDecoration(labelText: 'Tên quán')),
-            TextField(controller: _address, decoration: const InputDecoration(labelText: 'Địa chỉ')),
-            TextField(controller: _phone, decoration: const InputDecoration(labelText: 'Số điện thoại')),
-            TextField(controller: _footer, decoration: const InputDecoration(labelText: 'Lời chào cuối phiếu')),
-            const SizedBox(height: 24),
-            Text('Máy in', style: Theme.of(context).textTheme.titleMedium),
-            if (!_ps.supported)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 8),
-                child: Text('Thiết bị này không in trực tiếp được. Hóa đơn được in ở máy tính tiền Windows.'),
-              )
-            else ...[
-              DropdownButtonFormField<String>(
-                initialValue: (_printer?.isEmpty ?? true) ? null : _printer,
-                decoration: const InputDecoration(labelText: 'Chọn máy in hóa đơn'),
-                items: [for (final p in printerItems) DropdownMenuItem(value: p, child: Text(p))],
-                onChanged: (v) => setState(() => _printer = v),
+          child: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              Text(
+                'Thông tin in trên hóa đơn',
+                style: Theme.of(context).textTheme.titleMedium,
               ),
-              if (_printers.isEmpty)
-                const Text('Không thấy máy in nào. Hãy cài driver máy in USB trên Windows trước.',
-                    style: TextStyle(color: Colors.red)),
-              const SizedBox(height: 12),
-              SegmentedButton<String>(
-                segments: const [
-                  ButtonSegment(value: '58', label: Text('Khổ 58mm')),
-                  ButtonSegment(value: '80', label: Text('Khổ 80mm')),
-                ],
-                selected: {_paper},
-                onSelectionChanged: (s) => setState(() => _paper = s.first),
+              TextField(
+                controller: _name,
+                decoration: const InputDecoration(labelText: 'Tên quán'),
               ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Mở ngăn kéo tiền khi thu tiền mặt'),
-                value: _drawer,
-                onChanged: (v) => setState(() => _drawer = v),
+              TextField(
+                controller: _address,
+                decoration: const InputDecoration(labelText: 'Địa chỉ'),
               ),
-              OutlinedButton.icon(
-                  onPressed: _testPrint, icon: const Icon(Icons.print), label: const Text('In thử')),
+              TextField(
+                controller: _phone,
+                decoration: const InputDecoration(labelText: 'Số điện thoại'),
+              ),
+              TextField(
+                controller: _footer,
+                decoration: const InputDecoration(
+                  labelText: 'Lời chào cuối phiếu',
+                ),
+              ),
+              const SizedBox(height: 24),
+              Text('Máy in', style: Theme.of(context).textTheme.titleMedium),
+              if (!_ps.supported)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 8),
+                  child: Text(
+                    'Thiết bị này không in trực tiếp được. Hóa đơn được in ở máy tính tiền Windows.',
+                  ),
+                )
+              else ...[
+                DropdownButtonFormField<String>(
+                  initialValue: (_printer?.isEmpty ?? true) ? null : _printer,
+                  decoration: const InputDecoration(
+                    labelText: 'Chọn máy in hóa đơn',
+                  ),
+                  items: [
+                    for (final p in printerItems)
+                      DropdownMenuItem(value: p, child: Text(p)),
+                  ],
+                  onChanged: (v) => setState(() => _printer = v),
+                ),
+                if (_printers.isEmpty)
+                  const Text(
+                    'Không thấy máy in nào. Hãy cài driver máy in USB trên Windows trước.',
+                    style: TextStyle(color: Colors.red),
+                  ),
+                const SizedBox(height: 12),
+                SegmentedButton<String>(
+                  segments: const [
+                    ButtonSegment(value: '58', label: Text('Khổ 58mm')),
+                    ButtonSegment(value: '80', label: Text('Khổ 80mm')),
+                  ],
+                  selected: {_paper},
+                  onSelectionChanged: (s) => setState(() => _paper = s.first),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Mở ngăn kéo tiền khi thu tiền mặt'),
+                  value: _drawer,
+                  onChanged: (v) => setState(() => _drawer = v),
+                ),
+                OutlinedButton.icon(
+                  onPressed: _testPrint,
+                  icon: const Icon(Icons.print),
+                  label: const Text('In thử'),
+                ),
+              ],
+              const SizedBox(height: 24),
+              FilledButton(
+                onPressed: () async {
+                  final m = ScaffoldMessenger.of(context);
+                  await _save();
+                  m.showSnackBar(const SnackBar(content: Text('Đã lưu')));
+                },
+                child: const Text('Lưu cài đặt'),
+              ),
             ],
-            const SizedBox(height: 24),
-            FilledButton(
-              onPressed: () async {
-                final m = ScaffoldMessenger.of(context);
-                await _save();
-                m.showSnackBar(const SnackBar(content: Text('Đã lưu')));
-              },
-              child: const Text('Lưu cài đặt'),
-            ),
-          ]),
+          ),
         ),
       ),
     );

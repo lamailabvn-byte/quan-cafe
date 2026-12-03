@@ -36,24 +36,30 @@ class AuthService extends ChangeNotifier {
       throw ArgumentError('Mã PIN phải gồm 4 đến 6 chữ số');
     }
     final id = newId();
-    await db.into(db.staff).insert(StaffCompanion.insert(
-          id: id,
-          name: name.trim(),
-          role: role.name,
-          pinHash: hashPin(id, pin),
-          phone: Value(phone),
-          hourlyRate: Value(hourlyRate),
-        ));
+    await db
+        .into(db.staff)
+        .insert(
+          StaffCompanion.insert(
+            id: id,
+            name: name.trim(),
+            role: role.name,
+            pinHash: hashPin(id, pin),
+            phone: Value(phone),
+            hourlyRate: Value(hourlyRate),
+          ),
+        );
     return (db.select(db.staff)..where((s) => s.id.equals(id))).getSingle();
   }
 
   Future<bool> login(String staffId, String pin) async {
-    final s = await (db.select(db.staff)
-          ..where((t) =>
-              t.id.equals(staffId) &
-              t.active.equals(true) &
-              t.deleted.equals(false)))
-        .getSingleOrNull();
+    final s =
+        await (db.select(db.staff)..where(
+              (t) =>
+                  t.id.equals(staffId) &
+                  t.active.equals(true) &
+                  t.deleted.equals(false),
+            ))
+            .getSingleOrNull();
     if (s == null || s.pinHash != hashPin(s.id, pin)) return false;
     _current = s;
     notifyListeners();
@@ -69,9 +75,21 @@ class AuthService extends ChangeNotifier {
   bool can(Permission p) {
     if (_current == null) return false;
     if (isOwner) return true;
-    return const {Permission.sell, Permission.checkIn, Permission.pickShift}
-        .contains(p);
+    return const {
+      Permission.sell,
+      Permission.checkIn,
+      Permission.pickShift,
+    }.contains(p);
   }
 }
 
-enum Permission { sell, checkIn, pickShift, manageMenu, manageStock, manageStaff, viewReports, manageSettings }
+enum Permission {
+  sell,
+  checkIn,
+  pickShift,
+  manageMenu,
+  manageStock,
+  manageStaff,
+  viewReports,
+  manageSettings,
+}

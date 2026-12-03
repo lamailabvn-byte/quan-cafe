@@ -109,13 +109,13 @@ class ShopInfo {
   final bool openDrawer;
 
   static ShopInfo fromSettings(Map<String, String> s) => ShopInfo(
-        name: s['shop_name'] ?? 'Quán Cafe',
-        address: s['shop_address'] ?? '',
-        phone: s['shop_phone'] ?? '',
-        footer: s['receipt_footer'] ?? 'Cảm ơn quý khách, hẹn gặp lại!',
-        columns: s['paper_width'] == '80' ? 48 : 32,
-        openDrawer: s['open_drawer'] == '1',
-      );
+    name: s['shop_name'] ?? 'Quán Cafe',
+    address: s['shop_address'] ?? '',
+    phone: s['shop_phone'] ?? '',
+    footer: s['receipt_footer'] ?? 'Cảm ơn quý khách, hẹn gặp lại!',
+    columns: s['paper_width'] == '80' ? 48 : 32,
+    openDrawer: s['open_drawer'] == '1',
+  );
 }
 
 const paymentLabels = {
@@ -149,7 +149,9 @@ List<int> buildReceipt({
   p.bold(false);
   p.align('left');
   p.text('Số: ${order.code}');
-  p.text('Ngày: ${two(t.day)}/${two(t.month)}/${t.year} ${two(t.hour)}:${two(t.minute)}');
+  p.text(
+    'Ngày: ${two(t.day)}/${two(t.month)}/${t.year} ${two(t.hour)}:${two(t.minute)}',
+  );
   if (order.tableLabel != null) p.text('Bàn: ${order.tableLabel}');
   if (staffName != null) p.text('Thu ngân: $staffName');
   p.line();
@@ -164,8 +166,10 @@ List<int> buildReceipt({
   p.bold(true);
   p.row('TỔNG CỘNG', formatMoney(order.total));
   p.bold(false);
-  p.row('Thanh toán',
-      paymentLabels[order.paymentMethod] ?? order.paymentMethod ?? '');
+  p.row(
+    'Thanh toán',
+    paymentLabels[order.paymentMethod] ?? order.paymentMethod ?? '',
+  );
   p.line();
   p.align('center');
   if (shop.footer.isNotEmpty) p.text(shop.footer);

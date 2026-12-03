@@ -11,13 +11,15 @@ import 'ui/setup_owner_screen.dart';
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   final db = AppDatabase();
-  runApp(MultiProvider(
-    providers: [
-      Provider<AppDatabase>.value(value: db),
-      ChangeNotifierProvider(create: (_) => AuthService(db)),
-    ],
-    child: const QuanCafeApp(),
-  ));
+  runApp(
+    MultiProvider(
+      providers: [
+        Provider<AppDatabase>.value(value: db),
+        ChangeNotifierProvider(create: (_) => AuthService(db)),
+      ],
+      child: const QuanCafeApp(),
+    ),
+  );
 }
 
 class QuanCafeApp extends StatelessWidget {
@@ -73,7 +75,9 @@ class _RootGateState extends State<RootGate> {
       future: _hasOwner,
       builder: (context, snap) {
         if (!snap.hasData) {
-          return const Scaffold(body: Center(child: CircularProgressIndicator()));
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
+          );
         }
         return snap.data! ? const LoginScreen() : const SetupOwnerScreen();
       },

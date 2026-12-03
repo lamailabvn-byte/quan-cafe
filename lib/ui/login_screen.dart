@@ -16,12 +16,15 @@ class _LoginScreenState extends State<LoginScreen> {
   StaffData? _selected;
   final _pin = TextEditingController();
   String? _error;
-  late final Future<List<StaffData>> _staff =
-      context.read<AppDatabase>().activeStaff();
+  late final Future<List<StaffData>> _staff = context
+      .read<AppDatabase>()
+      .activeStaff();
 
   Future<void> _login() async {
-    final ok =
-        await context.read<AuthService>().login(_selected!.id, _pin.text);
+    final ok = await context.read<AuthService>().login(
+      _selected!.id,
+      _pin.text,
+    );
     if (!ok && mounted) {
       setState(() => _error = 'Sai mã PIN');
       _pin.clear();
@@ -53,9 +56,10 @@ class _LoginScreenState extends State<LoginScreen> {
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(s.role == 'owner'
-                                ? Icons.store
-                                : Icons.person, size: 40),
+                            Icon(
+                              s.role == 'owner' ? Icons.store : Icons.person,
+                              size: 40,
+                            ),
                             const SizedBox(height: 8),
                             Text(s.name, textAlign: TextAlign.center),
                           ],
@@ -72,8 +76,10 @@ class _LoginScreenState extends State<LoginScreen> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(_selected!.name,
-                      style: Theme.of(context).textTheme.headlineSmall),
+                  Text(
+                    _selected!.name,
+                    style: Theme.of(context).textTheme.headlineSmall,
+                  ),
                   const SizedBox(height: 16),
                   TextField(
                     controller: _pin,
@@ -81,7 +87,9 @@ class _LoginScreenState extends State<LoginScreen> {
                     obscureText: true,
                     keyboardType: TextInputType.number,
                     decoration: InputDecoration(
-                        labelText: 'Mã PIN', errorText: _error),
+                      labelText: 'Mã PIN',
+                      errorText: _error,
+                    ),
                     onSubmitted: (_) => _login(),
                   ),
                   const SizedBox(height: 16),
@@ -96,8 +104,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         }),
                         child: const Text('Đổi người'),
                       ),
-                      FilledButton(
-                          onPressed: _login, child: const Text('Vào')),
+                      FilledButton(onPressed: _login, child: const Text('Vào')),
                     ],
                   ),
                 ],

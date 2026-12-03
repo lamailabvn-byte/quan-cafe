@@ -2,7 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../auth/auth_service.dart';
+import '../data/database.dart';
+import 'attendance_screen.dart';
 import 'menu_screen.dart';
+import 'report_screen.dart';
+import 'schedule_screen.dart';
+import 'staff_screen.dart';
+import 'stock_screen.dart';
 import 'sales_screen.dart';
 import 'settings_screen.dart';
 
@@ -35,42 +41,80 @@ class HomeScreen extends StatelessWidget {
           ),
         ],
       ),
-      body: GridView.extent(
-        maxCrossAxisExtent: 200,
-        padding: const EdgeInsets.all(16),
-        mainAxisSpacing: 12,
-        crossAxisSpacing: 12,
+      body: Column(
         children: [
-          for (final i in items)
-            Card(
-              child: InkWell(
-                onTap: () {
-                  final screen = switch (i.$1) {
-                    Permission.sell => const SalesScreen(),
-                    Permission.manageMenu => const MenuScreen(),
-                    Permission.manageSettings => const SettingsScreen(),
-                    _ => null,
-                  };
-                  if (screen == null) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('${i.$3}: đang làm ở bước tiếp theo')),
-                    );
-                  } else {
-                    Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
-                  }
-                },
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(i.$2, size: 48),
-                    const SizedBox(height: 8),
-                    Text(i.$3),
-                  ],
-                ),
-              ),
+          if (auth.can(Permission.manageStock)) const _LowStockBanner(),
+          Expanded(
+            child: GridView.extent(
+              maxCrossAxisExtent: 200,
+              padding: const EdgeInsets.all(16),
+              mainAxisSpacing: 12,
+              crossAxisSpacing: 12,
+              children: [
+                for (final i in items)
+                  Card(
+                    child: InkWell(
+                      onTap: () {
+                        final screen = switch (i.$1) {
+                          Permission.sell => const SalesScreen(),
+                          Permission.manageMenu => const MenuScreen(),
+                          Permission.manageSettings => const SettingsScreen(),
+                          Permission.manageStock => const StockScreen(),
+                          Permission.manageStaff => const StaffScreen(),
+                          Permission.pickShift => const ScheduleScreen(),
+                          Permission.checkIn => const AttendanceScreen(),
+                          Permission.viewReports => const ReportScreen(),
+                        };
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => screen),
+                        );
+                      },
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(i.$2, size: 48),
+                          const SizedBox(height: 8),
+                          Text(i.$3),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
             ),
+          ),
         ],
       ),
+    );
+  }
+}
+
+/// Cảnh báo hết hàng ngay trên trang chính cho chủ quán.
+class _LowStockBanner extends StatelessWidget {
+  const _LowStockBanner();
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<List<Product>>(
+      stream: context.read<AppDatabase>().watchLowStock(),
+      builder: (context, snap) {
+        final low = snap.data ?? [];
+        if (low.isEmpty) return const SizedBox.shrink();
+        return MaterialBanner(
+          backgroundColor: Colors.orange.shade100,
+          leading: const Icon(Icons.warning_amber, color: Colors.orange),
+          content: Text('Sắp hết hàng: ${low.map((p) => p.name).join(', ')}'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const StockScreen()),
+              ),
+              child: const Text('Nhập hàng'),
+            ),
+          ],
+        );
+      },
     );
   }
 }

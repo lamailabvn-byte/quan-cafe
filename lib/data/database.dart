@@ -9,45 +9,52 @@ part 'database.g.dart';
 const _uuid = Uuid();
 String newId() => _uuid.v4();
 
-@DriftDatabase(tables: [
-  Categories,
-  Products,
-  StockEntries,
-  Staff,
-  Shifts,
-  ShiftRegistrations,
-  Attendance,
-  Orders,
-  OrderItems,
-  AppSettings,
-])
+@DriftDatabase(
+  tables: [
+    Categories,
+    Products,
+    StockEntries,
+    Staff,
+    Shifts,
+    ShiftRegistrations,
+    Attendance,
+    Orders,
+    OrderItems,
+    AppSettings,
+  ],
+)
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor])
-      : super(executor ?? driftDatabase(name: 'quan_cafe'));
+    : super(executor ?? driftDatabase(name: 'quan_cafe'));
 
   @override
   int get schemaVersion => 2;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
-        onCreate: (m) async {
-          await m.createAll();
-          await _seed();
-        },
-        onUpgrade: (m, from, to) async {
-          if (from < 2) await m.createTable(appSettings);
-        },
-        beforeOpen: (details) async {
-          await customStatement('PRAGMA foreign_keys = ON');
-        },
-      );
+    onCreate: (m) async {
+      await m.createAll();
+      await _seed();
+    },
+    onUpgrade: (m, from, to) async {
+      if (from < 2) await m.createTable(appSettings);
+    },
+    beforeOpen: (details) async {
+      await customStatement('PRAGMA foreign_keys = ON');
+    },
+  );
 
   /// Dữ liệu mặc định: 3 mục Cha và 3 ca làm việc. Chủ quán sửa/thêm được sau.
   Future<void> _seed() async {
     const parents = ['Đồ uống', 'Cơm', 'Đồ ăn vặt'];
     for (var i = 0; i < parents.length; i++) {
-      await into(categories).insert(CategoriesCompanion.insert(
-          id: newId(), name: parents[i], sortOrder: Value(i)));
+      await into(categories).insert(
+        CategoriesCompanion.insert(
+          id: newId(),
+          name: parents[i],
+          sortOrder: Value(i),
+        ),
+      );
     }
     const shifts = [
       ('Ca sáng', '06:00', '12:00'),
@@ -55,21 +62,31 @@ class AppDatabase extends _$AppDatabase {
       ('Ca tối', '18:00', '23:00'),
     ];
     for (final s in shifts) {
-      await into(this.shifts).insert(ShiftsCompanion.insert(
-          id: newId(), name: s.$1, startTime: s.$2, endTime: s.$3));
+      await into(this.shifts).insert(
+        ShiftsCompanion.insert(
+          id: newId(),
+          name: s.$1,
+          startTime: s.$2,
+          endTime: s.$3,
+        ),
+      );
     }
   }
 
   // ---------- Danh mục ----------
-  Future<List<Category>> rootCategories() => (select(categories)
-        ..where((c) => c.parentId.isNull() & c.deleted.equals(false))
-        ..orderBy([(c) => OrderingTerm(expression: c.sortOrder)]))
-      .get();
+  Future<List<Category>> rootCategories() =>
+      (select(categories)
+            ..where((c) => c.parentId.isNull() & c.deleted.equals(false))
+            ..orderBy([(c) => OrderingTerm(expression: c.sortOrder)]))
+          .get();
 
-  Future<List<Category>> childCategories(String parentId) => (select(categories)
-        ..where((c) => c.parentId.equals(parentId) & c.deleted.equals(false))
-        ..orderBy([(c) => OrderingTerm(expression: c.sortOrder)]))
-      .get();
+  Future<List<Category>> childCategories(String parentId) =>
+      (select(categories)
+            ..where(
+              (c) => c.parentId.equals(parentId) & c.deleted.equals(false),
+            )
+            ..orderBy([(c) => OrderingTerm(expression: c.sortOrder)]))
+          .get();
 
   // ---------- Nhân viên ----------
   Future<bool> hasOwner() async {
@@ -79,19 +96,22 @@ class AppDatabase extends _$AppDatabase {
     return (await q.getSingleOrNull()) != null;
   }
 
-  Future<List<StaffData>> activeStaff() => (select(staff)
-        ..where((s) => s.active.equals(true) & s.deleted.equals(false))
-        ..orderBy([(s) => OrderingTerm(expression: s.name)]))
-      .get();
+  Future<List<StaffData>> activeStaff() =>
+      (select(staff)
+            ..where((s) => s.active.equals(true) & s.deleted.equals(false))
+            ..orderBy([(s) => OrderingTerm(expression: s.name)]))
+          .get();
 
   // ---------- Kho ----------
   /// Món đang theo dõi kho mà số lượng <= ngưỡng cảnh báo.
-  Future<List<Product>> lowStockProducts() => (select(products)
-        ..where((p) =>
-            p.trackStock.equals(true) &
-            p.deleted.equals(false) &
-            p.stockQty.isSmallerOrEqual(p.lowStockThreshold)))
-      .get();
+  Future<List<Product>> lowStockProducts() =>
+      (select(products)..where(
+            (p) =>
+                p.trackStock.equals(true) &
+                p.deleted.equals(false) &
+                p.stockQty.isSmallerOrEqual(p.lowStockThreshold),
+          ))
+          .get();
 
   /// Nhập kho: ghi phiếu nhập và cộng số lượng vào món.
   Future<void> addStock({
@@ -101,49 +121,51 @@ class AppDatabase extends _$AppDatabase {
     String? supplier,
     String? note,
     String? staffId,
-  }) =>
-      transaction(() async {
-        await into(stockEntries).insert(StockEntriesCompanion.insert(
-          id: newId(),
-          productId: productId,
-          quantity: quantity,
-          unitCost: Value(unitCost),
-          supplier: Value(supplier),
-          note: Value(note),
-          staffId: Value(staffId),
-        ));
-        await customUpdate(
-          'UPDATE products SET stock_qty = stock_qty + ?, updated_at = ?, synced = 0 WHERE id = ?',
-          variables: [
-            Variable.withReal(quantity),
-            Variable.withDateTime(DateTime.now()),
-            Variable.withString(productId),
-          ],
-          updates: {products},
-        );
-      });
+  }) => transaction(() async {
+    await into(stockEntries).insert(
+      StockEntriesCompanion.insert(
+        id: newId(),
+        productId: productId,
+        quantity: quantity,
+        unitCost: Value(unitCost),
+        supplier: Value(supplier),
+        note: Value(note),
+        staffId: Value(staffId),
+      ),
+    );
+    await customUpdate(
+      'UPDATE products SET stock_qty = stock_qty + ?, updated_at = ?, synced = 0 WHERE id = ?',
+      variables: [
+        Variable.withReal(quantity),
+        Variable.withDateTime(DateTime.now()),
+        Variable.withString(productId),
+      ],
+      updates: {products},
+    );
+  });
 
   // ---------- Cài đặt ----------
-  Future<String?> getSetting(String key) async =>
-      (await (select(appSettings)..where((s) => s.key.equals(key)))
-              .getSingleOrNull())
-          ?.value;
+  Future<String?> getSetting(String key) async => (await (select(
+    appSettings,
+  )..where((s) => s.key.equals(key))).getSingleOrNull())?.value;
 
   Future<Map<String, String>> allSettings() async => {
-        for (final s in await select(appSettings).get()) s.key: s.value,
-      };
+    for (final s in await select(appSettings).get()) s.key: s.value,
+  };
 
-  Future<void> setSetting(String key, String value) => into(appSettings)
-      .insertOnConflictUpdate(AppSettingsCompanion.insert(key: key, value: value));
+  Future<void> setSetting(String key, String value) => into(
+    appSettings,
+  ).insertOnConflictUpdate(AppSettingsCompanion.insert(key: key, value: value));
 
   // ---------- Danh mục & món (theo dõi thay đổi để UI tự cập nhật) ----------
-  Stream<List<Category>> watchCategories() => (select(categories)
-        ..where((c) => c.deleted.equals(false))
-        ..orderBy([
-          (c) => OrderingTerm(expression: c.sortOrder),
-          (c) => OrderingTerm(expression: c.name),
-        ]))
-      .watch();
+  Stream<List<Category>> watchCategories() =>
+      (select(categories)
+            ..where((c) => c.deleted.equals(false))
+            ..orderBy([
+              (c) => OrderingTerm(expression: c.sortOrder),
+              (c) => OrderingTerm(expression: c.name),
+            ]))
+          .watch();
 
   Stream<List<Product>> watchProducts({bool onlyActive = false}) {
     final q = select(products)..where((p) => p.deleted.equals(false));
@@ -157,35 +179,46 @@ class AppDatabase extends _$AppDatabase {
 
   Future<String> addCategory(String name, {String? parentId}) async {
     final id = newId();
-    await into(categories).insert(CategoriesCompanion.insert(
-        id: id, name: name.trim(), parentId: Value(parentId)));
+    await into(categories).insert(
+      CategoriesCompanion.insert(
+        id: id,
+        name: name.trim(),
+        parentId: Value(parentId),
+      ),
+    );
     return id;
   }
 
   Future<void> renameCategory(String id, String name) =>
       (update(categories)..where((c) => c.id.equals(id))).write(
-          CategoriesCompanion(
-              name: Value(name.trim()),
-              updatedAt: Value(DateTime.now()),
-              synced: const Value(false)));
+        CategoriesCompanion(
+          name: Value(name.trim()),
+          updatedAt: Value(DateTime.now()),
+          synced: const Value(false),
+        ),
+      );
 
   /// Xóa mềm. Không cho xóa khi còn danh mục con hoặc món bên trong.
   Future<String?> deleteCategory(String id) async {
-    final child = await (select(categories)
-          ..where((c) => c.parentId.equals(id) & c.deleted.equals(false))
-          ..limit(1))
-        .getSingleOrNull();
+    final child =
+        await (select(categories)
+              ..where((c) => c.parentId.equals(id) & c.deleted.equals(false))
+              ..limit(1))
+            .getSingleOrNull();
     if (child != null) return 'Còn danh mục con bên trong, hãy xóa chúng trước';
-    final prod = await (select(products)
-          ..where((p) => p.categoryId.equals(id) & p.deleted.equals(false))
-          ..limit(1))
-        .getSingleOrNull();
+    final prod =
+        await (select(products)
+              ..where((p) => p.categoryId.equals(id) & p.deleted.equals(false))
+              ..limit(1))
+            .getSingleOrNull();
     if (prod != null) return 'Còn món bên trong, hãy xóa hoặc chuyển món trước';
     await (update(categories)..where((c) => c.id.equals(id))).write(
-        CategoriesCompanion(
-            deleted: const Value(true),
-            updatedAt: Value(DateTime.now()),
-            synced: const Value(false)));
+      CategoriesCompanion(
+        deleted: const Value(true),
+        updatedAt: Value(DateTime.now()),
+        synced: const Value(false),
+      ),
+    );
     return null;
   }
 
@@ -225,21 +258,24 @@ class AppDatabase extends _$AppDatabase {
 
   Future<void> deleteProduct(String id) =>
       (update(products)..where((p) => p.id.equals(id))).write(
-          ProductsCompanion(
-              deleted: const Value(true),
-              updatedAt: Value(DateTime.now()),
-              synced: const Value(false)));
+        ProductsCompanion(
+          deleted: const Value(true),
+          updatedAt: Value(DateTime.now()),
+          synced: const Value(false),
+        ),
+      );
 
   // ---------- Bán hàng ----------
   /// Mã đơn dạng 20261203-0007, đếm theo ngày trên máy này.
   Future<String> _nextOrderCode(DateTime now) async {
     final start = DateTime(now.year, now.month, now.day);
     final countExp = orders.id.count();
-    final n = await (selectOnly(orders)
-          ..addColumns([countExp])
-          ..where(orders.createdAt.isBiggerOrEqualValue(start)))
-        .map((r) => r.read(countExp)!)
-        .getSingle();
+    final n =
+        await (selectOnly(orders)
+              ..addColumns([countExp])
+              ..where(orders.createdAt.isBiggerOrEqualValue(start)))
+            .map((r) => r.read(countExp)!)
+            .getSingle();
     String two(int v) => v.toString().padLeft(2, '0');
     return '${now.year}${two(now.month)}${two(now.day)}-${(n + 1).toString().padLeft(4, '0')}';
   }
@@ -256,33 +292,40 @@ class AppDatabase extends _$AppDatabase {
     return transaction(() async {
       final now = DateTime.now();
       final orderId = newId();
-      final subtotal =
-          lines.fold<int>(0, (s, l) => s + l.unitPrice * l.quantity);
+      final subtotal = lines.fold<int>(
+        0,
+        (s, l) => s + l.unitPrice * l.quantity,
+      );
       final disc = discount.clamp(0, subtotal);
-      await into(orders).insert(OrdersCompanion.insert(
-        id: orderId,
-        code: await _nextOrderCode(now),
-        staffId: staffId,
-        tableLabel: Value(
-            (tableLabel?.trim().isEmpty ?? true) ? null : tableLabel!.trim()),
-        status: const Value('paid'),
-        subtotal: Value(subtotal),
-        discount: Value(disc),
-        total: Value(subtotal - disc),
-        paymentMethod: Value(paymentMethod),
-        createdAt: Value(now),
-        paidAt: Value(now),
-      ));
+      await into(orders).insert(
+        OrdersCompanion.insert(
+          id: orderId,
+          code: await _nextOrderCode(now),
+          staffId: staffId,
+          tableLabel: Value(
+            (tableLabel?.trim().isEmpty ?? true) ? null : tableLabel!.trim(),
+          ),
+          status: const Value('paid'),
+          subtotal: Value(subtotal),
+          discount: Value(disc),
+          total: Value(subtotal - disc),
+          paymentMethod: Value(paymentMethod),
+          createdAt: Value(now),
+          paidAt: Value(now),
+        ),
+      );
       for (final l in lines) {
-        await into(orderItems).insert(OrderItemsCompanion.insert(
-          id: newId(),
-          orderId: orderId,
-          productId: l.productId,
-          productName: l.name,
-          unitPrice: l.unitPrice,
-          quantity: l.quantity,
-          note: Value(l.note),
-        ));
+        await into(orderItems).insert(
+          OrderItemsCompanion.insert(
+            id: newId(),
+            orderId: orderId,
+            productId: l.productId,
+            productName: l.name,
+            unitPrice: l.unitPrice,
+            quantity: l.quantity,
+            note: Value(l.note),
+          ),
+        );
         await customUpdate(
           'UPDATE products SET stock_qty = stock_qty - ?, updated_at = ?, synced = 0 '
           'WHERE id = ? AND track_stock = 1',
@@ -299,13 +342,373 @@ class AppDatabase extends _$AppDatabase {
   }
 
   Future<(Order, List<OrderItem>)> orderWithItems(String orderId) async {
-    final o = await (select(orders)..where((t) => t.id.equals(orderId)))
-        .getSingle();
-    final items = await (select(orderItems)
-          ..where((t) => t.orderId.equals(orderId)))
-        .get();
+    final o = await (select(
+      orders,
+    )..where((t) => t.id.equals(orderId))).getSingle();
+    final items = await (select(
+      orderItems,
+    )..where((t) => t.orderId.equals(orderId))).get();
     return (o, items);
   }
+
+  // ---------- Nhập kho ----------
+  Future<List<Product>> stockProducts() =>
+      (select(products)
+            ..where((p) => p.trackStock.equals(true) & p.deleted.equals(false))
+            ..orderBy([(p) => OrderingTerm(expression: p.name)]))
+          .get();
+
+  Stream<List<Product>> watchLowStock() =>
+      (select(products)
+            ..where(
+              (p) =>
+                  p.trackStock.equals(true) &
+                  p.deleted.equals(false) &
+                  p.active.equals(true) &
+                  p.stockQty.isSmallerOrEqual(p.lowStockThreshold),
+            )
+            ..orderBy([(p) => OrderingTerm(expression: p.stockQty)]))
+          .watch();
+
+  Stream<List<(StockEntry, Product)>> watchStockHistory({int limit = 100}) {
+    final q =
+        select(stockEntries).join([
+            innerJoin(products, products.id.equalsExp(stockEntries.productId)),
+          ])
+          ..where(stockEntries.deleted.equals(false))
+          ..orderBy([OrderingTerm.desc(stockEntries.createdAt)])
+          ..limit(limit);
+    return q.watch().map(
+      (rows) => [
+        for (final r in rows)
+          (r.readTable(stockEntries), r.readTable(products)),
+      ],
+    );
+  }
+
+  // ---------- Nhân viên ----------
+  Stream<List<StaffData>> watchAllStaff() =>
+      (select(staff)
+            ..where((s) => s.deleted.equals(false))
+            ..orderBy([
+              (s) =>
+                  OrderingTerm(expression: s.active, mode: OrderingMode.desc),
+              (s) => OrderingTerm(expression: s.name),
+            ]))
+          .watch();
+
+  /// Sửa thông tin nhân viên. Trả về lỗi nếu thao tác làm quán không còn chủ quán nào.
+  Future<String?> updateStaff(
+    String id, {
+    required String name,
+    String? phone,
+    required String role,
+    required int hourlyRate,
+    required bool active,
+    String? newPinHash,
+  }) async {
+    if (role != 'owner' || !active) {
+      final owners =
+          await (select(staff)..where(
+                (s) =>
+                    s.role.equals('owner') &
+                    s.active.equals(true) &
+                    s.deleted.equals(false) &
+                    s.id.equals(id).not(),
+              ))
+              .get();
+      if (owners.isEmpty)
+        return 'Quán phải còn ít nhất một chủ quán đang hoạt động';
+    }
+    await (update(staff)..where((s) => s.id.equals(id))).write(
+      StaffCompanion(
+        name: Value(name.trim()),
+        phone: Value(phone),
+        role: Value(role),
+        hourlyRate: Value(hourlyRate),
+        active: Value(active),
+        pinHash: newPinHash == null ? const Value.absent() : Value(newPinHash),
+        updatedAt: Value(DateTime.now()),
+        synced: const Value(false),
+      ),
+    );
+    return null;
+  }
+
+  // ---------- Ca làm việc ----------
+  Stream<List<Shift>> watchShifts() =>
+      (select(shifts)
+            ..where((s) => s.deleted.equals(false))
+            ..orderBy([(s) => OrderingTerm(expression: s.startTime)]))
+          .watch();
+
+  Future<void> saveShift({
+    String? id,
+    required String name,
+    required String start,
+    required String end,
+  }) async {
+    if (id == null) {
+      await into(shifts).insert(
+        ShiftsCompanion.insert(
+          id: newId(),
+          name: name.trim(),
+          startTime: start,
+          endTime: end,
+        ),
+      );
+    } else {
+      await (update(shifts)..where((s) => s.id.equals(id))).write(
+        ShiftsCompanion(
+          name: Value(name.trim()),
+          startTime: Value(start),
+          endTime: Value(end),
+          updatedAt: Value(DateTime.now()),
+          synced: const Value(false),
+        ),
+      );
+    }
+  }
+
+  Future<void> deleteShift(String id) =>
+      (update(shifts)..where((s) => s.id.equals(id))).write(
+        ShiftsCompanion(
+          deleted: const Value(true),
+          updatedAt: Value(DateTime.now()),
+          synced: const Value(false),
+        ),
+      );
+
+  /// Đăng ký ca theo ngày. Không đăng ký trùng.
+  Future<void> registerShift(
+    String staffId,
+    String shiftId,
+    DateTime day,
+  ) async {
+    final d = dayOnly(day);
+    final existing =
+        await (select(shiftRegistrations)..where(
+              (r) =>
+                  r.staffId.equals(staffId) &
+                  r.shiftId.equals(shiftId) &
+                  r.workDate.equals(d) &
+                  r.deleted.equals(false),
+            ))
+            .getSingleOrNull();
+    if (existing != null) return;
+    await into(shiftRegistrations).insert(
+      ShiftRegistrationsCompanion.insert(
+        id: newId(),
+        staffId: staffId,
+        shiftId: shiftId,
+        workDate: d,
+      ),
+    );
+  }
+
+  Future<void> cancelRegistration(String id) =>
+      (update(shiftRegistrations)..where((r) => r.id.equals(id))).write(
+        ShiftRegistrationsCompanion(
+          deleted: const Value(true),
+          updatedAt: Value(DateTime.now()),
+          synced: const Value(false),
+        ),
+      );
+
+  Stream<List<(ShiftRegistration, StaffData)>> watchRegistrations(
+    DateTime from,
+    DateTime to,
+  ) {
+    final q =
+        select(shiftRegistrations).join([
+            innerJoin(staff, staff.id.equalsExp(shiftRegistrations.staffId)),
+          ])
+          ..where(
+            shiftRegistrations.deleted.equals(false) &
+                shiftRegistrations.workDate.isBiggerOrEqualValue(
+                  dayOnly(from),
+                ) &
+                shiftRegistrations.workDate.isSmallerThanValue(dayOnly(to)),
+          )
+          ..orderBy([OrderingTerm(expression: staff.name)]);
+    return q.watch().map(
+      (rows) => [
+        for (final r in rows)
+          (r.readTable(shiftRegistrations), r.readTable(staff)),
+      ],
+    );
+  }
+
+  // ---------- Chấm công ----------
+  Future<AttendanceData?> openAttendance(String staffId) =>
+      (select(attendance)
+            ..where(
+              (a) =>
+                  a.staffId.equals(staffId) &
+                  a.checkOut.isNull() &
+                  a.deleted.equals(false),
+            )
+            ..orderBy([(a) => OrderingTerm.desc(a.checkIn)])
+            ..limit(1))
+          .getSingleOrNull();
+
+  /// Vào ca. Tự gắn với ca đã đăng ký hôm nay (nếu có). Đang trong ca thì không vào lại.
+  Future<String> checkIn(String staffId, {DateTime? at}) async {
+    final open = await openAttendance(staffId);
+    if (open != null) return open.id;
+    final now = at ?? DateTime.now();
+    final reg =
+        await (select(shiftRegistrations)
+              ..where(
+                (r) =>
+                    r.staffId.equals(staffId) &
+                    r.workDate.equals(dayOnly(now)) &
+                    r.deleted.equals(false),
+              )
+              ..limit(1))
+            .getSingleOrNull();
+    final id = newId();
+    await into(attendance).insert(
+      AttendanceCompanion.insert(
+        id: id,
+        staffId: staffId,
+        checkIn: now,
+        shiftId: Value(reg?.shiftId),
+      ),
+    );
+    return id;
+  }
+
+  Future<void> checkOut(String staffId, {DateTime? at}) async {
+    final open = await openAttendance(staffId);
+    if (open == null) return;
+    await (update(attendance)..where((a) => a.id.equals(open.id))).write(
+      AttendanceCompanion(
+        checkOut: Value(at ?? DateTime.now()),
+        updatedAt: Value(DateTime.now()),
+        synced: const Value(false),
+      ),
+    );
+  }
+
+  Stream<List<(AttendanceData, StaffData)>> watchAttendance(
+    DateTime from,
+    DateTime to,
+  ) {
+    final q =
+        select(attendance)
+            .join([innerJoin(staff, staff.id.equalsExp(attendance.staffId))])
+          ..where(
+            attendance.deleted.equals(false) &
+                attendance.checkIn.isBiggerOrEqualValue(from) &
+                attendance.checkIn.isSmallerThanValue(to),
+          )
+          ..orderBy([OrderingTerm.desc(attendance.checkIn)]);
+    return q.watch().map(
+      (rows) => [
+        for (final r in rows) (r.readTable(attendance), r.readTable(staff)),
+      ],
+    );
+  }
+
+  // ---------- Báo cáo ----------
+  Future<SalesReport> salesReport(DateTime from, DateTime to) async {
+    final paid =
+        await (select(orders)..where(
+              (o) =>
+                  o.status.equals('paid') &
+                  o.deleted.equals(false) &
+                  o.paidAt.isBiggerOrEqualValue(from) &
+                  o.paidAt.isSmallerThanValue(to),
+            ))
+            .get();
+    final byMethod = <String, int>{};
+    for (final o in paid) {
+      byMethod.update(
+        o.paymentMethod ?? 'cash',
+        (v) => v + o.total,
+        ifAbsent: () => o.total,
+      );
+    }
+    final qty = orderItems.quantity.sum();
+    final amount = (orderItems.unitPrice * orderItems.quantity).sum();
+    final top =
+        await (selectOnly(orderItems)
+              ..join([
+                innerJoin(orders, orders.id.equalsExp(orderItems.orderId)),
+              ])
+              ..addColumns([orderItems.productName, qty, amount])
+              ..where(
+                orders.status.equals('paid') &
+                    orders.deleted.equals(false) &
+                    orders.paidAt.isBiggerOrEqualValue(from) &
+                    orders.paidAt.isSmallerThanValue(to),
+              )
+              ..groupBy([orderItems.productName])
+              ..orderBy([OrderingTerm.desc(amount)])
+              ..limit(20))
+            .map(
+              (r) => (
+                r.read(orderItems.productName)!,
+                r.read(qty) ?? 0,
+                r.read(amount) ?? 0,
+              ),
+            )
+            .get();
+    return SalesReport(
+      orderCount: paid.length,
+      revenue: paid.fold(0, (s, o) => s + o.total),
+      discount: paid.fold(0, (s, o) => s + o.discount),
+      byMethod: byMethod,
+      topProducts: top,
+    );
+  }
+
+  /// Giờ công và tiền công từng nhân viên trong khoảng thời gian (chỉ tính lượt đã ra ca).
+  Future<List<StaffHours>> staffHours(DateTime from, DateTime to) async {
+    final rows = await watchAttendance(from, to).first;
+    final map = <String, StaffHours>{};
+    for (final (a, s) in rows) {
+      if (a.checkOut == null) continue;
+      final h = hoursBetween(a.checkIn, a.checkOut!);
+      final cur = map[s.id];
+      map[s.id] = StaffHours(
+        s,
+        (cur?.hours ?? 0) + h,
+        (cur?.sessions ?? 0) + 1,
+      );
+    }
+    return map.values.toList()
+      ..sort((a, b) => a.staff.name.compareTo(b.staff.name));
+  }
+}
+
+DateTime dayOnly(DateTime d) => DateTime(d.year, d.month, d.day);
+
+double hoursBetween(DateTime a, DateTime b) =>
+    b.isBefore(a) ? 0 : b.difference(a).inMinutes / 60.0;
+
+class SalesReport {
+  const SalesReport({
+    required this.orderCount,
+    required this.revenue,
+    required this.discount,
+    required this.byMethod,
+    required this.topProducts,
+  });
+  final int orderCount;
+  final int revenue;
+  final int discount;
+  final Map<String, int> byMethod;
+  final List<(String name, int qty, int amount)> topProducts;
+}
+
+class StaffHours {
+  const StaffHours(this.staff, this.hours, this.sessions);
+  final StaffData staff;
+  final double hours;
+  final int sessions;
+  int get pay => (hours * staff.hourlyRate).round();
 }
 
 class CheckoutLine {

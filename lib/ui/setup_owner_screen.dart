@@ -23,7 +23,10 @@ class _SetupOwnerScreenState extends State<SetupOwnerScreen> {
     setState(() => _saving = true);
     final auth = context.read<AuthService>();
     final owner = await auth.createStaff(
-        name: _name.text, pin: _pin.text, role: Role.owner);
+      name: _name.text,
+      pin: _pin.text,
+      role: Role.owner,
+    );
     await auth.login(owner.id, _pin.text);
   }
 
@@ -39,8 +42,10 @@ class _SetupOwnerScreenState extends State<SetupOwnerScreen> {
               shrinkWrap: true,
               padding: const EdgeInsets.all(24),
               children: [
-                Text('Chào mừng! Tạo tài khoản chủ quán',
-                    style: Theme.of(context).textTheme.headlineSmall),
+                Text(
+                  'Chào mừng! Tạo tài khoản chủ quán',
+                  style: Theme.of(context).textTheme.headlineSmall,
+                ),
                 const SizedBox(height: 24),
                 TextFormField(
                   controller: _name,
@@ -52,7 +57,9 @@ class _SetupOwnerScreenState extends State<SetupOwnerScreen> {
                   controller: _pin,
                   obscureText: true,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'Mã PIN (4-6 số)'),
+                  decoration: const InputDecoration(
+                    labelText: 'Mã PIN (4-6 số)',
+                  ),
                   validator: (v) => AuthService.isValidPin(v ?? '')
                       ? null
                       : 'PIN phải gồm 4 đến 6 chữ số',

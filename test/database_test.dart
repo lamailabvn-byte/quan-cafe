@@ -22,16 +22,26 @@ void main() {
 
   test('thêm danh mục con dưới mục Cha', () async {
     final drinks = (await db.rootCategories()).first;
-    await db.into(db.categories).insert(CategoriesCompanion.insert(
-        id: newId(), name: 'Cà phê', parentId: Value(drinks.id)));
+    await db
+        .into(db.categories)
+        .insert(
+          CategoriesCompanion.insert(
+            id: newId(),
+            name: 'Cà phê',
+            parentId: Value(drinks.id),
+          ),
+        );
     final children = await db.childCategories(drinks.id);
     expect(children.single.name, 'Cà phê');
   });
 
   test('chủ quán đăng nhập bằng PIN, sai PIN bị từ chối', () async {
     expect(await db.hasOwner(), isFalse);
-    final owner =
-        await auth.createStaff(name: 'Lâm', pin: '1234', role: Role.owner);
+    final owner = await auth.createStaff(
+      name: 'Lâm',
+      pin: '1234',
+      role: Role.owner,
+    );
     expect(await db.hasOwner(), isTrue);
     expect(await auth.login(owner.id, '0000'), isFalse);
     expect(await auth.login(owner.id, '1234'), isTrue);
@@ -47,26 +57,33 @@ void main() {
   });
 
   test('PIN không hợp lệ bị từ chối', () {
-    expect(() => auth.createStaff(name: 'X', pin: '12', role: Role.staff),
-        throwsArgumentError);
+    expect(
+      () => auth.createStaff(name: 'X', pin: '12', role: Role.staff),
+      throwsArgumentError,
+    );
   });
 
   test('nhập kho cộng số lượng và hết cảnh báo', () async {
     final cat = (await db.rootCategories())[2];
     final pid = newId();
-    await db.into(db.products).insert(ProductsCompanion.insert(
-          id: pid,
-          categoryId: cat.id,
-          name: 'Bánh tráng trộn',
-          price: 20000,
-          trackStock: const Value(true),
-          stockQty: const Value(2),
-        ));
+    await db
+        .into(db.products)
+        .insert(
+          ProductsCompanion.insert(
+            id: pid,
+            categoryId: cat.id,
+            name: 'Bánh tráng trộn',
+            price: 20000,
+            trackStock: const Value(true),
+            stockQty: const Value(2),
+          ),
+        );
     expect((await db.lowStockProducts()).single.id, pid);
     await db.addStock(productId: pid, quantity: 20, unitCost: 10000);
     expect(await db.lowStockProducts(), isEmpty);
-    final p = await (db.select(db.products)..where((t) => t.id.equals(pid)))
-        .getSingle();
+    final p = await (db.select(
+      db.products,
+    )..where((t) => t.id.equals(pid))).getSingle();
     expect(p.stockQty, 22);
     expect(p.synced, isFalse);
   });
