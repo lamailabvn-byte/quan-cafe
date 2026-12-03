@@ -247,6 +247,7 @@ class ShiftsScreen extends StatelessWidget {
       body: StreamBuilder<List<Shift>>(
         stream: db.watchShifts(),
         builder: (context, snap) => ListView(
+          padding: const EdgeInsets.only(bottom: 96),
           children: [
             for (final s in snap.data ?? <Shift>[])
               ListTile(

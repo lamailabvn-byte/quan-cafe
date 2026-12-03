@@ -43,6 +43,7 @@ class StockScreen extends StatelessWidget {
                   );
                 }
                 return ListView(
+                  padding: const EdgeInsets.only(bottom: 96),
                   children: [
                     for (final p in list)
                       ListTile(
@@ -71,6 +72,7 @@ class StockScreen extends StatelessWidget {
                 if (list.isEmpty)
                   return const Center(child: Text('Chưa có phiếu nhập'));
                 return ListView(
+                  padding: const EdgeInsets.only(bottom: 96),
                   children: [
                     for (final (e, p) in list)
                       ListTile(
@@ -156,6 +158,7 @@ Future<void> showStockEntryDialog(
                   onChanged: (v) => selected = v,
                   validator: (v) => v == null ? 'Chọn món' : null,
                 ),
+                const SizedBox(height: 12),
                 TextFormField(
                   controller: qty,
                   autofocus: true,
@@ -167,20 +170,25 @@ Future<void> showStockEntryDialog(
                       ? 'Nhập số lượng lớn hơn 0'
                       : null,
                 ),
+                const SizedBox(height: 12),
                 TextFormField(
                   controller: cost,
                   keyboardType: TextInputType.number,
                   inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                   decoration: const InputDecoration(
-                    labelText: 'Giá nhập mỗi đơn vị (đ, không bắt buộc)',
+                    labelText: 'Giá nhập / đơn vị (đ)',
+                    hintText: 'Không bắt buộc',
                   ),
                 ),
+                const SizedBox(height: 12),
                 TextFormField(
                   controller: supplier,
                   decoration: const InputDecoration(
-                    labelText: 'Nhà cung cấp (không bắt buộc)',
+                    labelText: 'Nhà cung cấp',
+                    hintText: 'Không bắt buộc',
                   ),
                 ),
+                const SizedBox(height: 12),
                 TextFormField(
                   controller: note,
                   decoration: const InputDecoration(labelText: 'Ghi chú'),

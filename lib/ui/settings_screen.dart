@@ -114,18 +114,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 'Thông tin in trên hóa đơn',
                 style: Theme.of(context).textTheme.titleMedium,
               ),
+              const SizedBox(height: 12),
               TextField(
                 controller: _name,
                 decoration: const InputDecoration(labelText: 'Tên quán'),
               ),
+              const SizedBox(height: 12),
               TextField(
                 controller: _address,
                 decoration: const InputDecoration(labelText: 'Địa chỉ'),
               ),
+              const SizedBox(height: 12),
               TextField(
                 controller: _phone,
                 decoration: const InputDecoration(labelText: 'Số điện thoại'),
               ),
+              const SizedBox(height: 12),
               TextField(
                 controller: _footer,
                 decoration: const InputDecoration(
@@ -173,6 +177,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 const SizedBox(height: 12),
                 SegmentedButton<String>(
+                  showSelectedIcon: false,
                   segments: const [
                     ButtonSegment(value: '58', label: Text('Khổ 58mm')),
                     ButtonSegment(value: '80', label: Text('Khổ 80mm')),
@@ -194,6 +199,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ],
               const SizedBox(height: 24),
               Text('Bán hàng', style: Theme.of(context).textTheme.titleMedium),
+              const SizedBox(height: 12),
               TextField(
                 controller: _tables,
                 keyboardType: TextInputType.number,
@@ -274,11 +280,13 @@ class _SyncSectionState extends State<_SyncSection> {
         const Text(
           'Đăng nhập tài khoản quán (dùng chung cho mọi máy của quán).',
         ),
+        const SizedBox(height: 12),
         TextField(
           controller: _email,
           keyboardType: TextInputType.emailAddress,
           decoration: const InputDecoration(labelText: 'Email'),
         ),
+        const SizedBox(height: 12),
         TextField(
           controller: _password,
           obscureText: true,

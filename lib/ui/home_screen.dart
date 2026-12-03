@@ -24,15 +24,60 @@ class HomeScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final auth = context.watch<AuthService>();
     final items = <(Permission, IconData, String, Widget Function())>[
-      (Permission.sell, Icons.point_of_sale, 'Bán hàng', () => const TablesScreen()),
-      (Permission.checkIn, Icons.fingerprint, 'Chấm công', () => const AttendanceScreen()),
-      (Permission.pickShift, Icons.calendar_month, 'Lịch làm việc', () => const ScheduleScreen()),
-      (Permission.manageMenu, Icons.restaurant_menu, 'Nhập món', () => const MenuScreen()),
-      (Permission.manageStock, Icons.inventory_2, 'Nhập kho', () => const StockScreen()),
-      (Permission.manageStaff, Icons.badge, 'Nhân viên', () => const StaffScreen()),
-      (Permission.viewReports, Icons.receipt_long, 'Lịch sử bán', () => const SalesHistoryScreen()),
-      (Permission.viewReports, Icons.bar_chart, 'Báo cáo', () => const ReportScreen()),
-      (Permission.manageSettings, Icons.settings, 'Cài đặt', () => const SettingsScreen()),
+      (
+        Permission.sell,
+        Icons.point_of_sale,
+        'Bán hàng',
+        () => const TablesScreen(),
+      ),
+      (
+        Permission.checkIn,
+        Icons.fingerprint,
+        'Chấm công',
+        () => const AttendanceScreen(),
+      ),
+      (
+        Permission.pickShift,
+        Icons.calendar_month,
+        'Lịch làm việc',
+        () => const ScheduleScreen(),
+      ),
+      (
+        Permission.manageMenu,
+        Icons.restaurant_menu,
+        'Nhập món',
+        () => const MenuScreen(),
+      ),
+      (
+        Permission.manageStock,
+        Icons.inventory_2,
+        'Nhập kho',
+        () => const StockScreen(),
+      ),
+      (
+        Permission.manageStaff,
+        Icons.badge,
+        'Nhân viên',
+        () => const StaffScreen(),
+      ),
+      (
+        Permission.viewReports,
+        Icons.receipt_long,
+        'Lịch sử bán',
+        () => const SalesHistoryScreen(),
+      ),
+      (
+        Permission.viewReports,
+        Icons.bar_chart,
+        'Báo cáo',
+        () => const ReportScreen(),
+      ),
+      (
+        Permission.manageSettings,
+        Icons.settings,
+        'Cài đặt',
+        () => const SettingsScreen(),
+      ),
     ].where((i) => auth.can(i.$1)).toList();
 
     return Scaffold(
@@ -154,27 +199,37 @@ class _AccountBanner extends StatelessWidget {
       width: double.infinity,
       color: const Color(0xFFFFF3E0),
       padding: const EdgeInsets.fromLTRB(16, 10, 8, 6),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Icon(Icons.cloud_off, color: Colors.deepOrange),
-          SizedBox(width: 12),
-          Expanded(
-            child: Text('Chưa có tài khoản quán: dữ liệu chỉ nằm trên máy này, '
-                'gỡ app hoặc mất máy là mất dữ liệu.'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(Icons.cloud_off, color: Colors.deepOrange),
+              SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  'Chưa có tài khoản quán: dữ liệu chỉ nằm trên máy này, '
+                  'gỡ app hoặc mất máy là mất dữ liệu.',
+                ),
+              ),
+            ],
           ),
-        ]),
-        Align(
-          alignment: Alignment.centerRight,
-          child: TextButton.icon(
-            icon: const Icon(Icons.cloud_upload_outlined),
-            label: const Text('Tạo / đăng nhập tài khoản'),
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const AccountScreen(allowSkip: false)),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              icon: const Icon(Icons.cloud_upload_outlined),
+              label: const Text('Tạo / đăng nhập tài khoản'),
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => const AccountScreen(allowSkip: false),
+                ),
+              ),
             ),
           ),
-        ),
-      ]),
+        ],
+      ),
     );
   }
 }

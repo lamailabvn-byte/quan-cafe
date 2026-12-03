@@ -55,6 +55,7 @@ class _SetupOwnerScreenState extends State<SetupOwnerScreen> {
                   validator: (v) =>
                       (v == null || v.trim().isEmpty) ? 'Nhập tên' : null,
                 ),
+                const SizedBox(height: 12),
                 TextFormField(
                   controller: _pin,
                   obscureText: true,
@@ -66,6 +67,7 @@ class _SetupOwnerScreenState extends State<SetupOwnerScreen> {
                       ? null
                       : 'PIN phải gồm 4 đến 6 chữ số',
                 ),
+                const SizedBox(height: 12),
                 TextFormField(
                   controller: _pin2,
                   obscureText: true,

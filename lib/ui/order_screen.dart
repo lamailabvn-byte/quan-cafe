@@ -581,6 +581,7 @@ class _PaymentDialogState extends State<_PaymentDialog> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _line('Tạm tính', widget.order.subtotal),
+              const SizedBox(height: 12),
               TextField(
                 controller: _discount,
                 keyboardType: TextInputType.number,
@@ -607,13 +608,19 @@ class _PaymentDialogState extends State<_PaymentDialog> {
                         fontWeight: FontWeight.bold,
                       ),
                     ),
-                    const Spacer(),
-                    Text(
-                      '${formatMoney(_total)}đ',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 24,
-                        fontWeight: FontWeight.bold,
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: FittedBox(
+                        alignment: Alignment.centerRight,
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          '${formatMoney(_total)}đ',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 24,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
                       ),
                     ),
                   ],
@@ -621,6 +628,7 @@ class _PaymentDialogState extends State<_PaymentDialog> {
               ),
               const SizedBox(height: 12),
               SegmentedButton<String>(
+                showSelectedIcon: false,
                 segments: [
                   for (final e in paymentLabels.entries.take(2))
                     ButtonSegment(

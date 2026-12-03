@@ -287,14 +287,26 @@ class _Summary extends StatelessWidget {
         gradient: AppColors.headerGradient,
         borderRadius: BorderRadius.circular(14),
       ),
-      child: Row(
-        children: [
-          cell('Doanh thu', '${formatMoney(revenue)}đ'),
-          cell('Số đơn', '$orders'),
-          cell('Số món', '$items'),
-          cell('Tiền mặt', '${formatMoney(cash)}đ'),
-          cell('Chuyển khoản', '${formatMoney(revenue - cash)}đ'),
-        ],
+      child: LayoutBuilder(
+        builder: (context, c) {
+          final top = [
+            cell('Doanh thu', '${formatMoney(revenue)}đ'),
+            cell('Số đơn', '$orders'),
+            cell('Số món', '$items'),
+          ];
+          final bottom = [
+            cell('Tiền mặt', '${formatMoney(cash)}đ'),
+            cell('Chuyển khoản', '${formatMoney(revenue - cash)}đ'),
+          ];
+          if (c.maxWidth >= 560) return Row(children: [...top, ...bottom]);
+          return Column(
+            children: [
+              Row(children: top),
+              const SizedBox(height: 10),
+              Row(children: bottom),
+            ],
+          );
+        },
       ),
     );
   }
@@ -375,15 +387,17 @@ class _SaleTile extends StatelessWidget {
                             : AppColors.tableFree,
                         borderRadius: BorderRadius.circular(8),
                       ),
-                      child: Text(
-                        record.cancelled
-                            ? 'Huỷ'
-                            : (paymentLabels[o.paymentMethod] ?? 'Đã thu'),
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: record.cancelled
-                              ? Colors.white
-                              : AppColors.primary,
+                      child: FittedBox(
+                        child: Text(
+                          record.cancelled
+                              ? 'Huỷ'
+                              : (paymentLabels[o.paymentMethod] ?? 'Đã thu'),
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: record.cancelled
+                                ? Colors.white
+                                : AppColors.primary,
+                          ),
                         ),
                       ),
                     ),

@@ -18,11 +18,7 @@ class MenuScreen extends StatelessWidget {
         icon: const Icon(Icons.create_new_folder),
         label: const Text('Thêm mục Cha'),
         onPressed: () async {
-          final name = await askText(
-            context,
-            'Thêm mục Cha',
-            'Tên mục (VD: Bánh ngọt)',
-          );
+          final name = await askText(context, 'Thêm mục Cha', 'VD: Bánh ngọt');
           if (name != null) await db.addCategory(name);
         },
       ),
@@ -180,7 +176,7 @@ Future<String?> askText(
       content: TextField(
         controller: c,
         autofocus: true,
-        decoration: InputDecoration(hintText: hint),
+        decoration: InputDecoration(labelText: 'Tên', hintText: hint),
         onSubmitted: (v) =>
             Navigator.pop(ctx, v.trim().isEmpty ? null : v.trim()),
       ),
@@ -281,6 +277,7 @@ class _ProductDialogState extends State<_ProductDialog> {
                   validator: (v) =>
                       (v ?? '').trim().isEmpty ? 'Nhập tên món' : null,
                 ),
+                const SizedBox(height: 12),
                 Row(
                   children: [
                     Expanded(
@@ -314,6 +311,7 @@ class _ProductDialogState extends State<_ProductDialog> {
                   value: _track,
                   onChanged: (v) => setState(() => _track = v),
                 ),
+                if (_track) const SizedBox(height: 4),
                 if (_track)
                   Row(
                     children: [

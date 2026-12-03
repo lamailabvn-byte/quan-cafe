@@ -87,6 +87,7 @@ Future<void> _showStaffDialog(BuildContext context, {StaffData? staff}) {
                     validator: (v) =>
                         (v ?? '').trim().isEmpty ? 'Nhập tên' : null,
                   ),
+                  const SizedBox(height: 12),
                   TextFormField(
                     controller: phone,
                     keyboardType: TextInputType.phone,
@@ -94,6 +95,7 @@ Future<void> _showStaffDialog(BuildContext context, {StaffData? staff}) {
                       labelText: 'Số điện thoại',
                     ),
                   ),
+                  const SizedBox(height: 12),
                   TextFormField(
                     controller: rate,
                     keyboardType: TextInputType.number,
@@ -102,14 +104,16 @@ Future<void> _showStaffDialog(BuildContext context, {StaffData? staff}) {
                       labelText: 'Lương theo giờ (đ)',
                     ),
                   ),
+                  const SizedBox(height: 12),
                   TextFormField(
                     controller: pin,
                     obscureText: true,
                     keyboardType: TextInputType.number,
                     decoration: InputDecoration(
-                      labelText: staff == null
-                          ? 'Mã PIN (4-6 số)'
-                          : 'PIN mới (để trống nếu giữ nguyên)',
+                      labelText: staff == null ? 'Mã PIN (4-6 số)' : 'PIN mới',
+                      hintText: staff == null
+                          ? null
+                          : 'Để trống nếu giữ nguyên',
                     ),
                     validator: (v) {
                       if (staff != null && (v ?? '').isEmpty) return null;
@@ -120,6 +124,7 @@ Future<void> _showStaffDialog(BuildContext context, {StaffData? staff}) {
                   ),
                   const SizedBox(height: 12),
                   SegmentedButton<String>(
+                    showSelectedIcon: false,
                     segments: const [
                       ButtonSegment(value: 'staff', label: Text('Nhân viên')),
                       ButtonSegment(value: 'owner', label: Text('Chủ quán')),
