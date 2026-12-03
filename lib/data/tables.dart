@@ -1,0 +1,101 @@
+import 'package:drift/drift.dart';
+
+/// Cột chung cho mọi bảng: id dạng UUID (tạo trên máy, không trùng khi đồng bộ),
+/// thời điểm sửa cuối, cờ xóa mềm và cờ "đã đồng bộ lên server".
+mixin SyncColumns on Table {
+  TextColumn get id => text()();
+  DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
+  BoolColumn get deleted => boolean().withDefault(const Constant(false))();
+  BoolColumn get synced => boolean().withDefault(const Constant(false))();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// Danh mục nhiều cấp: Đồ uống > Cà phê > ... (parentId = null là mục Cha).
+class Categories extends Table with SyncColumns {
+  TextColumn get parentId => text().nullable().references(Categories, #id)();
+  TextColumn get name => text().withLength(min: 1, max: 100)();
+  IntColumn get sortOrder => integer().withDefault(const Constant(0))();
+}
+
+/// Món bán. Giá tính bằng đồng (VND), số nguyên.
+/// Kho trừ theo số lượng món: mỗi lần bán 1 món trừ 1 vào stockQty (nếu trackStock).
+class Products extends Table with SyncColumns {
+  TextColumn get categoryId => text().references(Categories, #id)();
+  TextColumn get name => text().withLength(min: 1, max: 150)();
+  IntColumn get price => integer()();
+  TextColumn get unit => text().withDefault(const Constant('phần'))();
+  BoolColumn get trackStock => boolean().withDefault(const Constant(false))();
+  RealColumn get stockQty => real().withDefault(const Constant(0))();
+  RealColumn get lowStockThreshold => real().withDefault(const Constant(5))();
+  BoolColumn get active => boolean().withDefault(const Constant(true))();
+  IntColumn get sortOrder => integer().withDefault(const Constant(0))();
+}
+
+/// Phiếu nhập kho khi mua hàng về.
+class StockEntries extends Table with SyncColumns {
+  TextColumn get productId => text().references(Products, #id)();
+  RealColumn get quantity => real()();
+  IntColumn get unitCost => integer().withDefault(const Constant(0))();
+  TextColumn get supplier => text().nullable()();
+  TextColumn get note => text().nullable()();
+  TextColumn get staffId => text().nullable().references(Staff, #id)();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+}
+
+/// Chủ quán và nhân viên. Đăng nhập bằng mã PIN để dùng được cả khi mất mạng.
+class Staff extends Table with SyncColumns {
+  TextColumn get name => text().withLength(min: 1, max: 100)();
+  TextColumn get role => text()(); // 'owner' | 'staff'
+  TextColumn get pinHash => text()();
+  TextColumn get phone => text().nullable()();
+  IntColumn get hourlyRate => integer().withDefault(const Constant(0))();
+  BoolColumn get active => boolean().withDefault(const Constant(true))();
+}
+
+/// Ca làm việc do chủ quán định nghĩa (VD: Sáng 6:00-12:00). Giờ dạng 'HH:mm'.
+class Shifts extends Table with SyncColumns {
+  TextColumn get name => text()();
+  TextColumn get startTime => text()();
+  TextColumn get endTime => text()();
+}
+
+/// Lịch làm việc: nhân viên tự chọn ca theo ngày.
+class ShiftRegistrations extends Table with SyncColumns {
+  TextColumn get staffId => text().references(Staff, #id)();
+  TextColumn get shiftId => text().references(Shifts, #id)();
+  DateTimeColumn get workDate => dateTime()();
+}
+
+/// Chấm công thực tế: giờ vào, giờ ra.
+class Attendance extends Table with SyncColumns {
+  TextColumn get staffId => text().references(Staff, #id)();
+  TextColumn get shiftId => text().nullable().references(Shifts, #id)();
+  DateTimeColumn get checkIn => dateTime()();
+  DateTimeColumn get checkOut => dateTime().nullable()();
+}
+
+/// Đơn hàng.
+class Orders extends Table with SyncColumns {
+  TextColumn get code => text()(); // mã in trên phiếu, VD 20261203-0012
+  TextColumn get tableLabel => text().nullable()(); // tên bàn, VD "Bàn 5"
+  TextColumn get staffId => text().references(Staff, #id)();
+  TextColumn get status => text().withDefault(const Constant('open'))(); // open | paid | cancelled
+  IntColumn get subtotal => integer().withDefault(const Constant(0))();
+  IntColumn get discount => integer().withDefault(const Constant(0))();
+  IntColumn get total => integer().withDefault(const Constant(0))();
+  TextColumn get paymentMethod => text().nullable()(); // cash | transfer | card
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+  DateTimeColumn get paidAt => dateTime().nullable()();
+}
+
+/// Dòng món trong đơn. Lưu lại tên và giá lúc bán để hóa đơn cũ không đổi khi sửa menu.
+class OrderItems extends Table with SyncColumns {
+  TextColumn get orderId => text().references(Orders, #id)();
+  TextColumn get productId => text().references(Products, #id)();
+  TextColumn get productName => text()();
+  IntColumn get unitPrice => integer()();
+  IntColumn get quantity => integer()();
+  TextColumn get note => text().nullable()();
+}
