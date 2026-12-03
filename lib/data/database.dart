@@ -1,5 +1,5 @@
 import 'package:drift/drift.dart';
-import 'package:drift_flutter/drift_flutter.dart';
+import 'connection/native.dart' if (dart.library.js_interop) 'connection/web.dart';
 import 'package:uuid/uuid.dart';
 
 import 'tables.dart';
@@ -25,7 +25,7 @@ String newId() => _uuid.v4();
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor])
-    : super(executor ?? driftDatabase(name: 'quan_cafe'));
+    : super(executor ?? openConnection());
 
   @override
   int get schemaVersion => 2;

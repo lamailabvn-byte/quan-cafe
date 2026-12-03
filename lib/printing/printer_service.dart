@@ -1,9 +1,9 @@
-import 'dart:io';
+import 'package:flutter/foundation.dart';
 
 import '../data/database.dart';
 import 'android_usb_printer.dart';
 import 'escpos.dart';
-import 'windows_printer.dart';
+import 'windows_printer_stub.dart' if (dart.library.ffi) 'windows_printer.dart';
 
 class PrinterChoice {
   const PrinterChoice(this.key, this.label);
@@ -13,24 +13,27 @@ class PrinterChoice {
 
 /// In hóa đơn: máy tính tiền Windows (máy in đã cài driver) hoặc
 /// máy tính bảng / điện thoại Android (máy in USB cắm qua cáp OTG).
+bool get _isWindows => !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
+bool get _isAndroid => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
 class PrinterService {
   PrinterService(this.db);
   final AppDatabase db;
 
-  bool get supported => Platform.isWindows || Platform.isAndroid;
+  bool get supported => _isWindows || _isAndroid;
 
-  String get hint => Platform.isAndroid
+  String get hint => _isAndroid
       ? 'Cắm máy in vào máy bằng cáp OTG, bật nguồn máy in rồi bấm làm mới.'
       : 'Không thấy máy in nào. Hãy cài driver máy in USB trên Windows trước.';
 
   Future<List<PrinterChoice>> listPrinters() async {
-    if (Platform.isWindows) {
+    if (_isWindows) {
       return [
         for (final n in WindowsPrinter.instance.listPrinters())
           PrinterChoice(n, n),
       ];
     }
-    if (Platform.isAndroid) {
+    if (_isAndroid) {
       final list = await AndroidUsbPrinter.list();
       list.sort((a, b) => (b.isPrinter ? 1 : 0) - (a.isPrinter ? 1 : 0));
       return [for (final p in list) PrinterChoice(p.key, p.name)];
@@ -51,7 +54,7 @@ class PrinterService {
     if (name == null || name.isEmpty) {
       throw StateError('Chưa chọn máy in trong Cài đặt');
     }
-    if (Platform.isAndroid) {
+    if (_isAndroid) {
       await AndroidUsbPrinter.printRaw(name, bytes);
     } else {
       WindowsPrinter.instance.printRaw(name, bytes);

@@ -82,3 +82,12 @@ QC_EMAIL=... QC_PASSWORD=... flutter test test/live_supabase_test.dart
 - Mở app lần đầu: **Đăng ký mới** (tên quán, email, mật khẩu) hoặc **Đăng nhập** nếu quán đã có tài khoản. Đăng nhập trên máy mới / sau khi cài lại sẽ tải toàn bộ dữ liệu quán về.
 - "Dùng thử không cần tài khoản": dữ liệu chỉ nằm trên máy; trang chính sẽ nhắc tạo tài khoản.
 - Ký APK: `android/key.properties` (không đưa lên git) trỏ tới khoá cố định. **Mọi bản cập nhật phải ký cùng khoá** thì cài đè mới giữ dữ liệu. Không có file này thì build dùng khoá debug của máy build.
+
+## Bản web (iPhone, máy tính có trình duyệt)
+- Build: `flutter build web --release --no-web-resources-cdn`. Thư mục `build/web` chép lên bất kỳ chỗ host tĩnh có HTTPS (Netlify, Cloudflare Pages, server riêng).
+- Dữ liệu trên web lưu trong trình duyệt (sql.js + IndexedDB, file `web/sql-wasm.js` + `web/sql-wasm.wasm` từ npm sql.js 1.13.0) và đồng bộ qua tài khoản quán.
+- iPhone: mở bằng Safari, bấm Chia sẻ > "Thêm vào MH chính".
+- Bản web chưa in trực tiếp ra máy in.
+
+## Bản iOS (.ipa chưa ký)
+Đẩy code lên nhánh `release-ios` → GitHub Actions build trên Mac, file `QuanCafe.ipa` nằm ở trang Releases.
