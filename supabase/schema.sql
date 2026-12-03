@@ -113,3 +113,10 @@ create policy shop_read on shops for select using (is_shop_member(id));
 alter table shop_members enable row level security;
 drop policy if exists member_read on shop_members;
 create policy member_read on shop_members for select using (user_id = auth.uid());
+
+-- Cho phép tài khoản đã đăng nhập dùng các bảng qua API (bảo mật theo dòng ở trên vẫn áp dụng).
+grant usage on schema public to authenticated;
+grant select on shops, shop_members to authenticated;
+grant select, insert, update, delete on categories, products, staff, stock_entries, shifts,
+  shift_registrations, attendance, orders, order_items to authenticated;
+grant execute on function is_shop_member(uuid) to authenticated;
