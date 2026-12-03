@@ -69,7 +69,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     await db.setSetting('paper_width', _paper);
     await db.setSetting('open_drawer', _drawer ? '1' : '0');
     final n = int.tryParse(_tables.text);
-    if (n != null && n > 0 && n <= 200) await db.setSetting('table_count', '$n');
+    if (n != null && n > 0 && n <= 200)
+      await db.setSetting('table_count', '$n');
     await alert?.setEnabled(_voice);
     await db.setSetting('attendance_device', _attendanceDevice ? '1' : '0');
   }
@@ -196,12 +197,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
               TextField(
                 controller: _tables,
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'Số bàn trong quán'),
+                decoration: const InputDecoration(
+                  labelText: 'Số bàn trong quán',
+                ),
               ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Đọc to cảnh báo hết hàng'),
-                subtitle: const Text('Bíp và đọc tên món khi sắp hết hoặc đã hết'),
+                subtitle: const Text(
+                  'Bíp và đọc tên món khi sắp hết hoặc đã hết',
+                ),
                 value: _voice,
                 onChanged: (v) => setState(() => _voice = v),
               ),
@@ -209,7 +214,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Máy này dùng để chấm công'),
                 subtitle: const Text(
-                    'Nhân viên chỉ Vào/Ra ca được trên máy bật mục này (máy của quán), tránh chấm công từ xa'),
+                  'Nhân viên chỉ Vào/Ra ca được trên máy bật mục này (máy của quán), tránh chấm công từ xa',
+                ),
                 value: _attendanceDevice,
                 onChanged: (v) => setState(() => _attendanceDevice = v),
               ),

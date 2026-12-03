@@ -11,14 +11,35 @@ void main() {
   setUp(() async {
     db = AppDatabase(NativeDatabase.memory());
     staffId = newId();
-    await db.into(db.staff).insert(
-        StaffCompanion.insert(id: staffId, name: 'An', role: 'staff', pinHash: 'x'));
+    await db
+        .into(db.staff)
+        .insert(
+          StaffCompanion.insert(
+            id: staffId,
+            name: 'An',
+            role: 'staff',
+            pinHash: 'x',
+          ),
+        );
     final drinks = (await db.rootCategories()).first;
-    final c = await db.saveProduct(categoryId: drinks.id, name: 'Cà phê', price: 20000);
+    final c = await db.saveProduct(
+      categoryId: drinks.id,
+      name: 'Cà phê',
+      price: 20000,
+    );
     final k = await db.saveProduct(
-        categoryId: drinks.id, name: 'Coca', price: 15000, trackStock: true, stockQty: 10);
-    coffee = await (db.select(db.products)..where((p) => p.id.equals(c))).getSingle();
-    coke = await (db.select(db.products)..where((p) => p.id.equals(k))).getSingle();
+      categoryId: drinks.id,
+      name: 'Coca',
+      price: 15000,
+      trackStock: true,
+      stockQty: 10,
+    );
+    coffee = await (db.select(
+      db.products,
+    )..where((p) => p.id.equals(c))).getSingle();
+    coke = await (db.select(
+      db.products,
+    )..where((p) => p.id.equals(k))).getSingle();
   });
   tearDown(() => db.close());
 
@@ -48,12 +69,16 @@ void main() {
     expect(o.status, 'paid');
     expect(o.total, 40000);
     expect(o.paidAt, isNotNull);
-    final k = await (db.select(db.products)..where((p) => p.id.equals(coke.id))).getSingle();
+    final k = await (db.select(
+      db.products,
+    )..where((p) => p.id.equals(coke.id))).getSingle();
     expect(k.stockQty, 7);
     expect(await db.openOrderAt('Bàn 1'), isNull);
     expect(() => db.payOrder(id), throwsA(anything));
     await db.recomputeStock();
-    final k2 = await (db.select(db.products)..where((p) => p.id.equals(coke.id))).getSingle();
+    final k2 = await (db.select(
+      db.products,
+    )..where((p) => p.id.equals(coke.id))).getSingle();
     expect(k2.stockQty, 7);
   });
 

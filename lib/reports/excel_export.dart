@@ -1,0 +1,198 @@
+import 'dart:typed_data';
+
+import 'package:excel/excel.dart';
+
+import '../data/database.dart';
+import '../printing/escpos.dart' show paymentLabels;
+import '../ui/common.dart';
+
+/// Tạo file Excel (.xlsx) cho báo cáo quán và báo cáo nhân viên.
+class ExcelExport {
+  ExcelExport(this.db);
+  final AppDatabase db;
+
+  static CellValue _t(String s) => TextCellValue(s);
+  static CellValue _i(int v) => IntCellValue(v);
+  static CellValue _d(double v) =>
+      DoubleCellValue(double.parse(v.toStringAsFixed(2)));
+  static String _dt(DateTime d) => '${fmtDate(d)} ${fmtTime(d)}';
+
+  static String period(DateTime from, DateTime to) =>
+      '${fmtDate(from)} - ${fmtDate(to.subtract(const Duration(days: 1)))}';
+
+  Excel _newBook(String firstSheet) {
+    final x = Excel.createExcel();
+    final def = x.getDefaultSheet()!;
+    x.rename(def, firstSheet);
+    return x;
+  }
+
+  void _header(Sheet s, List<String> cols) {
+    s.appendRow([for (final c in cols) _t(c)]);
+    final row = s.maxRows - 1;
+    for (var i = 0; i < cols.length; i++) {
+      s
+          .cell(CellIndex.indexByColumnRow(columnIndex: i, rowIndex: row))
+          .cellStyle = CellStyle(
+        bold: true,
+        backgroundColorHex: ExcelColor.fromHexString('#BBDEFB'),
+      );
+      s.setColumnWidth(i, 18);
+    }
+  }
+
+  /// Báo cáo quán: tổng quan, món bán chạy, danh sách đơn, nhập kho, tồn kho.
+  Future<Uint8List> shopReport(DateTime from, DateTime to) async {
+    final r = await db.salesReport(from, to);
+    final x = _newBook('Tổng quan');
+
+    final s1 = x['Tổng quan'];
+    s1.appendRow([_t('BÁO CÁO QUÁN'), _t(period(from, to))]);
+    s1.appendRow([]);
+    _header(s1, ['Chỉ số', 'Giá trị']);
+    s1.appendRow([_t('Doanh thu (đ)'), _i(r.revenue)]);
+    s1.appendRow([_t('Số đơn'), _i(r.orderCount)]);
+    s1.appendRow([
+      _t('Trung bình/đơn (đ)'),
+      _i(r.orderCount == 0 ? 0 : r.revenue ~/ r.orderCount),
+    ]);
+    s1.appendRow([_t('Giảm giá (đ)'), _i(r.discount)]);
+    for (final e in r.byMethod.entries) {
+      s1.appendRow([
+        _t('Thu bằng ${paymentLabels[e.key] ?? e.key} (đ)'),
+        _i(e.value),
+      ]);
+    }
+    s1.setColumnWidth(0, 28);
+
+    final s2 = x['Món bán chạy'];
+    _header(s2, ['Món', 'Số lượng', 'Doanh thu (đ)']);
+    for (final (name, qty, amount) in r.topProducts) {
+      s2.appendRow([_t(name), _i(qty), _i(amount)]);
+    }
+
+    final s3 = x['Đơn hàng'];
+    _header(s3, [
+      'Mã đơn',
+      'Thời gian',
+      'Bàn',
+      'Thu ngân',
+      'Tạm tính',
+      'Giảm giá',
+      'Tổng',
+      'Thanh toán',
+    ]);
+    for (final (o, staffName) in await db.paidOrders(from, to)) {
+      s3.appendRow([
+        _t(o.code),
+        _t(_dt(o.paidAt ?? o.createdAt)),
+        _t(o.tableLabel ?? ''),
+        _t(staffName),
+        _i(o.subtotal),
+        _i(o.discount),
+        _i(o.total),
+        _t(paymentLabels[o.paymentMethod] ?? o.paymentMethod ?? ''),
+      ]);
+    }
+
+    final s4 = x['Nhập kho'];
+    _header(s4, [
+      'Thời gian',
+      'Hàng',
+      'Số lượng',
+      'Đơn vị',
+      'Giá nhập',
+      'Thành tiền',
+      'Nhà cung cấp',
+      'Ghi chú',
+    ]);
+    for (final (e, p) in await db.stockEntriesBetween(from, to)) {
+      s4.appendRow([
+        _t(_dt(e.createdAt)),
+        _t(p.name),
+        _d(e.quantity),
+        _t(p.unit),
+        _i(e.unitCost),
+        _i((e.unitCost * e.quantity).round()),
+        _t(e.supplier ?? ''),
+        _t(e.note ?? ''),
+      ]);
+    }
+
+    final s5 = x['Tồn kho'];
+    _header(s5, [
+      'Hàng',
+      'Tồn hiện tại',
+      'Đơn vị',
+      'Ngưỡng cảnh báo',
+      'Trạng thái',
+    ]);
+    for (final p in await db.stockProducts()) {
+      s5.appendRow([
+        _t(p.name),
+        _d(p.stockQty),
+        _t(p.unit),
+        _d(p.lowStockThreshold),
+        _t(
+          p.stockQty <= 0
+              ? 'Hết hàng'
+              : (p.stockQty <= p.lowStockThreshold ? 'Sắp hết' : 'Đủ'),
+        ),
+      ]);
+    }
+    return Uint8List.fromList(x.encode()!);
+  }
+
+  /// Báo cáo nhân viên: tổng hợp giờ công/lương/doanh số, chi tiết chấm công.
+  Future<Uint8List> staffReport(DateTime from, DateTime to) async {
+    final hours = {
+      for (final h in await db.staffHours(from, to)) h.staff.id: h,
+    };
+    final sales = await db.salesByStaff(from, to);
+    final allStaff = await db.watchAllStaff().first;
+    final x = _newBook('Tổng hợp');
+
+    final s1 = x['Tổng hợp'];
+    s1.appendRow([_t('BÁO CÁO NHÂN VIÊN'), _t(period(from, to))]);
+    s1.appendRow([]);
+    _header(s1, [
+      'Nhân viên',
+      'Vai trò',
+      'Số lượt',
+      'Giờ công',
+      'Lương/giờ',
+      'Tiền công',
+      'Số đơn thu',
+      'Doanh số thu',
+    ]);
+    for (final st in allStaff) {
+      final h = hours[st.id];
+      final sl = sales[st.id];
+      if (h == null && sl == null && !st.active) continue;
+      s1.appendRow([
+        _t(st.name),
+        _t(st.role == 'owner' ? 'Chủ quán' : 'Nhân viên'),
+        _i(h?.sessions ?? 0),
+        _d(h?.hours ?? 0),
+        _i(st.hourlyRate),
+        _i(h?.pay ?? 0),
+        _i(sl?.$1 ?? 0),
+        _i(sl?.$2 ?? 0),
+      ]);
+    }
+
+    final s2 = x['Chi tiết chấm công'];
+    _header(s2, ['Nhân viên', 'Ngày', 'Giờ vào', 'Giờ ra', 'Số giờ']);
+    final rows = await db.watchAttendance(from, to).first;
+    for (final (a, st) in rows.reversed) {
+      s2.appendRow([
+        _t(st.name),
+        _t(fmtDate(a.checkIn)),
+        _t(fmtTime(a.checkIn)),
+        _t(a.checkOut == null ? 'chưa ra ca' : fmtTime(a.checkOut!)),
+        _d(a.checkOut == null ? 0 : hoursBetween(a.checkIn, a.checkOut!)),
+      ]);
+    }
+    return Uint8List.fromList(x.encode()!);
+  }
+}

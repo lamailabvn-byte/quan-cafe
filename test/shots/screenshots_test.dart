@@ -1,0 +1,176 @@
+// Chụp ảnh màn hình để xem giao diện. Chạy: SHOTS=1 flutter test test/shots --update-goldens
+import 'dart:io';
+
+import 'package:drift/native.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+import 'package:quan_cafe/auth/auth_service.dart';
+import 'package:quan_cafe/data/database.dart';
+import 'package:quan_cafe/ui/attendance_screen.dart';
+import 'package:quan_cafe/ui/home_screen.dart';
+import 'package:quan_cafe/ui/order_screen.dart';
+import 'package:quan_cafe/ui/report_screen.dart';
+import 'package:quan_cafe/ui/tables_screen.dart';
+import 'package:quan_cafe/ui/theme.dart';
+
+Future<void> _loadFonts() async {
+  final cache = '/home/user/flutter/bin/cache/artifacts/material_fonts';
+  ByteData bytes(String f) =>
+      ByteData.view(File('$cache/$f').readAsBytesSync().buffer);
+  final roboto = FontLoader('Roboto');
+  for (final w in ['Regular', 'Medium', 'Bold', 'Light']) {
+    roboto.addFont(Future.value(bytes('Roboto-$w.ttf')));
+  }
+  await roboto.load();
+  await (FontLoader(
+    'MaterialIcons',
+  )..addFont(Future.value(bytes('MaterialIcons-Regular.otf')))).load();
+}
+
+void main() {
+  final enabled = Platform.environment['SHOTS'] == '1';
+  late AppDatabase db;
+  late AuthService auth;
+  late String order7;
+
+  Future<void> seed(WidgetTester tester) async {
+    await tester.runAsync(() async {
+      await _loadFonts();
+      db = AppDatabase(NativeDatabase.memory());
+      auth = AuthService(db);
+      final owner = await auth.createStaff(
+        name: 'Lâm',
+        pin: '1234',
+        role: Role.owner,
+        hourlyRate: 0,
+      );
+      final an = await auth.createStaff(
+        name: 'An',
+        pin: '1111',
+        role: Role.staff,
+        hourlyRate: 25000,
+      );
+      final binh = await auth.createStaff(
+        name: 'Bình',
+        pin: '2222',
+        role: Role.staff,
+        hourlyRate: 23000,
+      );
+      final roots = await db.rootCategories();
+      final cf = await db.addCategory('Cà phê', parentId: roots[0].id);
+      final tra = await db.addCategory('Trà', parentId: roots[0].id);
+      final ids = <String, String>{};
+      for (final (cat, name, price, track, qty) in [
+        (cf, 'Cà phê đen', 18000, false, 0.0),
+        (cf, 'Cà phê sữa đá', 22000, false, 0.0),
+        (cf, 'Bạc xỉu', 25000, false, 0.0),
+        (cf, 'Cà phê muối', 30000, false, 0.0),
+        (tra, 'Trà đào cam sả', 35000, false, 0.0),
+        (tra, 'Trà tắc', 15000, false, 0.0),
+        (roots[0].id, 'Coca', 15000, true, 4.0),
+        (roots[0].id, 'Sting', 15000, true, 24.0),
+        (roots[1].id, 'Cơm gà xối mỡ', 45000, false, 0.0),
+        (roots[2].id, 'Hướng dương', 15000, true, 30.0),
+      ]) {
+        ids[name] = await db.saveProduct(
+          categoryId: cat,
+          name: name,
+          price: price,
+          trackStock: track,
+          stockQty: qty,
+          unit: 'ly',
+        );
+      }
+      Future<Product> p(String n) => (db.select(
+        db.products,
+      )..where((t) => t.id.equals(ids[n]!))).getSingle();
+      Future<String> table(String label, Map<String, int> items) async {
+        final id = await db.openOrderFor(label, an.id);
+        for (final e in items.entries) {
+          await db.setItemQuantity(id, await p(e.key), e.value);
+        }
+        return id;
+      }
+
+      final paid = await table('Bàn 2', {'Cà phê sữa đá': 3, 'Bạc xỉu': 2});
+      await db.payOrder(paid);
+      final paid2 = await table('Bàn 9', {
+        'Trà đào cam sả': 2,
+        'Cơm gà xối mỡ': 2,
+        'Coca': 1,
+      });
+      await db.payOrder(paid2, paymentMethod: 'transfer');
+      order7 = await table('Bàn 7', {
+        'Cà phê sữa đá': 2,
+        'Trà đào cam sả': 1,
+        'Hướng dương': 1,
+      });
+      await table('Bàn 3', {'Cà phê đen': 2});
+      await table('Bàn 12', {'Cơm gà xối mỡ': 3, 'Trà tắc': 3});
+      await table('Bàn 18', {'Bạc xỉu': 1});
+      await table('Mang về 1', {'Cà phê muối': 2});
+      final now = DateTime.now();
+      await db.checkIn(an.id, at: now.subtract(const Duration(hours: 5)));
+      await db.checkIn(binh.id, at: now.subtract(const Duration(hours: 9)));
+      await db.checkOut(binh.id, at: now.subtract(const Duration(hours: 2)));
+      await db.setSetting('attendance_device', '1');
+      await auth.login(owner.id, '1234');
+    });
+  }
+
+  Future<void> shot(
+    WidgetTester tester,
+    String name,
+    Size size,
+    Widget screen,
+  ) async {
+    debugDisableShadows = false;
+    await tester.binding.setSurfaceSize(size);
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          Provider<AppDatabase>.value(value: db),
+          ChangeNotifierProvider.value(value: auth),
+        ],
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: buildTheme().copyWith(
+            textTheme: buildTheme().textTheme.apply(fontFamily: 'Roboto'),
+          ),
+          home: screen,
+        ),
+      ),
+    );
+    for (var i = 0; i < 6; i++) {
+      await tester.runAsync(
+        () => Future.delayed(const Duration(milliseconds: 60)),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('$name.png'));
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 2));
+    debugDisableShadows = true;
+  }
+
+  const tablet = Size(1280, 800);
+  const phone = Size(400, 860);
+  final cases = <String, (Size, Widget Function())>{
+    '1_trang_chinh': (tablet, () => const HomeScreen()),
+    '2_so_do_ban': (tablet, () => const TablesScreen()),
+    '3_goi_mon_ban7': (tablet, () => OrderScreen(orderId: order7)),
+    '4_goi_mon_dien_thoai': (phone, () => OrderScreen(orderId: order7)),
+    '5_cham_cong': (tablet, () => const AttendanceScreen()),
+    '6_bao_cao': (tablet, () => const ReportScreen()),
+  };
+  for (final e in cases.entries) {
+    testWidgets(e.key, (tester) async {
+      await seed(tester);
+      await shot(tester, e.key, e.value.$1, e.value.$2());
+    }, skip: !enabled);
+  }
+}

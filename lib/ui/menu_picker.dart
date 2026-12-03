@@ -43,7 +43,9 @@ class _MenuPickerState extends State<MenuPicker> {
   Widget _build(List<Category> cats, List<Product> prods) {
     final roots = cats.where((c) => c.parentId == null).toList();
     if (roots.isEmpty) return const Center(child: Text('Chưa có danh mục'));
-    final rootId = roots.any((c) => c.id == _rootId) ? _rootId! : roots.first.id;
+    final rootId = roots.any((c) => c.id == _rootId)
+        ? _rootId!
+        : roots.first.id;
     final subs = cats.where((c) => c.parentId == rootId).toList();
     final subId = subs.any((c) => c.id == _subId) ? _subId : null;
     final List<Product> shown;
@@ -56,79 +58,89 @@ class _MenuPickerState extends State<MenuPicker> {
     }
     final scheme = Theme.of(context).colorScheme;
 
-    return Column(children: [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
-        child: TextField(
-          decoration: const InputDecoration(
-            isDense: true,
-            prefixIcon: Icon(Icons.search),
-            hintText: 'Tìm món...',
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+          child: TextField(
+            decoration: const InputDecoration(
+              isDense: true,
+              prefixIcon: Icon(Icons.search),
+              hintText: 'Tìm món...',
+            ),
+            onChanged: (v) => setState(() => _search = v.trim()),
           ),
-          onChanged: (v) => setState(() => _search = v.trim()),
         ),
-      ),
-      SizedBox(
-        height: 56,
-        child: ListView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.all(8),
-          children: [
-            for (final r in roots)
-              Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: ChoiceChip(
-                  label: Text(r.name, style: const TextStyle(fontWeight: FontWeight.w600)),
-                  selected: r.id == rootId && _search.isEmpty,
-                  selectedColor: AppColors.primary,
-                  labelStyle: TextStyle(
-                      color: r.id == rootId && _search.isEmpty ? Colors.white : AppColors.primary),
-                  showCheckmark: false,
-                  onSelected: (_) => setState(() {
-                    _rootId = r.id;
-                    _subId = null;
-                  }),
-                ),
-              ),
-          ],
-        ),
-      ),
-      if (subs.isNotEmpty && _search.isEmpty)
         SizedBox(
-          height: 44,
+          height: 56,
           child: ListView(
             scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 8),
+            padding: const EdgeInsets.all(8),
             children: [
-              for (final s in [null, ...subs])
+              for (final r in roots)
                 Padding(
-                  padding: const EdgeInsets.only(right: 6),
+                  padding: const EdgeInsets.only(right: 8),
                   child: ChoiceChip(
-                    label: Text(s?.name ?? 'Tất cả'),
-                    selected: subId == s?.id,
-                    selectedColor: AppColors.secondary.withValues(alpha: 0.2),
+                    label: Text(
+                      r.name,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    selected: r.id == rootId && _search.isEmpty,
+                    selectedColor: AppColors.primary,
+                    labelStyle: TextStyle(
+                      color: r.id == rootId && _search.isEmpty
+                          ? Colors.white
+                          : AppColors.primary,
+                    ),
                     showCheckmark: false,
-                    onSelected: (_) => setState(() => _subId = s?.id),
+                    onSelected: (_) => setState(() {
+                      _rootId = r.id;
+                      _subId = null;
+                    }),
                   ),
                 ),
             ],
           ),
         ),
-      Expanded(
-        child: shown.isEmpty
-            ? const Center(child: Text('Không có món. Chủ quán thêm món ở mục "Nhập món".'))
-            : GridView.extent(
-                maxCrossAxisExtent: 160,
-                childAspectRatio: 1.05,
-                padding: const EdgeInsets.all(8),
-                mainAxisSpacing: 8,
-                crossAxisSpacing: 8,
-                children: [
-                  for (final p in shown) _card(p, scheme),
-                ],
-              ),
-      ),
-    ]);
+        if (subs.isNotEmpty && _search.isEmpty)
+          SizedBox(
+            height: 44,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              children: [
+                for (final s in [null, ...subs])
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: ChoiceChip(
+                      label: Text(s?.name ?? 'Tất cả'),
+                      selected: subId == s?.id,
+                      selectedColor: AppColors.secondary.withValues(alpha: 0.2),
+                      showCheckmark: false,
+                      onSelected: (_) => setState(() => _subId = s?.id),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        Expanded(
+          child: shown.isEmpty
+              ? const Center(
+                  child: Text(
+                    'Không có món. Chủ quán thêm món ở mục "Nhập món".',
+                  ),
+                )
+              : GridView.extent(
+                  maxCrossAxisExtent: 160,
+                  childAspectRatio: 1.05,
+                  padding: const EdgeInsets.all(8),
+                  mainAxisSpacing: 8,
+                  crossAxisSpacing: 8,
+                  children: [for (final p in shown) _card(p, scheme)],
+                ),
+        ),
+      ],
+    );
   }
 
   Widget _card(Product p, ColorScheme scheme) {
@@ -142,40 +154,71 @@ class _MenuPickerState extends State<MenuPicker> {
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
         onTap: soldOut ? null : () => widget.onPick(p),
-        child: Stack(children: [
-          Padding(
-            padding: const EdgeInsets.all(10),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Expanded(
-                child: Text(p.name,
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 15,
-                        color: soldOut ? Colors.grey : const Color(0xFF0D2B52))),
-              ),
-              Text('${formatMoney(p.price)}đ',
-                  style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.bold)),
-              if (p.trackStock)
-                Text(soldOut ? 'Hết hàng' : 'Còn ${fmtQty(p.stockQty - inOrder)}',
-                    style: TextStyle(
+        child: Stack(
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Padding(
+                      padding: EdgeInsets.only(right: inOrder > 0 ? 24 : 0),
+                      child: Text(
+                        p.name,
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 15,
+                          color: soldOut
+                              ? Colors.grey
+                              : const Color(0xFF0D2B52),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Text(
+                    '${formatMoney(p.price)}đ',
+                    style: const TextStyle(
+                      color: AppColors.primary,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  if (p.trackStock)
+                    Text(
+                      soldOut
+                          ? 'Hết hàng'
+                          : 'Còn ${fmtQty(p.stockQty - inOrder)}',
+                      style: TextStyle(
                         fontSize: 12,
-                        color: soldOut || low ? AppColors.danger : Colors.grey.shade600)),
-            ]),
-          ),
-          if (inOrder > 0)
-            Positioned(
-              right: 6,
-              top: 6,
-              child: CircleAvatar(
-                radius: 13,
-                backgroundColor: AppColors.primary,
-                child: Text('$inOrder',
-                    style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
+                        color: soldOut || low
+                            ? AppColors.danger
+                            : Colors.grey.shade600,
+                      ),
+                    ),
+                ],
               ),
             ),
-        ]),
+            if (inOrder > 0)
+              Positioned(
+                right: 6,
+                top: 6,
+                child: CircleAvatar(
+                  radius: 13,
+                  backgroundColor: AppColors.primary,
+                  child: Text(
+                    '$inOrder',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

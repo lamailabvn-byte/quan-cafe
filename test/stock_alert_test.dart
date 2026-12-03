@@ -11,15 +11,32 @@ void main() {
     final alert = StockAlert(db)..enabled = false; // không phát loa trong test
     final cat = (await db.rootCategories()).first;
     final pid = await db.saveProduct(
-        categoryId: cat.id, name: 'Coca', price: 15000, unit: 'lon', trackStock: true, stockQty: 3);
+      categoryId: cat.id,
+      name: 'Coca',
+      price: 15000,
+      unit: 'lon',
+      trackStock: true,
+      stockQty: 3,
+    );
     expect(await alert.checkNow(), ['Coca sắp hết hàng, còn 3 lon']);
     expect(await alert.checkNow(), isEmpty);
     await db.addStock(productId: pid, quantity: 20);
     expect(await alert.checkNow(), isEmpty);
     final staff = newId();
-    await db.into(db.staff).insert(StaffCompanion.insert(id: staff, name: 'A', role: 'staff', pinHash: 'x'));
+    await db
+        .into(db.staff)
+        .insert(
+          StaffCompanion.insert(
+            id: staff,
+            name: 'A',
+            role: 'staff',
+            pinHash: 'x',
+          ),
+        );
     final o = await db.openOrderFor('Bàn 1', staff);
-    final p = await (db.select(db.products)..where((t) => t.id.equals(pid))).getSingle();
+    final p = await (db.select(
+      db.products,
+    )..where((t) => t.id.equals(pid))).getSingle();
     await db.setItemQuantity(o, p, 23);
     await db.payOrder(o);
     expect(await alert.checkNow(), ['Coca đã hết hàng']);

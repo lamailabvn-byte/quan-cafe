@@ -1,4 +1,3 @@
-
 import 'package:flutter/services.dart';
 
 class UsbPrinterInfo {
@@ -16,13 +15,20 @@ class AndroidUsbPrinter {
     final raw = await _ch.invokeListMethod<Map<dynamic, dynamic>>('list') ?? [];
     return [
       for (final m in raw)
-        UsbPrinterInfo(m['key'] as String, m['name'] as String, m['isPrinter'] == true),
+        UsbPrinterInfo(
+          m['key'] as String,
+          m['name'] as String,
+          m['isPrinter'] == true,
+        ),
     ];
   }
 
   static Future<void> printRaw(String key, List<int> data) async {
     try {
-      await _ch.invokeMethod('print', {'key': key, 'data': Uint8List.fromList(data)});
+      await _ch.invokeMethod('print', {
+        'key': key,
+        'data': Uint8List.fromList(data),
+      });
     } on PlatformException catch (e) {
       throw StateError(e.message ?? e.code);
     }

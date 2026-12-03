@@ -68,8 +68,12 @@ void main() {
             at: DateTime.now().subtract(const Duration(hours: 2)),
           );
           openOrderId = await db.openOrderFor('Bàn 7', owner.id);
-          await db.addItem(openOrderId,
-              await (db.select(db.products)..where((t) => t.id.equals(p))).getSingle());
+          await db.addItem(
+            openOrderId,
+            await (db.select(
+              db.products,
+            )..where((t) => t.id.equals(p))).getSingle(),
+          );
           await auth.login(owner.id, '1234');
         });
         await tester.pumpWidget(

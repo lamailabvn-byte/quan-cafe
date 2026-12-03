@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../auth/auth_service.dart';
+import 'theme.dart';
 import '../data/database.dart';
 import 'attendance_screen.dart';
 import 'menu_screen.dart';
@@ -70,12 +71,38 @@ class HomeScreen extends StatelessWidget {
                           MaterialPageRoute(builder: (_) => screen),
                         );
                       },
+                      borderRadius: BorderRadius.circular(14),
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Icon(i.$2, size: 48),
-                          const SizedBox(height: 8),
-                          Text(i.$3),
+                          Container(
+                            padding: const EdgeInsets.all(16),
+                            decoration: BoxDecoration(
+                              gradient: i.$1 == Permission.sell
+                                  ? AppColors.headerGradient
+                                  : null,
+                              color: i.$1 == Permission.sell
+                                  ? null
+                                  : AppColors.tableFree,
+                              shape: BoxShape.circle,
+                            ),
+                            child: Icon(
+                              i.$2,
+                              size: 36,
+                              color: i.$1 == Permission.sell
+                                  ? Colors.white
+                                  : AppColors.primary,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Text(
+                            i.$3,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w600,
+                              fontSize: 15,
+                              color: Color(0xFF0D2B52),
+                            ),
+                          ),
                         ],
                       ),
                     ),

@@ -25,7 +25,10 @@ class PrinterService {
 
   Future<List<PrinterChoice>> listPrinters() async {
     if (Platform.isWindows) {
-      return [for (final n in WindowsPrinter.instance.listPrinters()) PrinterChoice(n, n)];
+      return [
+        for (final n in WindowsPrinter.instance.listPrinters())
+          PrinterChoice(n, n),
+      ];
     }
     if (Platform.isAndroid) {
       final list = await AndroidUsbPrinter.list();
@@ -35,11 +38,14 @@ class PrinterService {
     return const [];
   }
 
-  Future<ShopInfo> shopInfo() async => ShopInfo.fromSettings(await db.allSettings());
+  Future<ShopInfo> shopInfo() async =>
+      ShopInfo.fromSettings(await db.allSettings());
 
   Future<void> _send(List<int> bytes) async {
     if (!supported) {
-      throw UnsupportedError('Thiết bị này không in được, hãy in ở máy tính tiền');
+      throw UnsupportedError(
+        'Thiết bị này không in được, hãy in ở máy tính tiền',
+      );
     }
     final name = await db.getSetting('printer_name');
     if (name == null || name.isEmpty) {
@@ -54,10 +60,17 @@ class PrinterService {
 
   Future<void> printReceipt(String orderId) async {
     final (order, items) = await db.orderWithItems(orderId);
-    final staff = await (db.select(db.staff)..where((s) => s.id.equals(order.staffId)))
-        .getSingleOrNull();
-    await _send(buildReceipt(
-        shop: await shopInfo(), order: order, items: items, staffName: staff?.name));
+    final staff = await (db.select(
+      db.staff,
+    )..where((s) => s.id.equals(order.staffId))).getSingleOrNull();
+    await _send(
+      buildReceipt(
+        shop: await shopInfo(),
+        order: order,
+        items: items,
+        staffName: staff?.name,
+      ),
+    );
   }
 
   Future<void> printTest() async => _send(buildTestPage(await shopInfo()));
