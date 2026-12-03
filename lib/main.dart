@@ -3,6 +3,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'alerts/stock_alert.dart';
 import 'auth/auth_service.dart';
 import 'config.dart';
 import 'data/database.dart';
@@ -10,6 +11,7 @@ import 'sync/sync_service.dart';
 import 'ui/home_screen.dart';
 import 'ui/login_screen.dart';
 import 'ui/setup_owner_screen.dart';
+import 'ui/theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -18,12 +20,14 @@ Future<void> main() async {
   }
   final db = AppDatabase();
   final sync = SyncService(db)..start();
+  final stockAlert = StockAlert(db)..load();
   runApp(
     MultiProvider(
       providers: [
         Provider<AppDatabase>.value(value: db),
         ChangeNotifierProvider(create: (_) => AuthService(db)),
         ChangeNotifierProvider.value(value: sync),
+        Provider<StockAlert?>.value(value: stockAlert),
       ],
       child: const QuanCafeApp(),
     ),
@@ -45,10 +49,7 @@ class QuanCafeApp extends StatelessWidget {
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
-      theme: ThemeData(
-        colorSchemeSeed: const Color(0xFF6F4E37),
-        useMaterial3: true,
-      ),
+      theme: buildTheme(),
       home: const RootGate(),
     );
   }

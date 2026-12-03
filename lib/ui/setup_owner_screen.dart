@@ -27,6 +27,8 @@ class _SetupOwnerScreenState extends State<SetupOwnerScreen> {
       pin: _pin.text,
       role: Role.owner,
     );
+    // Máy tạo tài khoản chủ quán là máy của quán: cho phép nhân viên chấm công tại đây.
+    await auth.db.setSetting('attendance_device', '1');
     await auth.login(owner.id, _pin.text);
   }
 

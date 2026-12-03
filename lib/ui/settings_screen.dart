@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../alerts/stock_alert.dart';
 import '../data/database.dart';
 import '../printing/printer_service.dart';
 import '../sync/sync_service.dart';
@@ -19,6 +20,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final _address = TextEditingController();
   final _phone = TextEditingController();
   final _footer = TextEditingController();
+  final _tables = TextEditingController();
+  bool _voice = true;
+  bool _attendanceDevice = false;
   String? _printer;
   String _paper = '58';
   bool _drawer = false;
@@ -46,6 +50,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _printer = s['printer_name'];
       _paper = s['paper_width'] ?? '58';
       _drawer = s['open_drawer'] == '1';
+      _tables.text = s['table_count'] ?? '40';
+      _voice = s['stock_voice'] != '0';
+      _attendanceDevice = s['attendance_device'] == '1';
       _printers = printers;
       _loaded = true;
     });
@@ -53,6 +60,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _save() async {
     final db = context.read<AppDatabase>();
+    final alert = context.read<StockAlert?>();
     await db.setSetting('shop_name', _name.text.trim());
     await db.setSetting('shop_address', _address.text.trim());
     await db.setSetting('shop_phone', _phone.text.trim());
@@ -60,6 +68,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     await db.setSetting('printer_name', _printer ?? '');
     await db.setSetting('paper_width', _paper);
     await db.setSetting('open_drawer', _drawer ? '1' : '0');
+    final n = int.tryParse(_tables.text);
+    if (n != null && n > 0 && n <= 200) await db.setSetting('table_count', '$n');
+    await alert?.setEnabled(_voice);
+    await db.setSetting('attendance_device', _attendanceDevice ? '1' : '0');
   }
 
   Future<void> _testPrint() async {
@@ -179,6 +191,36 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   label: const Text('In thử'),
                 ),
               ],
+              const SizedBox(height: 24),
+              Text('Bán hàng', style: Theme.of(context).textTheme.titleMedium),
+              TextField(
+                controller: _tables,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'Số bàn trong quán'),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Đọc to cảnh báo hết hàng'),
+                subtitle: const Text('Bíp và đọc tên món khi sắp hết hoặc đã hết'),
+                value: _voice,
+                onChanged: (v) => setState(() => _voice = v),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Máy này dùng để chấm công'),
+                subtitle: const Text(
+                    'Nhân viên chỉ Vào/Ra ca được trên máy bật mục này (máy của quán), tránh chấm công từ xa'),
+                value: _attendanceDevice,
+                onChanged: (v) => setState(() => _attendanceDevice = v),
+              ),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                  onPressed: () => context.read<StockAlert?>()?.test(),
+                  icon: const Icon(Icons.volume_up),
+                  label: const Text('Thử loa'),
+                ),
+              ),
               const SizedBox(height: 24),
               const _SyncSection(),
               const SizedBox(height: 24),

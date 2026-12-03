@@ -9,7 +9,7 @@ import 'report_screen.dart';
 import 'schedule_screen.dart';
 import 'staff_screen.dart';
 import 'stock_screen.dart';
-import 'sales_screen.dart';
+import 'tables_screen.dart';
 import 'settings_screen.dart';
 
 /// Trang chính: hiện các chức năng theo quyền.
@@ -56,7 +56,7 @@ class HomeScreen extends StatelessWidget {
                     child: InkWell(
                       onTap: () {
                         final screen = switch (i.$1) {
-                          Permission.sell => const SalesScreen(),
+                          Permission.sell => const TablesScreen(),
                           Permission.manageMenu => const MenuScreen(),
                           Permission.manageSettings => const SettingsScreen(),
                           Permission.manageStock => const StockScreen(),

@@ -8,16 +8,20 @@ import 'package:quan_cafe/ui/attendance_screen.dart';
 import 'package:quan_cafe/ui/home_screen.dart';
 import 'package:quan_cafe/ui/menu_screen.dart';
 import 'package:quan_cafe/ui/report_screen.dart';
-import 'package:quan_cafe/ui/sales_screen.dart';
+import 'package:quan_cafe/ui/order_screen.dart';
+import 'package:quan_cafe/ui/tables_screen.dart';
 import 'package:quan_cafe/ui/schedule_screen.dart';
 import 'package:quan_cafe/ui/staff_screen.dart';
 import 'package:quan_cafe/ui/stock_screen.dart';
 
 /// Mở từng màn hình với dữ liệu mẫu để chắc chắn không lỗi khi vẽ.
+late String openOrderId;
+
 void main() {
   final screens = <String, Widget Function()>{
     'Trang chính': () => const HomeScreen(),
-    'Bán hàng': () => const SalesScreen(),
+    'Sơ đồ bàn': () => const TablesScreen(),
+    'Gọi món': () => OrderScreen(orderId: openOrderId),
     'Nhập món': () => const MenuScreen(),
     'Nhập kho': () => const StockScreen(),
     'Nhân viên': () => const StaffScreen(),
@@ -63,6 +67,9 @@ void main() {
             owner.id,
             at: DateTime.now().subtract(const Duration(hours: 2)),
           );
+          openOrderId = await db.openOrderFor('Bàn 7', owner.id);
+          await db.addItem(openOrderId,
+              await (db.select(db.products)..where((t) => t.id.equals(p))).getSingle());
           await auth.login(owner.id, '1234');
         });
         await tester.pumpWidget(

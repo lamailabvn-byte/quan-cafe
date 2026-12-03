@@ -47,6 +47,7 @@ dependencies:
   flutter_localizations:
     sdk: flutter
   ffi: ^2.2.0
+  flutter_tts: ^4.2.5
 
 dev_dependencies:
   flutter_test:
