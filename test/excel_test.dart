@@ -31,6 +31,15 @@ void main() {
 
     final from = dayOnly(now.subtract(const Duration(days: 1)));
     final to = dayOnly(now).add(const Duration(days: 1));
+    final hist = Excel.decodeBytes(await ExcelExport(db).salesHistory(from, to));
+    final hrows = hist.tables['Lịch sử bán hàng']!.rows
+        .map((r) => r.map((c) => c?.value?.toString() ?? '').toList())
+        .toList();
+    final line = hrows.firstWhere((r) => r.contains('Cà phê sữa'));
+    expect(line, containsAll(['Bàn 3', 'An', 'Tiền mặt', 'Đã thu']));
+    expect(line.contains('4') || line.contains('4.0'), isTrue);
+    expect(line.contains('90000') || line.contains('90000.0'), isTrue);
+
     final shop = Excel.decodeBytes(await ExcelExport(db).shopReport(from, to));
     expect(
       shop.tables.keys,

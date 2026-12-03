@@ -992,6 +992,41 @@ WHERE track_stock = 1
   }
 
   /// Doanh số theo nhân viên thu ngân: staffId -> (số đơn, doanh thu).
+  /// Lịch sử bán hàng: đơn đã thu (theo giờ thu) và tuỳ chọn đơn đã huỷ (theo giờ mở),
+  /// kèm tên nhân viên và các món. Mới nhất lên đầu.
+  Future<List<SaleRecord>> salesHistory(
+    DateTime from,
+    DateTime to, {
+    bool includeCancelled = false,
+  }) async {
+    final paid = orders.status.equals('paid') &
+        orders.paidAt.isBiggerOrEqualValue(from) &
+        orders.paidAt.isSmallerThanValue(to);
+    final cancelled = orders.status.equals('cancelled') &
+        orders.createdAt.isBiggerOrEqualValue(from) &
+        orders.createdAt.isSmallerThanValue(to);
+    final q = select(orders).join([leftOuterJoin(staff, staff.id.equalsExp(orders.staffId))])
+      ..where(orders.deleted.equals(false) & (includeCancelled ? (paid | cancelled) : paid));
+    final rows = await q.get();
+    final list = [
+      for (final r in rows) (r.readTable(orders), r.readTableOrNull(staff)?.name ?? ''),
+    ];
+    final ids = [for (final (o, _) in list) o.id];
+    final items = <String, List<OrderItem>>{};
+    for (var i = 0; i < ids.length; i += 500) {
+      final chunk = ids.sublist(i, i + 500 > ids.length ? ids.length : i + 500);
+      for (final it in await (select(orderItems)
+            ..where((t) => t.orderId.isIn(chunk) & t.deleted.equals(false)))
+          .get()) {
+        (items[it.orderId] ??= []).add(it);
+      }
+    }
+    final res = [
+      for (final (o, name) in list) SaleRecord(o, name, items[o.id] ?? const []),
+    ]..sort((a, b) => b.time.compareTo(a.time));
+    return res;
+  }
+
   Future<Map<String, (int, int)>> salesByStaff(
     DateTime from,
     DateTime to,
@@ -1084,4 +1119,16 @@ class CheckoutLine {
   final int unitPrice;
   final int quantity;
   final String? note;
+}
+
+/// Một đơn trong lịch sử bán hàng.
+class SaleRecord {
+  SaleRecord(this.order, this.staffName, this.items);
+  final Order order;
+  final String staffName;
+  final List<OrderItem> items;
+
+  DateTime get time => order.paidAt ?? order.createdAt;
+  bool get cancelled => order.status == 'cancelled';
+  int get itemCount => items.fold(0, (a, i) => a + i.quantity);
 }

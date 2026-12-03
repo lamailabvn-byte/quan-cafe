@@ -116,4 +116,36 @@ void main() {
     await db.openOrderFor('Mang về 1', staffId);
     expect(await db.nextTakeawayLabel(), 'Mang về 2');
   });
+
+  test('lịch sử bán hàng: bàn, giờ, món, số lượng, giá, nhân viên; tuỳ chọn đơn huỷ', () async {
+    final a = await db.openOrderFor('Bàn 3', staffId);
+    await db.addItem(a, coffee);
+    await db.addItem(a, coffee);
+    await db.addItem(a, coke);
+    await db.payOrder(a, discount: 5000, paymentMethod: 'transfer');
+    final b = await db.openOrderFor('Bàn 8', staffId);
+    await db.addItem(b, coke);
+    await db.cancelOrder(b);
+    await db.openOrderFor('Bàn 9', staffId); // đang mở, chưa thu -> không hiện
+
+    final today = dayOnly(DateTime.now());
+    final range = (today, today.add(const Duration(days: 1)));
+    final h = await db.salesHistory(range.$1, range.$2);
+    expect(h, hasLength(1));
+    final r = h.single;
+    expect(r.order.tableLabel, 'Bàn 3');
+    expect(r.staffName, 'An');
+    expect(r.order.total, 50000);
+    expect(r.order.paymentMethod, 'transfer');
+    expect(r.itemCount, 3);
+    expect({for (final i in r.items) i.productName: (i.quantity, i.unitPrice)},
+        {'Cà phê': (2, 20000), 'Coca': (1, 15000)});
+
+    final all = await db.salesHistory(range.$1, range.$2, includeCancelled: true);
+    expect(all.map((e) => e.order.tableLabel).toSet(), {'Bàn 3', 'Bàn 8'});
+    expect(all.firstWhere((e) => e.cancelled).order.tableLabel, 'Bàn 8');
+
+    final yesterday = await db.salesHistory(today.subtract(const Duration(days: 1)), today);
+    expect(yesterday, isEmpty);
+  });
 }

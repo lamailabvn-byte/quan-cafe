@@ -9,6 +9,7 @@ import '../data/database.dart';
 import 'attendance_screen.dart';
 import 'menu_screen.dart';
 import 'report_screen.dart';
+import 'sales_history_screen.dart';
 import 'schedule_screen.dart';
 import 'staff_screen.dart';
 import 'stock_screen.dart';
@@ -22,15 +23,16 @@ class HomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthService>();
-    final items = <(Permission, IconData, String)>[
-      (Permission.sell, Icons.point_of_sale, 'Bán hàng'),
-      (Permission.checkIn, Icons.fingerprint, 'Chấm công'),
-      (Permission.pickShift, Icons.calendar_month, 'Lịch làm việc'),
-      (Permission.manageMenu, Icons.restaurant_menu, 'Nhập món'),
-      (Permission.manageStock, Icons.inventory_2, 'Nhập kho'),
-      (Permission.manageStaff, Icons.badge, 'Nhân viên'),
-      (Permission.viewReports, Icons.bar_chart, 'Báo cáo'),
-      (Permission.manageSettings, Icons.settings, 'Cài đặt'),
+    final items = <(Permission, IconData, String, Widget Function())>[
+      (Permission.sell, Icons.point_of_sale, 'Bán hàng', () => const TablesScreen()),
+      (Permission.checkIn, Icons.fingerprint, 'Chấm công', () => const AttendanceScreen()),
+      (Permission.pickShift, Icons.calendar_month, 'Lịch làm việc', () => const ScheduleScreen()),
+      (Permission.manageMenu, Icons.restaurant_menu, 'Nhập món', () => const MenuScreen()),
+      (Permission.manageStock, Icons.inventory_2, 'Nhập kho', () => const StockScreen()),
+      (Permission.manageStaff, Icons.badge, 'Nhân viên', () => const StaffScreen()),
+      (Permission.viewReports, Icons.receipt_long, 'Lịch sử bán', () => const SalesHistoryScreen()),
+      (Permission.viewReports, Icons.bar_chart, 'Báo cáo', () => const ReportScreen()),
+      (Permission.manageSettings, Icons.settings, 'Cài đặt', () => const SettingsScreen()),
     ].where((i) => auth.can(i.$1)).toList();
 
     return Scaffold(
@@ -59,16 +61,7 @@ class HomeScreen extends StatelessWidget {
                   Card(
                     child: InkWell(
                       onTap: () {
-                        final screen = switch (i.$1) {
-                          Permission.sell => const TablesScreen(),
-                          Permission.manageMenu => const MenuScreen(),
-                          Permission.manageSettings => const SettingsScreen(),
-                          Permission.manageStock => const StockScreen(),
-                          Permission.manageStaff => const StaffScreen(),
-                          Permission.pickShift => const ScheduleScreen(),
-                          Permission.checkIn => const AttendanceScreen(),
-                          Permission.viewReports => const ReportScreen(),
-                        };
+                        final screen = i.$4();
                         Navigator.push(
                           context,
                           MaterialPageRoute(builder: (_) => screen),

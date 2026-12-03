@@ -195,4 +195,32 @@ class ExcelExport {
     }
     return Uint8List.fromList(x.encode()!);
   }
+
+  /// Lịch sử bán hàng: mỗi dòng một món, kèm thông tin đơn.
+  Future<Uint8List> salesHistory(DateTime from, DateTime to, {bool includeCancelled = false}) async {
+    final list = await db.salesHistory(from, to, includeCancelled: includeCancelled);
+    final x = _newBook('Lịch sử bán hàng');
+    final s = x['Lịch sử bán hàng'];
+    s.appendRow([_t('LỊCH SỬ BÁN HÀNG'), _t(period(from, to))]);
+    s.appendRow([]);
+    _header(s, [
+      'Mã đơn', 'Ngày', 'Giờ', 'Bàn', 'Nhân viên', 'Món', 'SL', 'Đơn giá',
+      'Thành tiền', 'Giảm giá đơn', 'Tổng đơn', 'Thanh toán', 'Trạng thái',
+    ]);
+    for (final r in list.reversed) {
+      final o = r.order;
+      final lines = r.items.isEmpty ? <OrderItem?>[null] : r.items;
+      for (final it in lines) {
+        s.appendRow([
+          _t(o.code), _t(fmtDate(r.time)), _t(fmtTime(r.time)), _t(o.tableLabel ?? ''),
+          _t(r.staffName), _t(it?.productName ?? ''), _i(it?.quantity ?? 0),
+          _i(it?.unitPrice ?? 0), _i((it?.unitPrice ?? 0) * (it?.quantity ?? 0)),
+          _i(o.discount), _i(o.total),
+          _t(paymentLabels[o.paymentMethod] ?? o.paymentMethod ?? ''),
+          _t(r.cancelled ? 'Đã huỷ' : 'Đã thu'),
+        ]);
+      }
+    }
+    return Uint8List.fromList(x.encode()!);
+  }
 }

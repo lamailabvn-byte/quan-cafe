@@ -9,6 +9,7 @@ import 'package:quan_cafe/ui/attendance_screen.dart';
 import 'package:quan_cafe/ui/home_screen.dart';
 import 'package:quan_cafe/ui/menu_screen.dart';
 import 'package:quan_cafe/ui/report_screen.dart';
+import 'package:quan_cafe/ui/sales_history_screen.dart';
 import 'package:quan_cafe/ui/order_screen.dart';
 import 'package:quan_cafe/ui/tables_screen.dart';
 import 'package:quan_cafe/ui/schedule_screen.dart';
@@ -29,6 +30,7 @@ void main() {
     'Lịch làm việc': () => const ScheduleScreen(),
     'Chấm công': () => const AttendanceScreen(),
     'Báo cáo': () => const ReportScreen(),
+    'Lịch sử bán': () => const SalesHistoryScreen(),
   };
   for (final size in const [Size(1280, 800), Size(390, 844)]) {
     for (final e in screens.entries) {

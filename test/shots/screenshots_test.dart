@@ -10,6 +10,7 @@ import 'package:quan_cafe/auth/auth_service.dart';
 import 'package:quan_cafe/data/database.dart';
 import 'package:quan_cafe/sync/sync_service.dart';
 import 'package:quan_cafe/ui/account_screen.dart';
+import 'package:quan_cafe/ui/sales_history_screen.dart';
 import 'package:quan_cafe/ui/attendance_screen.dart';
 import 'package:quan_cafe/ui/home_screen.dart';
 import 'package:quan_cafe/ui/order_screen.dart';
@@ -170,6 +171,8 @@ void main() {
     '5_cham_cong': (tablet, () => const AttendanceScreen()),
     '6_bao_cao': (tablet, () => const ReportScreen()),
     '7_dang_ky_tai_khoan': (phone, () => const AccountScreen()),
+    '8_lich_su_ban': (tablet, () => const SalesHistoryScreen()),
+    '9_lich_su_ban_dien_thoai': (phone, () => const SalesHistoryScreen()),
   };
   for (final e in cases.entries) {
     testWidgets(e.key, (tester) async {
