@@ -2,8 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../auth/auth_service.dart';
+import 'menu_screen.dart';
+import 'sales_screen.dart';
+import 'settings_screen.dart';
 
-/// Trang chính: hiện các chức năng theo quyền. Các màn hình chi tiết làm ở bước 2 và 3.
+/// Trang chính: hiện các chức năng theo quyền.
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
 
@@ -18,6 +21,7 @@ class HomeScreen extends StatelessWidget {
       (Permission.manageStock, Icons.inventory_2, 'Nhập kho'),
       (Permission.manageStaff, Icons.badge, 'Nhân viên'),
       (Permission.viewReports, Icons.bar_chart, 'Báo cáo'),
+      (Permission.manageSettings, Icons.settings, 'Cài đặt'),
     ].where((i) => auth.can(i.$1)).toList();
 
     return Scaffold(
@@ -40,9 +44,21 @@ class HomeScreen extends StatelessWidget {
           for (final i in items)
             Card(
               child: InkWell(
-                onTap: () => ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('${i.$3}: đang làm ở bước tiếp theo')),
-                ),
+                onTap: () {
+                  final screen = switch (i.$1) {
+                    Permission.sell => const SalesScreen(),
+                    Permission.manageMenu => const MenuScreen(),
+                    Permission.manageSettings => const SettingsScreen(),
+                    _ => null,
+                  };
+                  if (screen == null) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('${i.$3}: đang làm ở bước tiếp theo')),
+                    );
+                  } else {
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
+                  }
+                },
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [

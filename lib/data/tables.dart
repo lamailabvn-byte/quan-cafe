@@ -99,3 +99,12 @@ class OrderItems extends Table with SyncColumns {
   IntColumn get quantity => integer()();
   TextColumn get note => text().nullable()();
 }
+
+/// Cài đặt riêng của từng máy (tên quán in trên phiếu, máy in, khổ giấy...). Không đồng bộ.
+class AppSettings extends Table {
+  TextColumn get key => text()();
+  TextColumn get value => text()();
+
+  @override
+  Set<Column> get primaryKey => {key};
+}

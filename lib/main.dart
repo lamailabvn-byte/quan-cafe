@@ -45,16 +45,32 @@ class QuanCafeApp extends StatelessWidget {
 }
 
 /// Chưa có chủ quán -> màn hình khởi tạo; chưa đăng nhập -> chọn người + PIN; đã đăng nhập -> trang chính.
-class RootGate extends StatelessWidget {
+class RootGate extends StatefulWidget {
   const RootGate({super.key});
 
   @override
+  State<RootGate> createState() => _RootGateState();
+}
+
+class _RootGateState extends State<RootGate> {
+  // Lưu Future để không truy vấn lại mỗi lần vẽ lại màn hình.
+  late Future<bool> _hasOwner = context.read<AppDatabase>().hasOwner();
+  bool _wasLoggedIn = false;
+
+  @override
   Widget build(BuildContext context) {
-    final db = context.read<AppDatabase>();
     final auth = context.watch<AuthService>();
-    if (auth.isLoggedIn) return const HomeScreen();
+    if (auth.isLoggedIn) {
+      _wasLoggedIn = true;
+      return const HomeScreen();
+    }
+    if (_wasLoggedIn) {
+      // Vừa đăng xuất: kiểm tra lại (lúc này chắc chắn đã có chủ quán).
+      _wasLoggedIn = false;
+      _hasOwner = context.read<AppDatabase>().hasOwner();
+    }
     return FutureBuilder<bool>(
-      future: db.hasOwner(),
+      future: _hasOwner,
       builder: (context, snap) {
         if (!snap.hasData) {
           return const Scaffold(body: Center(child: CircularProgressIndicator()));

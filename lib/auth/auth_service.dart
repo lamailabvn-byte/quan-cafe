@@ -74,4 +74,4 @@ class AuthService extends ChangeNotifier {
   }
 }
 
-enum Permission { sell, checkIn, pickShift, manageMenu, manageStock, manageStaff, viewReports }
+enum Permission { sell, checkIn, pickShift, manageMenu, manageStock, manageStaff, viewReports, manageSettings }

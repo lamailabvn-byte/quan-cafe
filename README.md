@@ -5,7 +5,7 @@ Viết bằng Flutter, dữ liệu lưu SQLite trên máy (chạy được khi m
 
 ## Tiến độ
 - [x] Bước 1: Nền móng: cơ sở dữ liệu, đăng nhập PIN, phân quyền chủ quán / nhân viên, schema Supabase
-- [ ] Bước 2: Bán hàng, in hóa đơn USB, nhập món
+- [x] Bước 2: Bán hàng, in hóa đơn USB, nhập món, cài đặt máy in
 - [ ] Bước 3: Kho (trừ theo số lượng, cảnh báo hết hàng), lịch làm, chấm công, báo cáo
 - [ ] Bước 4: Đồng bộ Supabase, build Android/iOS, chạy thử ở quán
 

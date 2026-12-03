@@ -16,6 +16,8 @@ class _LoginScreenState extends State<LoginScreen> {
   StaffData? _selected;
   final _pin = TextEditingController();
   String? _error;
+  late final Future<List<StaffData>> _staff =
+      context.read<AppDatabase>().activeStaff();
 
   Future<void> _login() async {
     final ok =
@@ -28,11 +30,10 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final db = context.read<AppDatabase>();
     return Scaffold(
       appBar: AppBar(title: const Text('Đăng nhập')),
       body: FutureBuilder<List<StaffData>>(
-        future: db.activeStaff(),
+        future: _staff,
         builder: (context, snap) {
           if (!snap.hasData) {
             return const Center(child: CircularProgressIndicator());
