@@ -120,3 +120,54 @@ grant select on shops, shop_members to authenticated;
 grant select, insert, update, delete on categories, products, staff, stock_entries, shifts,
   shift_registrations, attendance, orders, order_items to authenticated;
 grant execute on function is_shop_member(uuid) to authenticated;
+
+-- ===================== Đồng bộ (bước 4) =====================
+
+-- Hai máy cùng sửa một dòng: giữ bản có updated_at mới hơn.
+create or replace function keep_newer() returns trigger language plpgsql as $$
+begin
+  if new.updated_at < old.updated_at then
+    return null; -- bỏ qua bản cũ hơn
+  end if;
+  new.server_updated_at := now();
+  return new;
+end $$;
+
+create or replace function stamp_server_time() returns trigger language plpgsql as $$
+begin
+  new.server_updated_at := now();
+  return new;
+end $$;
+
+-- Lấy quán của tài khoản đang đăng nhập; chưa có thì tạo mới.
+create or replace function ensure_shop(p_name text) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare sid uuid;
+begin
+  if auth.uid() is null then raise exception 'Chưa đăng nhập'; end if;
+  select shop_id into sid from shop_members where user_id = auth.uid() limit 1;
+  if sid is null then
+    insert into shops (name) values (coalesce(nullif(trim(p_name), ''), 'Quán Cafe')) returning id into sid;
+    insert into shop_members (shop_id, user_id) values (sid, auth.uid());
+  end if;
+  return sid;
+end $$;
+grant execute on function ensure_shop(text) to authenticated;
+-- Ngày làm việc lưu dạng thời điểm để không lệch múi giờ.
+alter table shift_registrations alter column work_date type timestamptz using work_date::timestamptz;
+
+-- server_updated_at do server tự ghi: máy khác kéo dữ liệu mới theo cột này,
+-- nên không phụ thuộc đồng hồ của từng máy.
+do $$
+declare t text;
+begin
+  foreach t in array array['categories','products','staff','stock_entries','shifts',
+                           'shift_registrations','attendance','orders','order_items'] loop
+    execute format('alter table %I add column if not exists server_updated_at timestamptz not null default now()', t);
+    execute format('create index if not exists %I on %I (shop_id, server_updated_at)', t || '_sync_idx', t);
+    execute format('drop trigger if exists keep_newer on %I', t);
+    execute format('create trigger keep_newer before update on %I for each row execute function keep_newer()', t);
+    execute format('drop trigger if exists stamp_insert on %I', t);
+    execute format('create trigger stamp_insert before insert on %I for each row execute function stamp_server_time()', t);
+  end loop;
+end $$;

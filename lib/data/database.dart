@@ -249,7 +249,20 @@ class AppDatabase extends _$AppDatabase {
       synced: const Value(false),
     );
     if (id == null) {
-      await into(products).insert(c);
+      await transaction(() async {
+        await into(products).insert(c);
+        // Tồn đầu ghi thành phiếu nhập để tính lại tồn kho khi đồng bộ nhiều máy.
+        if (trackStock && (stockQty ?? 0) > 0) {
+          await into(stockEntries).insert(
+            StockEntriesCompanion.insert(
+              id: newId(),
+              productId: pid,
+              quantity: stockQty!,
+              note: const Value('Tồn đầu'),
+            ),
+          );
+        }
+      });
     } else {
       await (update(products)..where((p) => p.id.equals(id))).write(c);
     }
@@ -383,6 +396,27 @@ class AppDatabase extends _$AppDatabase {
         for (final r in rows)
           (r.readTable(stockEntries), r.readTable(products)),
       ],
+    );
+  }
+
+  /// Tính lại tồn kho = tổng nhập - tổng đã bán (tính từ lần nhập đầu tiên).
+  /// Chỉ áp dụng cho món có phiếu nhập. Không đánh dấu cần đồng bộ vì mỗi máy tự tính.
+  Future<void> recomputeStock() async {
+    await customUpdate(
+      '''
+UPDATE products SET stock_qty =
+  (SELECT COALESCE(SUM(se.quantity), 0) FROM stock_entries se
+     WHERE se.product_id = products.id AND se.deleted = 0)
+  - (SELECT COALESCE(SUM(oi.quantity), 0) FROM order_items oi
+       JOIN orders o ON o.id = oi.order_id
+     WHERE oi.product_id = products.id AND oi.deleted = 0 AND o.deleted = 0
+       AND o.status = 'paid'
+       AND o.created_at >= (SELECT MIN(se2.created_at) FROM stock_entries se2
+                              WHERE se2.product_id = products.id AND se2.deleted = 0))
+WHERE track_stock = 1
+  AND EXISTS (SELECT 1 FROM stock_entries se3 WHERE se3.product_id = products.id AND se3.deleted = 0)
+''',
+      updates: {products},
     );
   }
 

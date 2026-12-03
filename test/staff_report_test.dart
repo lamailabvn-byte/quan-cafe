@@ -182,7 +182,9 @@ void main() {
     );
     expect(await db.watchLowStock().first, isEmpty);
     final h = await db.watchStockHistory().first;
-    expect(h.single.$1.supplier, 'Đại lý A');
-    expect(h.single.$2.name, 'Snack');
+    expect(h, hasLength(2)); // tồn đầu + lần nhập
+    expect(h.map((e) => e.$1.note), contains('Tồn đầu'));
+    final entry = h.firstWhere((e) => e.$1.supplier == 'Đại lý A');
+    expect(entry.$2.name, 'Snack');
   });
 }

@@ -1,21 +1,29 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'auth/auth_service.dart';
+import 'config.dart';
 import 'data/database.dart';
+import 'sync/sync_service.dart';
 import 'ui/home_screen.dart';
 import 'ui/login_screen.dart';
 import 'ui/setup_owner_screen.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (supabaseConfigured) {
+    await Supabase.initialize(url: supabaseUrl, anonKey: supabaseAnonKey);
+  }
   final db = AppDatabase();
+  final sync = SyncService(db)..start();
   runApp(
     MultiProvider(
       providers: [
         Provider<AppDatabase>.value(value: db),
         ChangeNotifierProvider(create: (_) => AuthService(db)),
+        ChangeNotifierProvider.value(value: sync),
       ],
       child: const QuanCafeApp(),
     ),

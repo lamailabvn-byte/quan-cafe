@@ -19,6 +19,17 @@ Viết bằng Flutter, dữ liệu lưu SQLite trên máy (chạy được khi m
    ```
 3. Lần đầu mở app sẽ yêu cầu tạo tài khoản chủ quán và mã PIN.
 
+## Đồng bộ dữ liệu (Supabase)
+1. Trong Supabase > SQL Editor, chạy toàn bộ `supabase/schema.sql` (chạy lại nhiều lần không sao).
+2. Authentication > Users > **Add user** > Create new user: nhập email + mật khẩu của quán, tick **Auto Confirm User**.
+   Đây là tài khoản chung của quán, mọi máy (máy tính tiền, điện thoại) đăng nhập cùng tài khoản này.
+3. Build app kèm thông tin Supabase:
+   ```
+   flutter run -d windows --dart-define=SUPABASE_URL=https://xxxx.supabase.co --dart-define=SUPABASE_ANON_KEY=eyJ...
+   ```
+4. Trong app: Cài đặt > Đồng bộ dữ liệu > nhập email, mật khẩu tài khoản quán > Kết nối.
+   App tự đồng bộ mỗi phút, mất mạng vẫn bán bình thường, có mạng lại sẽ tự gửi lên.
+
 ## Kiểm thử
 ```
 flutter test

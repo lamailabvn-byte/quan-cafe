@@ -29,31 +29,55 @@ void main() {
     for (final e in screens.entries) {
       testWidgets('${e.key} ${size.width.toInt()}px', (tester) async {
         await tester.binding.setSurfaceSize(size);
-        final db = AppDatabase(NativeDatabase.memory(), );
+        final db = AppDatabase(NativeDatabase.memory());
         final auth = AuthService(db);
         await tester.runAsync(() async {
-          final owner = await auth.createStaff(name: 'Lâm', pin: '1234', role: Role.owner);
+          final owner = await auth.createStaff(
+            name: 'Lâm',
+            pin: '1234',
+            role: Role.owner,
+          );
           final drinks = (await db.rootCategories()).first;
           await db.addCategory('Cà phê', parentId: drinks.id);
           final p = await db.saveProduct(
-              categoryId: drinks.id, name: 'Cà phê sữa đá', price: 25000, trackStock: true, stockQty: 3);
-          await db.checkout(staffId: owner.id, lines: [
-            CheckoutLine(productId: p, name: 'Cà phê sữa đá', unitPrice: 25000, quantity: 1),
-          ]);
+            categoryId: drinks.id,
+            name: 'Cà phê sữa đá',
+            price: 25000,
+            trackStock: true,
+            stockQty: 3,
+          );
+          await db.checkout(
+            staffId: owner.id,
+            lines: [
+              CheckoutLine(
+                productId: p,
+                name: 'Cà phê sữa đá',
+                unitPrice: 25000,
+                quantity: 1,
+              ),
+            ],
+          );
           final shift = (await db.watchShifts().first).first;
           await db.registerShift(owner.id, shift.id, DateTime.now());
-          await db.checkIn(owner.id, at: DateTime.now().subtract(const Duration(hours: 2)));
+          await db.checkIn(
+            owner.id,
+            at: DateTime.now().subtract(const Duration(hours: 2)),
+          );
           await auth.login(owner.id, '1234');
         });
-        await tester.pumpWidget(MultiProvider(
-          providers: [
-            Provider<AppDatabase>.value(value: db),
-            ChangeNotifierProvider.value(value: auth),
-          ],
-          child: MaterialApp(home: e.value()),
-        ));
+        await tester.pumpWidget(
+          MultiProvider(
+            providers: [
+              Provider<AppDatabase>.value(value: db),
+              ChangeNotifierProvider.value(value: auth),
+            ],
+            child: MaterialApp(home: e.value()),
+          ),
+        );
         for (var i = 0; i < 5; i++) {
-          await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 50)));
+          await tester.runAsync(
+            () => Future.delayed(const Duration(milliseconds: 50)),
+          );
           await tester.pump(const Duration(milliseconds: 100));
         }
         expect(tester.takeException(), isNull);

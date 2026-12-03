@@ -1,0 +1,225 @@
+import 'package:drift/drift.dart';
+
+import '../data/database.dart';
+import 'remote.dart';
+
+/// Đồng bộ 2 chiều giữa SQLite trên máy và server.
+/// - Đẩy: các dòng synced = 0 được upsert lên server, xong đánh dấu synced = 1.
+/// - Kéo: lấy các dòng server_updated_at mới hơn lần kéo trước, ghi vào máy nếu mới hơn bản đang có.
+/// - Tồn kho được tính lại từ phiếu nhập và đơn đã bán, nên nhiều máy cùng bán không bị lệch.
+class SyncEngine {
+  SyncEngine(this.db, this.remote, this.shopId);
+
+  final AppDatabase db;
+  final SyncRemote remote;
+  final String shopId;
+
+  static const pageSize = 500;
+
+  /// Thứ tự bảng theo khóa ngoại: bảng cha trước.
+  List<TableInfo<Table, dynamic>> get tables => [
+    db.categories,
+    db.staff,
+    db.shifts,
+    db.products,
+    db.stockEntries,
+    db.shiftRegistrations,
+    db.attendance,
+    db.orders,
+    db.orderItems,
+  ];
+
+  Future<SyncResult> run() async {
+    var pushed = 0, pulled = 0;
+    // Lần đầu nối máy vào quán: kéo dữ liệu quán về trước, bỏ danh mục/ca mặc định bị trùng.
+    if (await db.getSetting('sync_shop_id') != shopId) {
+      for (final t in tables) {
+        pulled += await _pull(t);
+      }
+      await _dropDuplicateDefaults();
+      await db.setSetting('sync_shop_id', shopId);
+    }
+    for (final t in tables) {
+      pushed += await _push(t);
+    }
+    for (final t in tables) {
+      pulled += await _pull(t);
+    }
+    await db.recomputeStock();
+    return SyncResult(pushed, pulled);
+  }
+
+  /// Máy mới tự tạo sẵn 3 mục Cha và 3 ca. Nếu quán trên server đã có mục/ca cùng tên
+  /// thì xóa bản của máy (khi chưa đồng bộ và chưa được dùng).
+  Future<void> _dropDuplicateDefaults() async {
+    await db.customStatement(
+      '''
+DELETE FROM categories WHERE synced = 0 AND parent_id IS NULL
+  AND EXISTS (SELECT 1 FROM categories c2 WHERE c2.synced = 1 AND c2.parent_id IS NULL
+              AND c2.deleted = 0 AND c2.name = categories.name)
+  AND NOT EXISTS (SELECT 1 FROM categories ch WHERE ch.parent_id = categories.id)
+  AND NOT EXISTS (SELECT 1 FROM products p WHERE p.category_id = categories.id)''',
+    );
+    await db.customStatement('''
+DELETE FROM shifts WHERE synced = 0
+  AND EXISTS (SELECT 1 FROM shifts s2 WHERE s2.synced = 1 AND s2.deleted = 0 AND s2.name = shifts.name)
+  AND NOT EXISTS (SELECT 1 FROM shift_registrations r WHERE r.shift_id = shifts.id)
+  AND NOT EXISTS (SELECT 1 FROM attendance a WHERE a.shift_id = shifts.id)''');
+    db.markTablesUpdated({db.categories, db.shifts});
+  }
+
+  // ---------- Đẩy lên ----------
+  Future<int> _push(TableInfo<Table, dynamic> t) async {
+    final name = t.actualTableName;
+    var rows = await db
+        .customSelect('SELECT * FROM $name WHERE synced = 0', readsFrom: {t})
+        .get();
+    if (rows.isEmpty) return 0;
+    var data = rows.map((r) => r.data).toList();
+    if (name == 'categories') data = _parentsFirst(data);
+    final payload = [for (final r in data) _toRemote(t, r)];
+    for (var i = 0; i < payload.length; i += pageSize) {
+      await remote.upsert(
+        name,
+        payload.sublist(i, (i + pageSize).clamp(0, payload.length)),
+      );
+    }
+    // Chỉ đánh dấu đã đồng bộ nếu dòng không bị sửa trong lúc đang đẩy.
+    await db.batch((b) {
+      for (final r in data) {
+        b.customStatement(
+          'UPDATE $name SET synced = 1 WHERE id = ? AND updated_at = ?',
+          [r['id'], r['updated_at']],
+        );
+      }
+    });
+    return data.length;
+  }
+
+  Map<String, dynamic> _toRemote(
+    TableInfo<Table, dynamic> t,
+    Map<String, dynamic> row,
+  ) {
+    final out = <String, dynamic>{'shop_id': shopId};
+    for (final c in t.$columns) {
+      if (c.name == 'synced') continue;
+      final v = row[c.name];
+      out[c.name] = switch (c.type) {
+        DriftSqlType.dateTime when v != null =>
+          DateTime.fromMillisecondsSinceEpoch(
+            (v as int) * 1000,
+            isUtc: true,
+          ).toIso8601String(),
+        DriftSqlType.bool when v != null => v == 1,
+        _ => v,
+      };
+    }
+    return out;
+  }
+
+  // ---------- Kéo về ----------
+  Future<int> _pull(TableInfo<Table, dynamic> t) async {
+    final name = t.actualTableName;
+    final cursorKey = 'sync_cursor_$name';
+    var since = await db.getSetting(cursorKey);
+    var total = 0;
+    while (true) {
+      final rows = await remote.fetchChanges(name, shopId, since, pageSize);
+      if (rows.isEmpty) break;
+      var local = [for (final r in rows) _toLocal(t, r)];
+      if (name == 'categories') local = _parentsFirst(local);
+      await _upsertLocal(t, local);
+      total += rows.length;
+      final last = rows.last['server_updated_at'] as String;
+      final newCursor = last == since && rows.length == pageSize ? null : last;
+      if (newCursor == null)
+        break; // tránh lặp vô hạn khi cả trang cùng một thời điểm
+      since = newCursor;
+      await db.setSetting(cursorKey, since);
+      if (rows.length < pageSize) break;
+    }
+    return total;
+  }
+
+  Map<String, dynamic> _toLocal(
+    TableInfo<Table, dynamic> t,
+    Map<String, dynamic> row,
+  ) {
+    final out = <String, dynamic>{};
+    for (final c in t.$columns) {
+      if (c.name == 'synced') {
+        out['synced'] = 1;
+        continue;
+      }
+      final v = row[c.name];
+      out[c.name] = switch (c.type) {
+        DriftSqlType.dateTime when v != null =>
+          DateTime.parse(v as String).millisecondsSinceEpoch ~/ 1000,
+        DriftSqlType.bool when v != null => (v == true || v == 1) ? 1 : 0,
+        DriftSqlType.double when v != null =>
+          (v is String ? double.parse(v) : (v as num).toDouble()),
+        DriftSqlType.int when v != null =>
+          (v is String ? int.parse(v) : (v as num).toInt()),
+        _ => v,
+      };
+    }
+    return out;
+  }
+
+  /// Ghi vào máy: thêm mới, hoặc cập nhật nếu bản server mới hơn hay bằng bản trên máy.
+  Future<void> _upsertLocal(
+    TableInfo<Table, dynamic> t,
+    List<Map<String, dynamic>> rows,
+  ) async {
+    if (rows.isEmpty) return;
+    final name = t.actualTableName;
+    final cols = rows.first.keys.toList();
+    final updates = cols
+        .where((c) => c != 'id')
+        .map((c) => '$c = excluded.$c')
+        .join(', ');
+    final sql =
+        'INSERT INTO $name (${cols.join(', ')}) VALUES (${List.filled(cols.length, '?').join(', ')}) '
+        'ON CONFLICT(id) DO UPDATE SET $updates WHERE excluded.updated_at >= $name.updated_at';
+    await db.batch((b) {
+      for (final r in rows) {
+        b.customStatement(sql, [for (final c in cols) r[c]]);
+      }
+    });
+    db.markTablesUpdated({t});
+  }
+
+  /// Sắp danh mục cha đứng trước danh mục con để không vướng khóa ngoại.
+  static List<Map<String, dynamic>> _parentsFirst(
+    List<Map<String, dynamic>> rows,
+  ) {
+    final ids = {for (final r in rows) r['id']};
+    final placed = <dynamic>{};
+    final out = <Map<String, dynamic>>[];
+    var remaining = [...rows];
+    while (remaining.isNotEmpty) {
+      final next = <Map<String, dynamic>>[];
+      for (final r in remaining) {
+        final p = r['parent_id'];
+        if (p == null || !ids.contains(p) || placed.contains(p)) {
+          out.add(r);
+          placed.add(r['id']);
+        } else {
+          next.add(r);
+        }
+      }
+      if (next.length == remaining.length) {
+        out.addAll(next); // vòng lặp cha-con bất thường: giữ nguyên
+        break;
+      }
+      remaining = next;
+    }
+    return out;
+  }
+}
+
+class SyncResult {
+  const SyncResult(this.pushed, this.pulled);
+  final int pushed;
+  final int pulled;
+}

@@ -3,6 +3,8 @@ import 'package:provider/provider.dart';
 
 import '../data/database.dart';
 import '../printing/printer_service.dart';
+import '../sync/sync_service.dart';
+import 'common.dart';
 
 /// Cài đặt quán và máy in hóa đơn.
 class SettingsScreen extends StatefulWidget {
@@ -157,6 +159,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ],
               const SizedBox(height: 24),
+              const _SyncSection(),
+              const SizedBox(height: 24),
               FilledButton(
                 onPressed: () async {
                   final m = ScaffoldMessenger.of(context);
@@ -169,6 +173,118 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Kết nối tài khoản quán trên Supabase để đồng bộ dữ liệu giữa các máy.
+class _SyncSection extends StatefulWidget {
+  const _SyncSection();
+
+  @override
+  State<_SyncSection> createState() => _SyncSectionState();
+}
+
+class _SyncSectionState extends State<_SyncSection> {
+  final _email = TextEditingController();
+  final _password = TextEditingController();
+  bool _busy = false;
+  String? _error;
+
+  @override
+  Widget build(BuildContext context) {
+    final sync = context.watch<SyncService>();
+    final t = Theme.of(context).textTheme;
+    final children = <Widget>[Text('Đồng bộ dữ liệu', style: t.titleMedium)];
+    if (!sync.configured) {
+      children.add(
+        const Text('Bản app này chưa gắn Supabase nên chỉ lưu trên máy.'),
+      );
+    } else if (!sync.connected) {
+      children.addAll([
+        const Text(
+          'Đăng nhập tài khoản quán (dùng chung cho mọi máy của quán).',
+        ),
+        TextField(
+          controller: _email,
+          keyboardType: TextInputType.emailAddress,
+          decoration: const InputDecoration(labelText: 'Email'),
+        ),
+        TextField(
+          controller: _password,
+          obscureText: true,
+          decoration: const InputDecoration(labelText: 'Mật khẩu'),
+        ),
+        if (_error != null)
+          Text(_error!, style: const TextStyle(color: Colors.red)),
+        const SizedBox(height: 8),
+        FilledButton.tonal(
+          onPressed: _busy
+              ? null
+              : () async {
+                  setState(() {
+                    _busy = true;
+                    _error = null;
+                  });
+                  final shopName =
+                      await context.read<AppDatabase>().getSetting(
+                        'shop_name',
+                      ) ??
+                      'Quán Cafe';
+                  final err = await sync.connect(
+                    _email.text,
+                    _password.text,
+                    shopName,
+                  );
+                  if (mounted) {
+                    setState(() {
+                      _busy = false;
+                      _error = err;
+                    });
+                  }
+                },
+          child: Text(_busy ? 'Đang kết nối...' : 'Kết nối'),
+        ),
+      ]);
+    } else {
+      children.addAll([
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: Icon(
+            sync.lastError == null ? Icons.cloud_done : Icons.cloud_off,
+            color: sync.lastError == null ? Colors.green : Colors.red,
+          ),
+          title: Text(sync.accountEmail!),
+          subtitle: Text(
+            sync.running
+                ? 'Đang đồng bộ...'
+                : sync.lastError != null
+                ? 'Lỗi: ${sync.lastError}'
+                : sync.lastSyncAt == null
+                ? 'Chưa đồng bộ'
+                : 'Đồng bộ lúc ${fmtTime(sync.lastSyncAt!)}'
+                      ' (gửi ${sync.lastResult?.pushed ?? 0}, nhận ${sync.lastResult?.pulled ?? 0})',
+          ),
+        ),
+        Wrap(
+          spacing: 8,
+          children: [
+            OutlinedButton.icon(
+              onPressed: sync.running ? null : sync.syncNow,
+              icon: const Icon(Icons.sync),
+              label: const Text('Đồng bộ ngay'),
+            ),
+            TextButton(
+              onPressed: sync.disconnect,
+              child: const Text('Đăng xuất tài khoản quán'),
+            ),
+          ],
+        ),
+      ]);
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: children,
     );
   }
 }
