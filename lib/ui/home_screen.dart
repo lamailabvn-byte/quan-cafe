@@ -3,6 +3,8 @@ import 'package:provider/provider.dart';
 
 import '../auth/auth_service.dart';
 import 'theme.dart';
+import '../sync/sync_service.dart';
+import 'account_screen.dart';
 import '../data/database.dart';
 import 'attendance_screen.dart';
 import 'menu_screen.dart';
@@ -44,6 +46,7 @@ class HomeScreen extends StatelessWidget {
       ),
       body: Column(
         children: [
+          if (auth.can(Permission.manageSettings)) const _AccountBanner(),
           if (auth.can(Permission.manageStock)) const _LowStockBanner(),
           Expanded(
             child: GridView.extent(
@@ -142,6 +145,43 @@ class _LowStockBanner extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+}
+
+/// Nhắc chủ quán tạo/đăng nhập tài khoản để dữ liệu không mất khi đổi máy, cài lại app.
+class _AccountBanner extends StatelessWidget {
+  const _AccountBanner();
+
+  @override
+  Widget build(BuildContext context) {
+    final sync = context.watch<SyncService>();
+    if (!sync.configured || sync.connected) return const SizedBox.shrink();
+    return Container(
+      width: double.infinity,
+      color: const Color(0xFFFFF3E0),
+      padding: const EdgeInsets.fromLTRB(16, 10, 8, 6),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Icon(Icons.cloud_off, color: Colors.deepOrange),
+          SizedBox(width: 12),
+          Expanded(
+            child: Text('Chưa có tài khoản quán: dữ liệu chỉ nằm trên máy này, '
+                'gỡ app hoặc mất máy là mất dữ liệu.'),
+          ),
+        ]),
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton.icon(
+            icon: const Icon(Icons.cloud_upload_outlined),
+            label: const Text('Tạo / đăng nhập tài khoản'),
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const AccountScreen(allowSkip: false)),
+            ),
+          ),
+        ),
+      ]),
     );
   }
 }

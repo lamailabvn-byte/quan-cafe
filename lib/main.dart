@@ -9,6 +9,7 @@ import 'config.dart';
 import 'data/database.dart';
 import 'sync/sync_service.dart';
 import 'ui/home_screen.dart';
+import 'ui/account_screen.dart';
 import 'ui/login_screen.dart';
 import 'ui/setup_owner_screen.dart';
 import 'ui/theme.dart';
@@ -63,32 +64,46 @@ class RootGate extends StatefulWidget {
   State<RootGate> createState() => _RootGateState();
 }
 
+/// Thứ tự màn hình khi mở app:
+/// 1. Máy mới, chưa có dữ liệu, chưa có tài khoản quán -> Đăng ký / Đăng nhập tài khoản quán.
+/// 2. Chưa có chủ quán (sau khi kéo dữ liệu về vẫn trống) -> tạo chủ quán.
+/// 3. Có dữ liệu -> chọn người, nhập PIN.
 class _RootGateState extends State<RootGate> {
-  // Lưu Future để không truy vấn lại mỗi lần vẽ lại màn hình.
-  late Future<bool> _hasOwner = context.read<AppDatabase>().hasOwner();
-  bool _wasLoggedIn = false;
+  Future<bool>? _hasOwner;
+  Object? _key;
 
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthService>();
-    if (auth.isLoggedIn) {
-      _wasLoggedIn = true;
-      return const HomeScreen();
-    }
-    if (_wasLoggedIn) {
-      // Vừa đăng xuất: kiểm tra lại (lúc này chắc chắn đã có chủ quán).
-      _wasLoggedIn = false;
+    final sync = context.watch<SyncService>();
+    if (auth.isLoggedIn) return const HomeScreen();
+    // Kiểm tra lại mỗi khi trạng thái đăng nhập / đồng bộ thay đổi.
+    final key = (sync.connected, sync.lastSyncAt, sync.offlineMode, sync.running);
+    if (key != _key || _hasOwner == null) {
+      _key = key;
       _hasOwner = context.read<AppDatabase>().hasOwner();
     }
     return FutureBuilder<bool>(
       future: _hasOwner,
       builder: (context, snap) {
-        if (!snap.hasData) {
-          return const Scaffold(
-            body: Center(child: CircularProgressIndicator()),
+        if (!snap.hasData || (sync.connected && sync.lastSyncAt == null && sync.lastError == null)) {
+          return Scaffold(
+            body: Center(
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                const CircularProgressIndicator(),
+                if (sync.connected) ...[
+                  const SizedBox(height: 12),
+                  const Text('Đang tải dữ liệu quán...'),
+                ],
+              ]),
+            ),
           );
         }
-        return snap.data! ? const LoginScreen() : const SetupOwnerScreen();
+        if (snap.data!) return const LoginScreen();
+        if (sync.configured && !sync.connected && !sync.offlineMode) {
+          return const AccountScreen();
+        }
+        return const SetupOwnerScreen();
       },
     );
   }

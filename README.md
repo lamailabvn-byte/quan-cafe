@@ -77,3 +77,8 @@ QC_EMAIL=... QC_PASSWORD=... flutter test test/live_supabase_test.dart
 - Giá lưu bằng số nguyên (đồng).
 - Mọi bảng có `id` UUID, `updated_at`, `deleted` (xóa mềm) và `synced` để đồng bộ.
 - iPhone/iPad không in qua USB; in hóa đơn ở máy tính tiền Windows.
+
+## Tài khoản quán & giữ dữ liệu (v1.2)
+- Mở app lần đầu: **Đăng ký mới** (tên quán, email, mật khẩu) hoặc **Đăng nhập** nếu quán đã có tài khoản. Đăng nhập trên máy mới / sau khi cài lại sẽ tải toàn bộ dữ liệu quán về.
+- "Dùng thử không cần tài khoản": dữ liệu chỉ nằm trên máy; trang chính sẽ nhắc tạo tài khoản.
+- Ký APK: `android/key.properties` (không đưa lên git) trỏ tới khoá cố định. **Mọi bản cập nhật phải ký cùng khoá** thì cài đè mới giữ dữ liệu. Không có file này thì build dùng khoá debug của máy build.

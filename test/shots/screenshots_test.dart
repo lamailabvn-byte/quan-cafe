@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:quan_cafe/auth/auth_service.dart';
 import 'package:quan_cafe/data/database.dart';
+import 'package:quan_cafe/sync/sync_service.dart';
 import 'package:quan_cafe/ui/attendance_screen.dart';
 import 'package:quan_cafe/ui/home_screen.dart';
 import 'package:quan_cafe/ui/order_screen.dart';
@@ -135,6 +136,7 @@ void main() {
         providers: [
           Provider<AppDatabase>.value(value: db),
           ChangeNotifierProvider.value(value: auth),
+              ChangeNotifierProvider(create: (_) => SyncService(db)),
         ],
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
