@@ -46,7 +46,8 @@ class _SalesScreenState extends State<SalesScreen> {
       _cart.clear();
       var msg = 'Đã thanh toán ${formatMoney(total)}đ';
       final printer = PrinterService(db);
-      if (printer.supported) {
+      final printerName = await db.getSetting('printer_name');
+      if (printer.supported && (printerName?.isNotEmpty ?? false)) {
         try {
           await printer.printReceipt(orderId);
         } catch (e) {

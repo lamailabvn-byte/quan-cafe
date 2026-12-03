@@ -22,7 +22,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   String? _printer;
   String _paper = '58';
   bool _drawer = false;
-  List<String> _printers = [];
+  List<PrinterChoice> _printers = [];
   bool _loaded = false;
   late final PrinterService _ps = PrinterService(context.read<AppDatabase>());
 
@@ -34,9 +34,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _load() async {
     final s = await context.read<AppDatabase>().allSettings();
-    List<String> printers = [];
+    List<PrinterChoice> printers = [];
     try {
-      printers = _ps.listPrinters();
+      printers = await _ps.listPrinters();
     } catch (_) {}
     setState(() {
       _name.text = s['shop_name'] ?? 'Quán Cafe';
@@ -73,13 +73,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  Future<void> _refreshPrinters() async {
+    try {
+      final list = await _ps.listPrinters();
+      setState(() => _printers = list);
+    } catch (_) {}
+  }
+
   @override
   Widget build(BuildContext context) {
     if (!_loaded)
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
-    final printerItems = {
-      ..._printers,
-      if (_printer != null && _printer!.isNotEmpty) _printer!,
+    final printerItems = <String, String>{
+      if (_printer != null && _printer!.isNotEmpty)
+        _printer!: '${_printer!} (chưa cắm)',
+      for (final p in _printers) p.key: p.label,
     };
     return Scaffold(
       appBar: AppBar(title: const Text('Cài đặt')),
@@ -117,7 +125,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 8),
                   child: Text(
-                    'Thiết bị này không in trực tiếp được. Hóa đơn được in ở máy tính tiền Windows.',
+                    'Thiết bị này không in trực tiếp được. Hóa đơn được in ở máy tính tiền.',
                   ),
                 )
               else ...[
@@ -127,16 +135,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     labelText: 'Chọn máy in hóa đơn',
                   ),
                   items: [
-                    for (final p in printerItems)
-                      DropdownMenuItem(value: p, child: Text(p)),
+                    for (final e in printerItems.entries)
+                      DropdownMenuItem(value: e.key, child: Text(e.value)),
                   ],
                   onChanged: (v) => setState(() => _printer = v),
                 ),
-                if (_printers.isEmpty)
-                  const Text(
-                    'Không thấy máy in nào. Hãy cài driver máy in USB trên Windows trước.',
-                    style: TextStyle(color: Colors.red),
-                  ),
+                Row(
+                  children: [
+                    if (_printers.isEmpty)
+                      Expanded(
+                        child: Text(
+                          _ps.hint,
+                          style: const TextStyle(color: Colors.red),
+                        ),
+                      )
+                    else
+                      const Spacer(),
+                    TextButton.icon(
+                      onPressed: _refreshPrinters,
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('Làm mới'),
+                    ),
+                  ],
+                ),
                 const SizedBox(height: 12),
                 SegmentedButton<String>(
                   segments: const [
