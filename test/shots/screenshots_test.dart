@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 import 'package:quan_cafe/auth/auth_service.dart';
 import 'package:quan_cafe/data/database.dart';
 import 'package:quan_cafe/sync/sync_service.dart';
+import 'package:quan_cafe/ui/account_screen.dart';
 import 'package:quan_cafe/ui/attendance_screen.dart';
 import 'package:quan_cafe/ui/home_screen.dart';
 import 'package:quan_cafe/ui/order_screen.dart';
@@ -168,6 +169,7 @@ void main() {
     '4_goi_mon_dien_thoai': (phone, () => OrderScreen(orderId: order7)),
     '5_cham_cong': (tablet, () => const AttendanceScreen()),
     '6_bao_cao': (tablet, () => const ReportScreen()),
+    '7_dang_ky_tai_khoan': (phone, () => const AccountScreen()),
   };
   for (final e in cases.entries) {
     testWidgets(e.key, (tester) async {
