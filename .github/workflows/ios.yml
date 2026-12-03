@@ -1,10 +1,10 @@
 # Build bản iOS trên máy Mac của GitHub, đưa file .ipa (chưa ký) lên trang Releases.
-# Chạy khi đẩy tag dạng ios-v1.3.1 hoặc bấm "Run workflow" trong tab Actions.
+# Chạy khi đẩy lên nhánh release-ios hoặc bấm "Run workflow" trong tab Actions.
 name: iOS build
 
 on:
   push:
-    tags: ['ios-*']
+    branches: [release-ios]
   workflow_dispatch:
 
 permissions:
@@ -33,9 +33,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="${GITHUB_REF_NAME}"
-          if [[ "$GITHUB_REF_TYPE" != "tag" ]]; then TAG="ios-build-${GITHUB_RUN_NUMBER}"; fi
-          gh release create "$TAG" QuanCafe.ipa --repo "$GITHUB_REPOSITORY" \
+          VER=$(grep '^version:' pubspec.yaml | sed 's/version: //; s/+.*//')
+          TAG="ios-v${VER}-${GITHUB_RUN_NUMBER}"
+          gh release create "$TAG" QuanCafe.ipa --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "Quán Cafe iOS ($TAG)" --prerelease \
             --notes "File .ipa chưa ký. Cài lên iPhone bằng Sideloadly/AltStore (Apple ID thường, 7 ngày ký lại) hoặc ký bằng tài khoản Apple Developer để đưa lên TestFlight." \
             || gh release upload "$TAG" QuanCafe.ipa --clobber --repo "$GITHUB_REPOSITORY"
