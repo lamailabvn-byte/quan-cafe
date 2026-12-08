@@ -46,13 +46,15 @@ class TodayScreen extends StatelessWidget {
               children: [
                 _big(r?.total ?? 0),
                 const SizedBox(height: 12),
-                GridView.extent(
+                GridView(
+                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                    maxCrossAxisExtent: 260,
+                    mainAxisSpacing: 12,
+                    crossAxisSpacing: 12,
+                    mainAxisExtent: 100,
+                  ),
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
-                  maxCrossAxisExtent: 260,
-                  mainAxisSpacing: 12,
-                  crossAxisSpacing: 12,
-                  childAspectRatio: 2.1,
                   children: [
                     _stat(
                       'Tiền mặt',
@@ -157,6 +159,8 @@ class TodayScreen extends StatelessWidget {
                   children: [
                     Text(
                       label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: Colors.grey.shade600,
                         fontSize: 13,
