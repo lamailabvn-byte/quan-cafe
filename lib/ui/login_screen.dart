@@ -492,7 +492,7 @@ class _LoginScreenState extends State<LoginScreen>
     Widget key(Widget child, VoidCallback? onTap, {Color? color}) => Padding(
       padding: const EdgeInsets.all(6),
       child: Material(
-        color: color ?? const Color(0xFFFAF5EF),
+        color: color ?? const Color(0xFFDFE5EF),
         shape: const CircleBorder(),
         child: InkWell(
           customBorder: const CircleBorder(),

@@ -44,7 +44,9 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   /// Chủ quán chọn nhân viên + ca + các ngày trong tuần, xếp một lần.
   Future<void> _bulk(BuildContext context, AppDatabase db) async {
     final staff = await db.activeStaff();
-    final shifts = await db.watchShifts().first;
+    final shifts = (await db.watchShifts().first)
+        .where((s) => !AppDatabase.isOneOff(s))
+        .toList();
     if (!context.mounted || shifts.isEmpty) return;
     final people = <String>{};
     var shiftId = shifts.first.id;
@@ -176,9 +178,20 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                 'bulk' => _bulk(context, db),
                 'copy' => _copyLastWeek(context, db),
                 'self' => _toggleSelfPick(db),
+                'shifts' => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const ShiftsScreen()),
+                ),
                 _ => null,
               },
               itemBuilder: (_) => [
+                const PopupMenuItem(
+                  value: 'shifts',
+                  child: ListTile(
+                    leading: Icon(Icons.schedule),
+                    title: Text('Quản lý ca (thêm ca, ngày áp dụng)'),
+                  ),
+                ),
                 const PopupMenuItem(
                   value: 'bulk',
                   child: ListTile(
@@ -286,7 +299,9 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                                             fontWeight: FontWeight.bold,
                                           ),
                                         ),
-                                        for (final s in shifts)
+                                        for (final s in shifts.where(
+                                          (s) => AppDatabase.shiftOnDay(s, day),
+                                        ))
                                           _shiftRow(
                                             context,
                                             db,
@@ -302,6 +317,23 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                                                       r.$1.workDate == day,
                                                 )
                                                 .toList(),
+                                          ),
+                                        if (!past && auth.isOwner)
+                                          Padding(
+                                            padding: const EdgeInsets.only(
+                                              top: 4,
+                                            ),
+                                            child: ActionChip(
+                                              avatar: const Icon(
+                                                Icons.more_time,
+                                                size: 16,
+                                              ),
+                                              label: const Text(
+                                                'Thêm ca riêng',
+                                              ),
+                                              onPressed: () =>
+                                                  _oneOff(context, db, day),
+                                            ),
                                           ),
                                       ],
                                     ),
@@ -351,7 +383,13 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               selected: st.id == me.id,
               onDeleted: past || !(auth.isOwner || st.id == me.id)
                   ? null
-                  : () => db.cancelRegistration(r.id),
+                  : () async {
+                      await db.cancelRegistration(r.id);
+                      // Ca riêng không còn ai thì xóa luôn ca.
+                      if (AppDatabase.isOneOff(s) && regs.length == 1) {
+                        await db.deleteShift(s.id);
+                      }
+                    },
             ),
           if (!past && mine == null && (_selfPick || auth.isOwner))
             ActionChip(
@@ -374,6 +412,107 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
         ],
       ),
     );
+  }
+
+  /// Ca riêng: 1 người, 1 ngày, giờ tự chọn (VD An làm 14:00-18:00 ngày 10/12).
+  Future<void> _oneOff(
+    BuildContext context,
+    AppDatabase db,
+    DateTime day,
+  ) async {
+    final staff = await db.activeStaff();
+    if (!context.mounted || staff.isEmpty) return;
+    String? who;
+    var start = const TimeOfDay(hour: 14, minute: 0);
+    var end = const TimeOfDay(hour: 18, minute: 0);
+    final name = TextEditingController(text: 'Ca riêng');
+    String f(TimeOfDay t) => '${two(t.hour)}:${two(t.minute)}';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, set) => AlertDialog(
+          title: Text('Ca riêng ngày ${fmtDate(day)}'),
+          content: SizedBox(
+            width: 420,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Text('Ai làm'),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final x in staff)
+                        ChoiceChip(
+                          label: Text(x.name),
+                          selected: who == x.id,
+                          onSelected: (_) => set(() => who = x.id),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: name,
+                    decoration: const InputDecoration(labelText: 'Tên ca'),
+                  ),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Bắt đầu'),
+                    trailing: Text(
+                      f(start),
+                      style: const TextStyle(fontSize: 18),
+                    ),
+                    onTap: () async {
+                      final t = await showTimePicker(
+                        context: ctx,
+                        initialTime: start,
+                      );
+                      if (t != null) set(() => start = t);
+                    },
+                  ),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Kết thúc'),
+                    trailing: Text(
+                      f(end),
+                      style: const TextStyle(fontSize: 18),
+                    ),
+                    onTap: () async {
+                      final t = await showTimePicker(
+                        context: ctx,
+                        initialTime: end,
+                      );
+                      if (t != null) set(() => end = t);
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Hủy'),
+            ),
+            FilledButton(
+              onPressed: who == null ? null : () => Navigator.pop(ctx, true),
+              child: const Text('Thêm ca'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (ok != true || who == null) return;
+    final sid = await db.saveShift(
+      name: name.text.trim().isEmpty ? 'Ca riêng' : name.text,
+      start: f(start),
+      end: f(end),
+      days: AppDatabase.oneOffDays(day),
+    );
+    await db.registerShift(who!, sid, day);
   }
 
   Future<void> _assign(
@@ -428,10 +567,14 @@ class ShiftsScreen extends StatelessWidget {
         builder: (context, snap) => ListView(
           padding: const EdgeInsets.only(bottom: 96),
           children: [
-            for (final s in snap.data ?? <Shift>[])
+            for (final s in (snap.data ?? <Shift>[]).where(
+              (s) => !AppDatabase.isOneOff(s),
+            ))
               ListTile(
                 title: Text(s.name),
-                subtitle: Text('${s.startTime} - ${s.endTime}'),
+                subtitle: Text(
+                  '${s.startTime} - ${s.endTime} · ${daysLabel(s.days)}',
+                ),
                 onTap: () => _edit(context, db, s),
                 trailing: IconButton(
                   icon: const Icon(Icons.delete_outline),
@@ -448,6 +591,11 @@ class ShiftsScreen extends StatelessWidget {
     final name = TextEditingController(text: s?.name);
     var start = _parse(s?.startTime ?? '06:00');
     var end = _parse(s?.endTime ?? '12:00');
+    final days = <int>{
+      for (final d in (s?.days ?? '').split(','))
+        if (int.tryParse(d) != null) int.parse(d),
+    };
+    if (days.isEmpty) days.addAll([1, 2, 3, 4, 5, 6, 7]);
     String f(TimeOfDay t) => '${two(t.hour)}:${two(t.minute)}';
     return showDialog(
       context: context,
@@ -483,6 +631,26 @@ class ShiftsScreen extends StatelessWidget {
                   if (t != null) setState(() => end = t);
                 },
               ),
+              const SizedBox(height: 8),
+              const Align(
+                alignment: Alignment.centerLeft,
+                child: Text('Ca có vào các ngày'),
+              ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (var d = 1; d <= 7; d++)
+                    FilterChip(
+                      label: Text(weekdayNames[d - 1]),
+                      selected: days.contains(d),
+                      onSelected: (on) => setState(() {
+                        on ? days.add(d) : days.remove(d);
+                      }),
+                    ),
+                ],
+              ),
             ],
           ),
           actions: [
@@ -492,12 +660,15 @@ class ShiftsScreen extends StatelessWidget {
             ),
             FilledButton(
               onPressed: () async {
-                if (name.text.trim().isEmpty) return;
+                if (name.text.trim().isEmpty || days.isEmpty) return;
                 await db.saveShift(
                   id: s?.id,
                   name: name.text,
                   start: f(start),
                   end: f(end),
+                  days: days.length == 7
+                      ? null
+                      : (days.toList()..sort()).join(','),
                 );
                 if (ctx.mounted) Navigator.pop(ctx);
               },
@@ -513,4 +684,16 @@ class ShiftsScreen extends StatelessWidget {
     final p = s.split(':');
     return TimeOfDay(hour: int.parse(p[0]), minute: int.parse(p[1]));
   }
+}
+
+/// '6,7' -> 'T7, CN'; trống -> 'Mọi ngày'.
+String daysLabel(String? days) {
+  final d = (days ?? '').trim();
+  if (d.isEmpty) return 'Mọi ngày';
+  final list = [
+    for (final x in d.split(','))
+      if (int.tryParse(x) case final n? when n >= 1 && n <= 7)
+        weekdayNames[n - 1],
+  ];
+  return list.isEmpty ? 'Mọi ngày' : list.join(', ');
 }

@@ -11,12 +11,12 @@ import 'theme.dart';
 
 /// Bảng màu giao diện máy tính tiền: nền sáng, thanh nút xanh đậm, thẻ trắng.
 class PosColors {
-  static const page = Color(0xFFF8F2EA);
+  static const page = Color(0xFFDFE5EF);
   static const rail = Color(0xFF0F2C78);
   static const navy = Color(0xFF0B2260);
   static const ink = Color(0xFF1E2A44);
-  static const muted = Color(0xFF6B7690);
-  static const line = Color(0xFFDCE3F0);
+  static const muted = Color(0xFF3F4A66);
+  static const line = Color(0xFFA9B7D3);
   static const totalRed = Color(0xFFC62828);
   static const busyTable = LinearGradient(
     colors: [Color(0xFFEF5350), Color(0xFFC62828)],
@@ -115,10 +115,11 @@ class PosCard extends StatelessWidget {
     decoration: BoxDecoration(
       color: Colors.white,
       borderRadius: BorderRadius.circular(14),
+      border: Border.all(color: const Color(0xFF8FA3CC), width: 1.5),
       boxShadow: const [
         BoxShadow(
-          color: Color(0x14000000),
-          blurRadius: 10,
+          color: Color(0x33000000),
+          blurRadius: 8,
           offset: Offset(0, 3),
         ),
       ],
@@ -291,7 +292,11 @@ class PosBill extends StatelessWidget {
         children: [
           Container(
             padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
-            decoration: const BoxDecoration(gradient: PosColors.brand),
+            decoration: BoxDecoration(
+              gradient: isTakeawayOrder(order)
+                  ? PosColors.takeaway
+                  : PosColors.brand,
+            ),
             child: Row(
               children: [
                 Expanded(
@@ -359,7 +364,7 @@ class PosBill extends StatelessWidget {
           ),
           Container(
             decoration: const BoxDecoration(
-              color: Color(0xFFFAF5EF),
+              color: Color(0xFFDFE5EF),
               border: Border.symmetric(
                 horizontal: BorderSide(color: PosColors.line),
               ),
@@ -406,7 +411,7 @@ class PosBill extends StatelessWidget {
           Container(
             padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
             decoration: const BoxDecoration(
-              color: Color(0xFFFAF5EF),
+              color: Color(0xFFDFE5EF),
               border: Border(top: BorderSide(color: PosColors.line)),
             ),
             child: Column(
@@ -623,7 +628,7 @@ class PosBill extends StatelessWidget {
   }
 
   Widget _qtyBtn(IconData icon, VoidCallback onTap) => Material(
-    color: const Color(0xFFE6ECF8),
+    color: const Color(0xFFC9D6F2),
     borderRadius: BorderRadius.circular(10),
     child: InkWell(
       borderRadius: BorderRadius.circular(10),
@@ -854,8 +859,14 @@ class _PosMenuState extends State<PosMenu> {
     required bool selected,
     required VoidCallback onTap,
   }) => Material(
-    color: selected ? accent : const Color(0xFFFAF5EF),
-    borderRadius: BorderRadius.circular(10),
+    color: selected ? accent : Colors.white,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(10),
+      side: BorderSide(
+        color: selected ? accent : const Color(0xFF8FA3CC),
+        width: 1.5,
+      ),
+    ),
     clipBehavior: Clip.antiAlias,
     child: InkWell(
       onTap: onTap,
@@ -918,15 +929,15 @@ class _PosMenuState extends State<PosMenu> {
     final bar = low ? PosColors.totalRed : accent;
     return Material(
       color: low ? const Color(0xFFFFEBEE) : Colors.white,
-      elevation: 1.5,
-      shadowColor: const Color(0x33000000),
+      elevation: 2.5,
+      shadowColor: const Color(0x55000000),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
         side: low
             ? const BorderSide(color: PosColors.totalRed, width: 2)
             : inOrder > 0
-            ? BorderSide(color: accent, width: 2)
-            : BorderSide.none,
+            ? BorderSide(color: accent, width: 2.5)
+            : const BorderSide(color: Color(0xFF8FA3CC), width: 1.5),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -952,7 +963,7 @@ class _PosMenuState extends State<PosMenu> {
                         maxLines: 3,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          color: out ? Colors.grey : PosColors.ink,
+                          color: out ? const Color(0xFF8A8A8A) : PosColors.ink,
                           fontWeight: FontWeight.w700,
                           fontSize: 15,
                           height: 1.2,
@@ -1037,7 +1048,7 @@ class _NoteLine extends StatelessWidget {
             Icon(
               has ? Icons.sticky_note_2 : Icons.edit_note,
               size: 16,
-              color: has ? const Color(0xFFE65100) : Colors.grey,
+              color: has ? const Color(0xFFE65100) : const Color(0xFF4A5470),
             ),
             const SizedBox(width: 4),
             Flexible(
@@ -1048,7 +1059,9 @@ class _NoteLine extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: has ? FontWeight.w600 : FontWeight.normal,
-                  color: has ? const Color(0xFFE65100) : Colors.grey,
+                  color: has
+                      ? const Color(0xFFE65100)
+                      : const Color(0xFF4A5470),
                 ),
               ),
             ),

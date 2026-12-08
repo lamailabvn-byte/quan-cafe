@@ -215,3 +215,6 @@ begin
     end if;
   end loop;
 end $$;
+
+-- Bản 1.12: ca theo ngày trong tuần, ca riêng 1 ngày.
+alter table shifts add column if not exists days text;

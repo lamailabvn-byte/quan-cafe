@@ -32,7 +32,7 @@ ThemeData buildTheme() {
     useMaterial3: true,
     fontFamily: 'AppRoboto',
     colorScheme: scheme,
-    scaffoldBackgroundColor: const Color(0xFFFBF7F1),
+    scaffoldBackgroundColor: const Color(0xFFDFE5EF),
     appBarTheme: const AppBarTheme(
       backgroundColor: AppColors.primary,
       foregroundColor: Colors.white,
@@ -40,8 +40,12 @@ ThemeData buildTheme() {
       elevation: 0,
     ),
     cardTheme: CardThemeData(
-      elevation: 1,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      elevation: 2,
+      shadowColor: const Color(0x44000000),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: const BorderSide(color: Color(0xFFB3C1DC), width: 1.2),
+      ),
       color: Colors.white,
       surfaceTintColor: Colors.transparent,
     ),
@@ -61,6 +65,11 @@ ThemeData buildTheme() {
       filled: true,
       fillColor: Colors.white,
       border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: const BorderSide(color: Color(0xFF7F8FB0), width: 1.5),
+      ),
+      labelStyle: const TextStyle(color: Color(0xFF3F4A66)),
     ),
     floatingActionButtonTheme: const FloatingActionButtonThemeData(
       backgroundColor: AppColors.secondary,

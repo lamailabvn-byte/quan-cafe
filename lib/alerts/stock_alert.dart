@@ -24,6 +24,46 @@ class StockAlert {
     enabled = (await db.getSetting('stock_voice')) != '0';
   }
 
+  // ---------- Báo mỗi lần bán món sắp hết / đã hết ----------
+  final _alerts = StreamController<List<Product>>.broadcast();
+
+  /// Món vừa bị trừ kho (bán trên máy này hoặc máy khác) mà còn ít / đã hết.
+  Stream<List<Product>> get alerts => _alerts.stream;
+  StreamSubscription<List<Product>>? _watch;
+  Map<String, double>? _last;
+
+  /// Theo dõi số tồn: mỗi lần một món giảm xuống dưới mức cảnh báo thì báo món đó.
+  void startWatching() {
+    _watch ??= db.watchProducts().listen(onProducts);
+  }
+
+  /// Xử lý danh sách món mới (tách riêng để kiểm thử). Trả về các món cần báo.
+  List<Product> onProducts(List<Product> list) {
+    final prev = _last;
+    _last = {for (final p in list) p.id: p.stockQty};
+    if (prev == null) return const [];
+    final hit = [
+      for (final p in list)
+        if (p.trackStock &&
+            p.active &&
+            prev[p.id] != null &&
+            p.stockQty < prev[p.id]! &&
+            p.stockQty <= p.lowStockThreshold)
+          p,
+    ];
+    if (hit.isNotEmpty) {
+      _alerts.add(hit);
+      if (enabled) {
+        unawaited(
+          _say([
+            for (final p in hit) phrase(p),
+          ], out: hit.any((p) => p.stockQty <= 0)),
+        );
+      }
+    }
+    return hit;
+  }
+
   Future<void> setEnabled(bool v) async {
     enabled = v;
     await db.setSetting('stock_voice', v ? '1' : '0');

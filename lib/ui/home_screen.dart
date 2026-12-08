@@ -116,7 +116,7 @@ class HomeScreen extends StatelessWidget {
       Color(0xFF546E7A),
     ];
     return Scaffold(
-      backgroundColor: const Color(0xFFF8F2EA),
+      backgroundColor: const Color(0xFFDFE5EF),
       body: Column(
         children: [
           _Header(name: auth.current!.name, onLogout: auth.logout),
@@ -133,9 +133,15 @@ class HomeScreen extends StatelessWidget {
                 for (final (n, i) in items.indexed)
                   Material(
                     color: Colors.white,
-                    elevation: 1.5,
-                    shadowColor: const Color(0x22000000),
-                    borderRadius: BorderRadius.circular(16),
+                    elevation: 3,
+                    shadowColor: const Color(0x44000000),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      side: const BorderSide(
+                        color: Color(0xFF8FA3CC),
+                        width: 1.5,
+                      ),
+                    ),
                     clipBehavior: Clip.antiAlias,
                     child: Stack(
                       children: [

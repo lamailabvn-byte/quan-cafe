@@ -72,6 +72,10 @@ class Shifts extends Table with SyncColumns {
   TextColumn get name => text()();
   TextColumn get startTime => text()();
   TextColumn get endTime => text()();
+
+  /// Ngày áp dụng: trống = mọi ngày; '6,7' = thứ 7 và chủ nhật (1 = thứ 2);
+  /// 'D:2026-12-10' = ca riêng chỉ có trong ngày đó.
+  TextColumn get days => text().nullable()();
 }
 
 /// Lịch làm việc: nhân viên tự chọn ca theo ngày.

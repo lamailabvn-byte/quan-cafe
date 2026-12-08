@@ -24,6 +24,7 @@ class SyncEngine {
     'attendance': {'paid_from', 'edit_log'},
     'products': {'price_m', 'price_l', 'is_topping'},
     'order_items': {'variant'},
+    'shifts': {'days'},
   };
   static final _serverMissing = <String>{};
 

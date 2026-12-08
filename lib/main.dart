@@ -12,7 +12,10 @@ import 'ui/home_screen.dart';
 import 'ui/account_screen.dart';
 import 'ui/login_screen.dart';
 import 'ui/setup_owner_screen.dart';
+import 'ui/stock_alert_listener.dart';
 import 'ui/theme.dart';
+
+final navigatorKey = GlobalKey<NavigatorState>();
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -51,6 +54,12 @@ class QuanCafeApp extends StatelessWidget {
         GlobalCupertinoLocalizations.delegate,
       ],
       theme: buildTheme(),
+      navigatorKey: navigatorKey,
+      builder: (context, child) => StockAlertListener(
+        alert: context.read<StockAlert?>(),
+        navigatorKey: navigatorKey,
+        child: child ?? const SizedBox.shrink(),
+      ),
       home: const RootGate(),
     );
   }

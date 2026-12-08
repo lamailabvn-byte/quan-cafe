@@ -2865,6 +2865,15 @@ class $ShiftsTable extends Shifts with TableInfo<$ShiftsTable, Shift> {
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _daysMeta = const VerificationMeta('days');
+  @override
+  late final GeneratedColumn<String> days = GeneratedColumn<String>(
+    'days',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -2874,6 +2883,7 @@ class $ShiftsTable extends Shifts with TableInfo<$ShiftsTable, Shift> {
     name,
     startTime,
     endTime,
+    days,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -2934,6 +2944,12 @@ class $ShiftsTable extends Shifts with TableInfo<$ShiftsTable, Shift> {
     } else if (isInserting) {
       context.missing(_endTimeMeta);
     }
+    if (data.containsKey('days')) {
+      context.handle(
+        _daysMeta,
+        days.isAcceptableOrUnknown(data['days']!, _daysMeta),
+      );
+    }
     return context;
   }
 
@@ -2971,6 +2987,10 @@ class $ShiftsTable extends Shifts with TableInfo<$ShiftsTable, Shift> {
         DriftSqlType.string,
         data['${effectivePrefix}end_time'],
       )!,
+      days: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}days'],
+      ),
     );
   }
 
@@ -2988,6 +3008,10 @@ class Shift extends DataClass implements Insertable<Shift> {
   final String name;
   final String startTime;
   final String endTime;
+
+  /// Ngày áp dụng: trống = mọi ngày; '6,7' = thứ 7 và chủ nhật (1 = thứ 2);
+  /// 'D:2026-12-10' = ca riêng chỉ có trong ngày đó.
+  final String? days;
   const Shift({
     required this.id,
     required this.updatedAt,
@@ -2996,6 +3020,7 @@ class Shift extends DataClass implements Insertable<Shift> {
     required this.name,
     required this.startTime,
     required this.endTime,
+    this.days,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -3007,6 +3032,9 @@ class Shift extends DataClass implements Insertable<Shift> {
     map['name'] = Variable<String>(name);
     map['start_time'] = Variable<String>(startTime);
     map['end_time'] = Variable<String>(endTime);
+    if (!nullToAbsent || days != null) {
+      map['days'] = Variable<String>(days);
+    }
     return map;
   }
 
@@ -3019,6 +3047,7 @@ class Shift extends DataClass implements Insertable<Shift> {
       name: Value(name),
       startTime: Value(startTime),
       endTime: Value(endTime),
+      days: days == null && nullToAbsent ? const Value.absent() : Value(days),
     );
   }
 
@@ -3035,6 +3064,7 @@ class Shift extends DataClass implements Insertable<Shift> {
       name: serializer.fromJson<String>(json['name']),
       startTime: serializer.fromJson<String>(json['startTime']),
       endTime: serializer.fromJson<String>(json['endTime']),
+      days: serializer.fromJson<String?>(json['days']),
     );
   }
   @override
@@ -3048,6 +3078,7 @@ class Shift extends DataClass implements Insertable<Shift> {
       'name': serializer.toJson<String>(name),
       'startTime': serializer.toJson<String>(startTime),
       'endTime': serializer.toJson<String>(endTime),
+      'days': serializer.toJson<String?>(days),
     };
   }
 
@@ -3059,6 +3090,7 @@ class Shift extends DataClass implements Insertable<Shift> {
     String? name,
     String? startTime,
     String? endTime,
+    Value<String?> days = const Value.absent(),
   }) => Shift(
     id: id ?? this.id,
     updatedAt: updatedAt ?? this.updatedAt,
@@ -3067,6 +3099,7 @@ class Shift extends DataClass implements Insertable<Shift> {
     name: name ?? this.name,
     startTime: startTime ?? this.startTime,
     endTime: endTime ?? this.endTime,
+    days: days.present ? days.value : this.days,
   );
   Shift copyWithCompanion(ShiftsCompanion data) {
     return Shift(
@@ -3077,6 +3110,7 @@ class Shift extends DataClass implements Insertable<Shift> {
       name: data.name.present ? data.name.value : this.name,
       startTime: data.startTime.present ? data.startTime.value : this.startTime,
       endTime: data.endTime.present ? data.endTime.value : this.endTime,
+      days: data.days.present ? data.days.value : this.days,
     );
   }
 
@@ -3089,14 +3123,23 @@ class Shift extends DataClass implements Insertable<Shift> {
           ..write('synced: $synced, ')
           ..write('name: $name, ')
           ..write('startTime: $startTime, ')
-          ..write('endTime: $endTime')
+          ..write('endTime: $endTime, ')
+          ..write('days: $days')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode =>
-      Object.hash(id, updatedAt, deleted, synced, name, startTime, endTime);
+  int get hashCode => Object.hash(
+    id,
+    updatedAt,
+    deleted,
+    synced,
+    name,
+    startTime,
+    endTime,
+    days,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -3107,7 +3150,8 @@ class Shift extends DataClass implements Insertable<Shift> {
           other.synced == this.synced &&
           other.name == this.name &&
           other.startTime == this.startTime &&
-          other.endTime == this.endTime);
+          other.endTime == this.endTime &&
+          other.days == this.days);
 }
 
 class ShiftsCompanion extends UpdateCompanion<Shift> {
@@ -3118,6 +3162,7 @@ class ShiftsCompanion extends UpdateCompanion<Shift> {
   final Value<String> name;
   final Value<String> startTime;
   final Value<String> endTime;
+  final Value<String?> days;
   final Value<int> rowid;
   const ShiftsCompanion({
     this.id = const Value.absent(),
@@ -3127,6 +3172,7 @@ class ShiftsCompanion extends UpdateCompanion<Shift> {
     this.name = const Value.absent(),
     this.startTime = const Value.absent(),
     this.endTime = const Value.absent(),
+    this.days = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   ShiftsCompanion.insert({
@@ -3137,6 +3183,7 @@ class ShiftsCompanion extends UpdateCompanion<Shift> {
     required String name,
     required String startTime,
     required String endTime,
+    this.days = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        name = Value(name),
@@ -3150,6 +3197,7 @@ class ShiftsCompanion extends UpdateCompanion<Shift> {
     Expression<String>? name,
     Expression<String>? startTime,
     Expression<String>? endTime,
+    Expression<String>? days,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -3160,6 +3208,7 @@ class ShiftsCompanion extends UpdateCompanion<Shift> {
       if (name != null) 'name': name,
       if (startTime != null) 'start_time': startTime,
       if (endTime != null) 'end_time': endTime,
+      if (days != null) 'days': days,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -3172,6 +3221,7 @@ class ShiftsCompanion extends UpdateCompanion<Shift> {
     Value<String>? name,
     Value<String>? startTime,
     Value<String>? endTime,
+    Value<String?>? days,
     Value<int>? rowid,
   }) {
     return ShiftsCompanion(
@@ -3182,6 +3232,7 @@ class ShiftsCompanion extends UpdateCompanion<Shift> {
       name: name ?? this.name,
       startTime: startTime ?? this.startTime,
       endTime: endTime ?? this.endTime,
+      days: days ?? this.days,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -3210,6 +3261,9 @@ class ShiftsCompanion extends UpdateCompanion<Shift> {
     if (endTime.present) {
       map['end_time'] = Variable<String>(endTime.value);
     }
+    if (days.present) {
+      map['days'] = Variable<String>(days.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -3226,6 +3280,7 @@ class ShiftsCompanion extends UpdateCompanion<Shift> {
           ..write('name: $name, ')
           ..write('startTime: $startTime, ')
           ..write('endTime: $endTime, ')
+          ..write('days: $days, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -10453,6 +10508,7 @@ typedef $$ShiftsTableCreateCompanionBuilder = ShiftsCompanion Function({
   required String name,
   required String startTime,
   required String endTime,
+  Value<String?> days,
   Value<int> rowid,
 });
 typedef $$ShiftsTableUpdateCompanionBuilder = ShiftsCompanion Function({
@@ -10463,6 +10519,7 @@ typedef $$ShiftsTableUpdateCompanionBuilder = ShiftsCompanion Function({
   Value<String> name,
   Value<String> startTime,
   Value<String> endTime,
+  Value<String?> days,
   Value<int> rowid,
 });
 
@@ -10551,6 +10608,11 @@ class $$ShiftsTableFilterComposer
 
   ColumnFilters<String> get endTime => $composableBuilder(
     column: $table.endTime,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get days => $composableBuilder(
+    column: $table.days,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -10648,6 +10710,11 @@ class $$ShiftsTableOrderingComposer
     column: $table.endTime,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get days => $composableBuilder(
+    column: $table.days,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$ShiftsTableAnnotationComposer
@@ -10679,6 +10746,9 @@ class $$ShiftsTableAnnotationComposer
 
   GeneratedColumn<String> get endTime =>
       $composableBuilder(column: $table.endTime, builder: (column) => column);
+
+  GeneratedColumn<String> get days =>
+      $composableBuilder(column: $table.days, builder: (column) => column);
 
   Expression<T> shiftRegistrationsRefs<T extends Object>(
     Expression<T> Function($$ShiftRegistrationsTableAnnotationComposer a) f,
@@ -10770,6 +10840,7 @@ class $$ShiftsTableTableManager
                 Value<String> name = const Value.absent(),
                 Value<String> startTime = const Value.absent(),
                 Value<String> endTime = const Value.absent(),
+                Value<String?> days = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ShiftsCompanion(
                 id: id,
@@ -10779,6 +10850,7 @@ class $$ShiftsTableTableManager
                 name: name,
                 startTime: startTime,
                 endTime: endTime,
+                days: days,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -10790,6 +10862,7 @@ class $$ShiftsTableTableManager
                 required String name,
                 required String startTime,
                 required String endTime,
+                Value<String?> days = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ShiftsCompanion.insert(
                 id: id,
@@ -10799,6 +10872,7 @@ class $$ShiftsTableTableManager
                 name: name,
                 startTime: startTime,
                 endTime: endTime,
+                days: days,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

@@ -20,6 +20,8 @@ import 'package:quan_cafe/ui/order_screen.dart';
 import 'package:quan_cafe/ui/report_screen.dart';
 import 'package:quan_cafe/ui/cash_book_screen.dart';
 import 'package:quan_cafe/ui/wipe_test_data.dart';
+import 'package:quan_cafe/ui/stock_alert_listener.dart';
+import 'package:quan_cafe/ui/schedule_screen.dart';
 import 'package:quan_cafe/ui/order_actions.dart' show showSizeDialog;
 import 'package:quan_cafe/ui/tables_screen.dart';
 import 'package:quan_cafe/ui/theme.dart';
@@ -194,6 +196,12 @@ void main() {
         await db.addExpense(kind: k, category: c, amount: a);
       }
       await db.addStock(productId: ids['Coca']!, quantity: 24, unitCost: 8000);
+      await db.saveShift(
+        name: 'Cuối tuần',
+        start: '07:00',
+        end: '22:00',
+        days: '6,7',
+      );
       final now = DateTime.now();
       await db.checkIn(an.id, at: now.subtract(const Duration(hours: 5)));
       await db.checkIn(binh.id, at: now.subtract(const Duration(hours: 9)));
@@ -270,6 +278,18 @@ void main() {
     'd_trang_chinh_dt': (phone, () => const HomeScreen()),
     'e_dang_nhap_tk': (phone, () => const AccountScreen()),
     'f_so_thu_chi': (phone, () => const CashBookScreen()),
+    'j_bao_het_hang': (
+      const Size(1024, 768),
+      () => _DialogHost(
+        (c) => showDialog(
+          context: c,
+          builder: (_) => StockAlertDialog(
+            products: [traSua.copyWith(name: 'Coca', stockQty: 0, unit: 'lon')],
+          ),
+        ),
+      ),
+    ),
+    'k_lich_lam': (phone, () => const ScheduleScreen()),
     'i_xoa_du_lieu_thu': (phone, () => _DialogHost((c) => showWipeDialog(c))),
     'g_mang_ve_size': (tablet, () => OrderScreen(orderId: takeaway2)),
     'h_chon_size': (

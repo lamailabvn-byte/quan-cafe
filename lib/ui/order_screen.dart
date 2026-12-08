@@ -9,7 +9,6 @@ import '../printing/escpos.dart' show removeDiacritics;
 import '../data/database.dart';
 import '../printing/money.dart';
 import '../printing/printer_service.dart';
-import '../alerts/stock_alert.dart';
 import 'menu_picker.dart';
 import 'order_actions.dart';
 import 'order_pos.dart' show PosOrderLayout;
@@ -270,7 +269,10 @@ class _BillPanel extends StatelessWidget {
                 ),
                 Text(
                   '${formatMoney(it.unitPrice)}đ',
-                  style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: const Color(0xFF3F4A66),
+                  ),
                 ),
                 _NoteLine(it),
               ],
@@ -334,7 +336,7 @@ class _Totals extends StatelessWidget {
       margin: const EdgeInsets.all(12),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: const Color(0xFFFBF7F1),
+        color: const Color(0xFFDFE5EF),
         borderRadius: BorderRadius.circular(12),
       ),
       child: Row(
@@ -468,7 +470,6 @@ Future<void> showPayment(BuildContext context, Order order) async {
   final db = context.read<AppDatabase>();
   final nav = Navigator.of(context);
   final messenger = ScaffoldMessenger.of(context);
-  final alert = context.read<StockAlert?>();
   final paid = await showDialog<bool>(
     context: context,
     builder: (_) => _PaymentDialog(order: order),
@@ -494,31 +495,6 @@ Future<void> showPayment(BuildContext context, Order order) async {
   final o = await db.watchOrder(order.id).first;
   msg = 'Đã thu ${formatMoney(o?.total ?? 0)}đ - ${order.tableLabel ?? ''}$msg';
   messenger.showSnackBar(SnackBar(content: Text(msg)));
-  final low = await alert?.checkNow() ?? const [];
-  if (low.isNotEmpty) {
-    messenger.showSnackBar(
-      SnackBar(
-        backgroundColor: const Color(0xFFC62828),
-        duration: const Duration(seconds: 8),
-        content: Row(
-          children: [
-            const Icon(Icons.warning_amber, color: Colors.white, size: 32),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                low.join('\n'),
-                style: const TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.white,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 }
 
 class _PaymentDialog extends StatefulWidget {
@@ -857,7 +833,7 @@ class _NoteLine extends StatelessWidget {
             Icon(
               has ? Icons.sticky_note_2 : Icons.edit_note,
               size: 16,
-              color: has ? const Color(0xFFE65100) : Colors.grey,
+              color: has ? const Color(0xFFE65100) : const Color(0xFF4A5470),
             ),
             const SizedBox(width: 4),
             Flexible(
@@ -868,7 +844,9 @@ class _NoteLine extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: has ? FontWeight.w600 : FontWeight.normal,
-                  color: has ? const Color(0xFFE65100) : Colors.grey,
+                  color: has
+                      ? const Color(0xFFE65100)
+                      : const Color(0xFF4A5470),
                 ),
               ),
             ),

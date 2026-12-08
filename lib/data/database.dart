@@ -33,7 +33,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? openConnection());
 
   @override
-  int get schemaVersion => 9;
+  int get schemaVersion => 10;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -61,6 +61,7 @@ class AppDatabase extends _$AppDatabase {
         await m.addColumn(orderItems, orderItems.variant);
         await m.createTable(expenses);
       }
+      if (from < 10) await m.addColumn(shifts, shifts.days);
       if (from < 7) {
         await m.addColumn(attendance, attendance.paidFrom);
         await m.addColumn(attendance, attendance.editLog);
@@ -1409,31 +1410,52 @@ WHERE track_stock = 1
             ..orderBy([(s) => OrderingTerm(expression: s.startTime)]))
           .watch();
 
-  Future<void> saveShift({
+  /// Ca [s] có trong ngày [day] không (theo thứ trong tuần hoặc ca riêng 1 ngày).
+  static bool shiftOnDay(Shift s, DateTime day) {
+    final d = (s.days ?? '').trim();
+    if (d.isEmpty) return true;
+    if (d.startsWith('D:')) return d == oneOffDays(day);
+    return d.split(',').contains('${day.weekday}');
+  }
+
+  static String oneOffDays(DateTime day) =>
+      'D:${day.year}-${day.month.toString().padLeft(2, '0')}-'
+      '${day.day.toString().padLeft(2, '0')}';
+
+  static bool isOneOff(Shift s) => (s.days ?? '').startsWith('D:');
+
+  /// Trả về id ca.
+  Future<String> saveShift({
     String? id,
     required String name,
     required String start,
     required String end,
+    String? days,
   }) async {
     if (id == null) {
+      final sid = newId();
       await into(shifts).insert(
         ShiftsCompanion.insert(
-          id: newId(),
+          id: sid,
           name: name.trim(),
           startTime: start,
           endTime: end,
+          days: Value(days),
         ),
       );
+      return sid;
     } else {
       await (update(shifts)..where((s) => s.id.equals(id))).write(
         ShiftsCompanion(
           name: Value(name.trim()),
           startTime: Value(start),
           endTime: Value(end),
+          days: Value(days),
           updatedAt: Value(DateTime.now()),
           synced: const Value(false),
         ),
       );
+      return id;
     }
   }
 
@@ -1461,10 +1483,17 @@ WHERE track_stock = 1
                 ))
                 .get();
         final shift = dayOnly(toWeek).difference(dayOnly(fromWeek));
+        final byId = {for (final x in await select(shifts).get()) x.id: x};
+        var n = 0;
         for (final r in src) {
-          await registerShift(r.staffId, r.shiftId, r.workDate.add(shift));
+          final sh = byId[r.shiftId];
+          final to = r.workDate.add(shift);
+          // Ca riêng 1 ngày và ca không có trong ngày đó thì không chép.
+          if (sh == null || sh.deleted || !shiftOnDay(sh, to)) continue;
+          await registerShift(r.staffId, r.shiftId, to);
+          n++;
         }
-        return src.length;
+        return n;
       });
 
   /// Xếp nhiều nhân viên vào một ca cho nhiều ngày cùng lúc.
