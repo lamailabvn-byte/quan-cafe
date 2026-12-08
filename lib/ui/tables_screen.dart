@@ -334,7 +334,7 @@ class _TablesScreenState extends State<TablesScreen> {
         borderRadius: BorderRadius.circular(14),
         side: busy
             ? BorderSide.none
-            : const BorderSide(color: Color(0xFF3F64C8), width: 2),
+            : const BorderSide(color: Color(0xFF0F2C78), width: 3),
       ),
       clipBehavior: Clip.antiAlias,
       child: Ink(
@@ -437,7 +437,7 @@ class _TablesScreenState extends State<TablesScreen> {
         borderRadius: BorderRadius.circular(16),
         side: busy
             ? BorderSide.none
-            : const BorderSide(color: Color(0xFF3F64C8), width: 1.5),
+            : const BorderSide(color: Color(0xFF0F2C78), width: 2.5),
       ),
       elevation: 2,
       shadowColor: const Color(0x55163A96),

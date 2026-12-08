@@ -964,6 +964,25 @@ class AppDatabase extends _$AppDatabase {
     ),
   );
 
+  Future<void> updateExpense(
+    String id, {
+    required String kind,
+    required String category,
+    required int amount,
+    String? note,
+    required DateTime at,
+  }) => (update(expenses)..where((e) => e.id.equals(id))).write(
+    ExpensesCompanion(
+      kind: Value(kind),
+      category: Value(category.trim()),
+      amount: Value(amount),
+      note: Value(note == null || note.trim().isEmpty ? null : note.trim()),
+      at: Value(at),
+      updatedAt: Value(DateTime.now()),
+      synced: const Value(false),
+    ),
+  );
+
   Future<void> deleteExpense(String id) =>
       (update(expenses)..where((e) => e.id.equals(id))).write(
         ExpensesCompanion(

@@ -31,7 +31,8 @@ const incomeCategories = ['Bán ve chai', 'Khách gửi thêm', 'Thu khác'];
 /// Sổ thu chi: ghi các khoản chi / thu ngoài bán hàng, xem lời lỗ theo ngày, tháng.
 /// Lời / lỗ = Doanh thu bán + Thu khác − Chi − Tiền nhập kho (phiếu nhập có giá).
 class CashBookScreen extends StatefulWidget {
-  const CashBookScreen({super.key});
+  const CashBookScreen({super.key, this.initialTab = 0});
+  final int initialTab;
 
   @override
   State<CashBookScreen> createState() => _CashBookScreenState();
@@ -82,6 +83,7 @@ class _CashBookScreenState extends State<CashBookScreen> {
     final db = context.read<AppDatabase>();
     return DefaultTabController(
       length: 2,
+      initialIndex: widget.initialTab,
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Sổ thu chi'),
@@ -329,6 +331,7 @@ class _ExpenseList extends StatelessWidget {
       );
     }
     final db = context.read<AppDatabase>();
+    final canEdit = context.watch<AuthService?>()?.isOwner ?? false;
     return ListView(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 90),
       children: [
@@ -353,37 +356,35 @@ class _ExpenseList extends StatelessWidget {
                   if (e.note != null) e.note!,
                 ].join(' · '),
               ),
-              trailing: _ProfitText(e.kind == 'thu' ? e.amount : -e.amount),
-              onLongPress: () async {
-                final ok = await showDialog<bool>(
-                  context: context,
-                  builder: (ctx) => AlertDialog(
-                    title: const Text('Xóa khoản này?'),
-                    content: Text('${e.category}: ${formatMoney(e.amount)}đ'),
-                    actions: [
-                      TextButton(
-                        onPressed: () => Navigator.pop(ctx, false),
-                        child: const Text('Không'),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _ProfitText(e.kind == 'thu' ? e.amount : -e.amount),
+                  if (canEdit) ...[
+                    const SizedBox(width: 4),
+                    IconButton(
+                      tooltip: 'Sửa',
+                      icon: const Icon(Icons.edit, color: AppColors.primary),
+                      onPressed: () => showExpenseDialog(context, edit: e),
+                    ),
+                    IconButton(
+                      tooltip: 'Xóa',
+                      icon: const Icon(
+                        Icons.delete_outline,
+                        color: AppColors.danger,
                       ),
-                      FilledButton(
-                        style: FilledButton.styleFrom(
-                          backgroundColor: AppColors.danger,
-                        ),
-                        onPressed: () => Navigator.pop(ctx, true),
-                        child: const Text('Xóa'),
-                      ),
-                    ],
-                  ),
-                );
-                if (ok == true) await db.deleteExpense(e.id);
-              },
+                      onPressed: () => _confirmDelete(context, db, e),
+                    ),
+                  ],
+                ],
+              ),
             ),
           ),
         const Padding(
           padding: EdgeInsets.all(8),
           child: Text(
-            'Giữ lâu vào một dòng để xóa. Tiền nhập kho (phiếu nhập có giá) '
-            'đã tự tính vào phần chi, không cần ghi lại.',
+            'Tiền nhập kho (phiếu nhập có giá) đã tự tính vào phần chi, '
+            'không cần ghi lại.',
             style: TextStyle(color: Colors.grey),
           ),
         ),
@@ -392,30 +393,66 @@ class _ExpenseList extends StatelessWidget {
   }
 }
 
-Future<void> showExpenseDialog(BuildContext context) {
+Future<void> _confirmDelete(
+  BuildContext context,
+  AppDatabase db,
+  Expense e,
+) async {
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('Xóa khoản này?'),
+      content: Text('${e.category}: ${formatMoney(e.amount)}đ'),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, false),
+          child: const Text('Không'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+          onPressed: () => Navigator.pop(ctx, true),
+          child: const Text('Xóa'),
+        ),
+      ],
+    ),
+  );
+  if (ok == true) await db.deleteExpense(e.id);
+}
+
+Future<void> showExpenseDialog(BuildContext context, {Expense? edit}) {
   final db = context.read<AppDatabase>();
-  final staffId = context.read<AuthService>().current?.id;
+  final staffId = context.read<AuthService?>()?.current?.id;
   return showDialog(
     context: context,
-    builder: (_) => _ExpenseDialog(db: db, staffId: staffId),
+    builder: (_) => _ExpenseDialog(db: db, staffId: staffId, edit: edit),
   );
 }
 
 class _ExpenseDialog extends StatefulWidget {
-  const _ExpenseDialog({required this.db, this.staffId});
+  const _ExpenseDialog({required this.db, this.staffId, this.edit});
   final AppDatabase db;
   final String? staffId;
+  final Expense? edit;
   @override
   State<_ExpenseDialog> createState() => _ExpenseDialogState();
 }
 
 class _ExpenseDialogState extends State<_ExpenseDialog> {
-  String _kind = 'chi';
-  String? _cat;
-  final _other = TextEditingController();
-  final _amount = TextEditingController();
-  final _note = TextEditingController();
-  DateTime _day = DateTime.now();
+  late final Expense? e = widget.edit;
+  late String _kind = e?.kind ?? 'chi';
+  late String? _cat = e == null
+      ? null
+      : (e!.kind == 'chi' ? expenseCategories : incomeCategories).contains(
+          e!.category,
+        )
+      ? e!.category
+      : (e!.kind == 'chi' ? 'Khác' : 'Thu khác');
+  late final _other = TextEditingController(
+    text: e != null && _cat != e!.category ? e!.category : '',
+  );
+  late final _amount = TextEditingController(text: e?.amount.toString());
+  late final _note = TextEditingController(text: e?.note);
+  late DateTime _day = e?.at ?? DateTime.now();
   String? _error;
 
   List<String> get _cats =>
@@ -429,6 +466,22 @@ class _ExpenseDialogState extends State<_ExpenseDialog> {
     if (cat == null) return setState(() => _error = 'Chọn khoản');
     if (amount <= 0) return setState(() => _error = 'Nhập số tiền');
     final now = DateTime.now();
+    final old = e;
+    if (old != null) {
+      final at = dayOnly(_day) == dayOnly(old.at)
+          ? old.at
+          : DateTime(_day.year, _day.month, _day.day, 12);
+      await widget.db.updateExpense(
+        old.id,
+        kind: _kind,
+        category: cat,
+        amount: amount,
+        note: _note.text,
+        at: at,
+      );
+      if (mounted) Navigator.pop(context);
+      return;
+    }
     final at = dayOnly(_day) == dayOnly(now)
         ? now
         : DateTime(_day.year, _day.month, _day.day, 12);
@@ -447,7 +500,7 @@ class _ExpenseDialogState extends State<_ExpenseDialog> {
   Widget build(BuildContext context) {
     final otherSel = _cat == 'Khác' || _cat == 'Thu khác';
     return AlertDialog(
-      title: const Text('Ghi thu / chi'),
+      title: Text(e == null ? 'Ghi thu / chi' : 'Sửa khoản thu / chi'),
       content: SizedBox(
         width: 460,
         child: SingleChildScrollView(

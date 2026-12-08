@@ -76,4 +76,25 @@ void main() {
     // Chép tuần: ca riêng không bị chép sang tuần sau.
     expect(await db.copyWeekSchedule(mon, mon.add(const Duration(days: 7))), 0);
   });
+
+  test('sửa khoản thu chi', () async {
+    final db = AppDatabase(NativeDatabase.memory());
+    await db.addExpense(kind: 'chi', category: 'Đá', amount: 30000);
+    final now = DateTime.now();
+    final from = DateTime(now.year, now.month);
+    final to = DateTime(now.year, now.month + 1);
+    final e = (await db.watchExpenses(from, to).first).single;
+    await db.updateExpense(
+      e.id,
+      kind: 'chi',
+      category: 'Sữa',
+      amount: 45000,
+      note: 'sửa',
+      at: e.at,
+    );
+    final e2 = (await db.watchExpenses(from, to).first).single;
+    expect(e2.category, 'Sữa');
+    expect(e2.amount, 45000);
+    expect(e2.synced, false);
+  });
 }

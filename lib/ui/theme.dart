@@ -40,11 +40,11 @@ ThemeData buildTheme() {
       elevation: 0,
     ),
     cardTheme: CardThemeData(
-      elevation: 2,
-      shadowColor: const Color(0x44000000),
+      elevation: 3,
+      shadowColor: const Color(0x66000000),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        side: const BorderSide(color: Color(0xFFB3C1DC), width: 1.2),
+        side: const BorderSide(color: Color(0xFF0F2C78), width: 2),
       ),
       color: Colors.white,
       surfaceTintColor: Colors.transparent,
@@ -67,7 +67,7 @@ ThemeData buildTheme() {
       border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(10),
-        borderSide: const BorderSide(color: Color(0xFF7F8FB0), width: 1.5),
+        borderSide: const BorderSide(color: Color(0xFF0F2C78), width: 2),
       ),
       labelStyle: const TextStyle(color: Color(0xFF3F4A66)),
     ),

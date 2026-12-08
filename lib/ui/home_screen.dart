@@ -138,8 +138,8 @@ class HomeScreen extends StatelessWidget {
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16),
                       side: const BorderSide(
-                        color: Color(0xFF8FA3CC),
-                        width: 1.5,
+                        color: Color(0xFF0F2C78),
+                        width: 2.5,
                       ),
                     ),
                     clipBehavior: Clip.antiAlias,

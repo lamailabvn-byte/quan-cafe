@@ -16,7 +16,7 @@ class PosColors {
   static const navy = Color(0xFF0B2260);
   static const ink = Color(0xFF1E2A44);
   static const muted = Color(0xFF3F4A66);
-  static const line = Color(0xFFA9B7D3);
+  static const line = Color(0xFF5C6F9E);
   static const totalRed = Color(0xFFC62828);
   static const busyTable = LinearGradient(
     colors: [Color(0xFFEF5350), Color(0xFFC62828)],
@@ -68,7 +68,12 @@ class PosButton extends StatelessWidget {
       opacity: enabled ? 1 : 0.4,
       child: Material(
         color: color,
-        borderRadius: BorderRadius.circular(12),
+        elevation: 3,
+        shadowColor: Colors.black54,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: const BorderSide(color: Colors.white, width: 2),
+        ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
@@ -115,7 +120,7 @@ class PosCard extends StatelessWidget {
     decoration: BoxDecoration(
       color: Colors.white,
       borderRadius: BorderRadius.circular(14),
-      border: Border.all(color: const Color(0xFF8FA3CC), width: 1.5),
+      border: Border.all(color: const Color(0xFF0F2C78), width: 3),
       boxShadow: const [
         BoxShadow(
           color: Color(0x33000000),
@@ -366,7 +371,7 @@ class PosBill extends StatelessWidget {
             decoration: const BoxDecoration(
               color: Color(0xFFDFE5EF),
               border: Border.symmetric(
-                horizontal: BorderSide(color: PosColors.line),
+                horizontal: BorderSide(color: Color(0xFF0F2C78), width: 2),
               ),
             ),
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
@@ -400,7 +405,8 @@ class PosBill extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(vertical: 4),
                     itemCount: items.length,
                     separatorBuilder: (_, _) => const Divider(
-                      height: 1,
+                      height: 2,
+                      thickness: 1.5,
                       indent: 16,
                       endIndent: 12,
                       color: PosColors.line,
@@ -412,7 +418,9 @@ class PosBill extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
             decoration: const BoxDecoration(
               color: Color(0xFFDFE5EF),
-              border: Border(top: BorderSide(color: PosColors.line)),
+              border: Border(
+                top: BorderSide(color: Color(0xFF0F2C78), width: 2),
+              ),
             ),
             child: Column(
               children: [
@@ -863,8 +871,8 @@ class _PosMenuState extends State<PosMenu> {
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(10),
       side: BorderSide(
-        color: selected ? accent : const Color(0xFF8FA3CC),
-        width: 1.5,
+        color: selected ? accent : const Color(0xFF0F2C78),
+        width: 2.5,
       ),
     ),
     clipBehavior: Clip.antiAlias,
@@ -908,7 +916,10 @@ class _PosMenuState extends State<PosMenu> {
         alignment: Alignment.center,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: selected ? accent : PosColors.line),
+          border: Border.all(
+            color: selected ? accent : const Color(0xFF0F2C78),
+            width: 2,
+          ),
         ),
         child: Text(
           text,
@@ -936,8 +947,8 @@ class _PosMenuState extends State<PosMenu> {
         side: low
             ? const BorderSide(color: PosColors.totalRed, width: 2)
             : inOrder > 0
-            ? BorderSide(color: accent, width: 2.5)
-            : const BorderSide(color: Color(0xFF8FA3CC), width: 1.5),
+            ? BorderSide(color: accent, width: 3.5)
+            : const BorderSide(color: Color(0xFF0F2C78), width: 2.5),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(

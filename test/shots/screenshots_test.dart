@@ -290,6 +290,7 @@ void main() {
       ),
     ),
     'k_lich_lam': (phone, () => const ScheduleScreen()),
+    'l_so_thu_chi_ds': (phone, () => const CashBookScreen(initialTab: 1)),
     'i_xoa_du_lieu_thu': (phone, () => _DialogHost((c) => showWipeDialog(c))),
     'g_mang_ve_size': (tablet, () => OrderScreen(orderId: takeaway2)),
     'h_chon_size': (
