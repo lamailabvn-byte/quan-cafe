@@ -327,10 +327,15 @@ class _TablesScreenState extends State<TablesScreen> {
     final n = int.tryParse(label.replaceFirst('Bàn ', ''));
     final name = n != null ? 'Bàn ${n.toString().padLeft(2, '0')}' : label;
     return Material(
-      color: busy ? null : Colors.white,
-      elevation: busy ? 3 : 1,
-      shadowColor: const Color(0x33000000),
-      borderRadius: BorderRadius.circular(14),
+      color: busy ? null : const Color(0xFFEAF0FC),
+      elevation: 3,
+      shadowColor: const Color(0x55163A96),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: busy
+            ? BorderSide.none
+            : const BorderSide(color: Color(0xFF3F64C8), width: 2),
+      ),
       clipBehavior: Clip.antiAlias,
       child: Ink(
         decoration: busy
@@ -349,15 +354,15 @@ class _TablesScreenState extends State<TablesScreen> {
                 children: [
                   Icon(
                     n == null ? Icons.takeout_dining : Icons.table_restaurant,
-                    color: busy ? Colors.white70 : const Color(0xFF8A97B5),
-                    size: 22,
+                    color: busy ? Colors.white70 : AppColors.primary,
+                    size: 28,
                   ),
                   Text(
                     name,
                     style: TextStyle(
                       color: busy ? Colors.white : PosColors.navy,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 22,
+                      fontWeight: FontWeight.w900,
+                      fontSize: 25,
                     ),
                   ),
                   if (busy) ...[
@@ -378,7 +383,10 @@ class _TablesScreenState extends State<TablesScreen> {
                   ] else
                     const Text(
                       'Trống',
-                      style: TextStyle(color: Color(0xFF8A97B5)),
+                      style: TextStyle(
+                        color: Color(0xFF3F64C8),
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                 ],
               ),
@@ -424,9 +432,15 @@ class _TablesScreenState extends State<TablesScreen> {
     final mins = busy ? DateTime.now().difference(o.createdAt).inMinutes : 0;
     final fg = busy ? Colors.white : AppColors.primary;
     return Material(
-      color: busy ? AppColors.tableBusy : AppColors.tableFree,
-      borderRadius: BorderRadius.circular(16),
-      elevation: busy ? 3 : 0,
+      color: busy ? AppColors.tableBusy : const Color(0xFFEAF0FC),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: busy
+            ? BorderSide.none
+            : const BorderSide(color: Color(0xFF3F64C8), width: 1.5),
+      ),
+      elevation: 2,
+      shadowColor: const Color(0x55163A96),
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
         onTap: () => _open(label),
