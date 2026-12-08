@@ -89,6 +89,8 @@ class Orders extends Table with SyncColumns {
   TextColumn get paymentMethod => text().nullable()(); // cash | transfer | card
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
   DateTimeColumn get paidAt => dateTime().nullable()();
+  TextColumn get cancelReason => text().nullable()(); // lý do hủy
+  TextColumn get cancelledBy => text().nullable()(); // id nhân viên hủy
 }
 
 /// Dòng món trong đơn. Lưu lại tên và giá lúc bán để hóa đơn cũ không đổi khi sửa menu.

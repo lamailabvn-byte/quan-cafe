@@ -16,6 +16,13 @@ class SyncEngine {
 
   static const pageSize = 500;
 
+  /// Cột mới thêm sau này. Nếu server chưa chạy file nâng cấp (supabase/migrations)
+  /// thì đẩy lên không kèm các cột này để đồng bộ không bị dừng.
+  static const optionalColumns = {
+    'orders': {'cancel_reason', 'cancelled_by'},
+  };
+  static final _serverMissing = <String>{};
+
   /// Thứ tự bảng theo khóa ngoại: bảng cha trước.
   List<TableInfo<Table, dynamic>> get tables => [
     db.categories,
@@ -78,11 +85,27 @@ DELETE FROM shifts WHERE synced = 0
     var data = rows.map((r) => r.data).toList();
     if (name == 'categories') data = _parentsFirst(data);
     final payload = [for (final r in data) _toRemote(t, r)];
+    final optional = optionalColumns[name] ?? const <String>{};
     for (var i = 0; i < payload.length; i += pageSize) {
-      await remote.upsert(
-        name,
-        payload.sublist(i, (i + pageSize).clamp(0, payload.length)),
-      );
+      final page = payload.sublist(i, (i + pageSize).clamp(0, payload.length));
+      List<Map<String, dynamic>> strip() => [
+        for (final r in page)
+          {
+            for (final e in r.entries)
+              if (!_serverMissing.contains('$name.${e.key}')) e.key: e.value,
+          },
+      ];
+      try {
+        await remote.upsert(name, strip());
+      } catch (e) {
+        final msg = e.toString();
+        final missing = optional.where(
+          (c) => msg.contains(c) && !_serverMissing.contains('$name.$c'),
+        );
+        if (missing.isEmpty) rethrow;
+        _serverMissing.addAll(optional.map((c) => '$name.$c'));
+        await remote.upsert(name, strip());
+      }
     }
     // Chỉ đánh dấu đã đồng bộ nếu dòng không bị sửa trong lúc đang đẩy.
     await db.batch((b) {

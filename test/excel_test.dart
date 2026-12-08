@@ -31,7 +31,9 @@ void main() {
 
     final from = dayOnly(now.subtract(const Duration(days: 1)));
     final to = dayOnly(now).add(const Duration(days: 1));
-    final hist = Excel.decodeBytes(await ExcelExport(db).salesHistory(from, to));
+    final hist = Excel.decodeBytes(
+      await ExcelExport(db).salesHistory(from, to),
+    );
     final hrows = hist.tables['Lịch sử bán hàng']!.rows
         .map((r) => r.map((c) => c?.value?.toString() ?? '').toList())
         .toList();

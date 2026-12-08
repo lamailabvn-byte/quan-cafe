@@ -78,7 +78,12 @@ class _RootGateState extends State<RootGate> {
     final sync = context.watch<SyncService>();
     if (auth.isLoggedIn) return const HomeScreen();
     // Kiểm tra lại mỗi khi trạng thái đăng nhập / đồng bộ thay đổi.
-    final key = (sync.connected, sync.lastSyncAt, sync.offlineMode, sync.running);
+    final key = (
+      sync.connected,
+      sync.lastSyncAt,
+      sync.offlineMode,
+      sync.running,
+    );
     if (key != _key || _hasOwner == null) {
       _key = key;
       _hasOwner = context.read<AppDatabase>().hasOwner();
@@ -86,16 +91,22 @@ class _RootGateState extends State<RootGate> {
     return FutureBuilder<bool>(
       future: _hasOwner,
       builder: (context, snap) {
-        if (!snap.hasData || (sync.connected && sync.lastSyncAt == null && sync.lastError == null)) {
+        if (!snap.hasData ||
+            (sync.connected &&
+                sync.lastSyncAt == null &&
+                sync.lastError == null)) {
           return Scaffold(
             body: Center(
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                const CircularProgressIndicator(),
-                if (sync.connected) ...[
-                  const SizedBox(height: 12),
-                  const Text('Đang tải dữ liệu quán...'),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const CircularProgressIndicator(),
+                  if (sync.connected) ...[
+                    const SizedBox(height: 12),
+                    const Text('Đang tải dữ liệu quán...'),
+                  ],
                 ],
-              ]),
+              ),
             ),
           );
         }

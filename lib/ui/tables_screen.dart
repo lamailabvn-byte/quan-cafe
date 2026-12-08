@@ -139,8 +139,8 @@ class _TablesScreenState extends State<TablesScreen> {
     final db = context.read<AppDatabase>();
     final auth = context.read<AuthService>();
     return Scaffold(
-      body: Container(
-        decoration: const BoxDecoration(gradient: PosColors.background),
+      body: ColoredBox(
+        color: PosColors.page,
         child: SafeArea(
           child: StreamBuilder<List<Order>>(
             stream: db.watchOpenOrders(),
@@ -156,15 +156,15 @@ class _TablesScreenState extends State<TablesScreen> {
                 for (var i = 1; i <= _tableCount; i++)
                   if (!_onlyBusy || open.containsKey('Bàn $i')) 'Bàn $i',
               ];
-              return Padding(
-                padding: const EdgeInsets.all(8),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
                       child: LayoutBuilder(
                         builder: (context, c) {
-                          const cols = 5, rows = 5, gap = 8.0;
+                          const cols = 5, rows = 5, gap = 12.0;
                           final w = (c.maxWidth - gap * (cols - 1)) / cols;
                           final h = (c.maxHeight - gap * (rows - 1)) / rows;
                           return GridView.count(
@@ -179,92 +179,98 @@ class _TablesScreenState extends State<TablesScreen> {
                         },
                       ),
                     ),
-                    const SizedBox(width: 10),
-                    SizedBox(
-                      width: 170,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(
-                              gradient: PosColors.busyTable,
-                              borderRadius: BorderRadius.circular(10),
+                  ),
+                  Container(
+                    width: 180,
+                    color: PosColors.rail,
+                    padding: const EdgeInsets.all(10),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            const CircleAvatar(
+                              radius: 18,
+                              backgroundColor: Color(0xFF1E88E5),
+                              child: Icon(Icons.person, color: Colors.white),
                             ),
-                            child: Text(
-                              auth.current?.name ?? '',
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 18,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                          _posStat(
-                            'Có khách',
-                            '${open.keys.where((k) => (k ?? '').startsWith('Bàn')).length}/$_tableCount',
-                          ),
-                          _posStat(
-                            'Chờ thu',
-                            formatMoney(
-                              open.values.fold<int>(0, (s, o) => s + o.total),
-                            ),
-                          ),
-                          const Spacer(),
-                          for (final b in [
-                            PosButton(
-                              icon: Icons.takeout_dining,
-                              label: 'MANG VỀ',
-                              color: const Color(0xFFE07B39),
-                              onTap: () async =>
-                                  _open(await db.nextTakeawayLabel()),
-                            ),
-                            PosButton(
-                              icon: _onlyBusy ? Icons.grid_view : Icons.search,
-                              label: _onlyBusy ? 'TẤT CẢ BÀN' : 'ĐANG MỞ',
-                              color: const Color(0xFF6B7F3A),
-                              onTap: () =>
-                                  setState(() => _onlyBusy = !_onlyBusy),
-                            ),
-                            if (auth.can(Permission.viewReports))
-                              PosButton(
-                                icon: Icons.assignment,
-                                label: 'THỐNG KÊ',
-                                color: const Color(0xFF3B3F8F),
-                                onTap: () => Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (_) => const ReportScreen(),
-                                  ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                auth.current?.name ?? '',
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 17,
                                 ),
                               ),
+                            ),
+                          ],
+                        ),
+                        const Divider(color: Colors.white24, height: 20),
+                        const SizedBox(height: 10),
+                        _posStat(
+                          'Có khách',
+                          '${open.keys.where((k) => (k ?? '').startsWith('Bàn')).length}/$_tableCount',
+                        ),
+                        _posStat(
+                          'Chờ thu',
+                          formatMoney(
+                            open.values.fold<int>(0, (s, o) => s + o.total),
+                          ),
+                        ),
+                        const Spacer(),
+                        for (final b in [
+                          PosButton(
+                            icon: Icons.takeout_dining,
+                            label: 'MANG VỀ',
+                            color: const Color(0xFFE07B39),
+                            onTap: () async =>
+                                _open(await db.nextTakeawayLabel()),
+                          ),
+                          PosButton(
+                            icon: _onlyBusy ? Icons.grid_view : Icons.search,
+                            label: _onlyBusy ? 'TẤT CẢ BÀN' : 'ĐANG MỞ',
+                            color: const Color(0xFF6B7F3A),
+                            onTap: () => setState(() => _onlyBusy = !_onlyBusy),
+                          ),
+                          if (auth.can(Permission.viewReports))
                             PosButton(
-                              icon: Icons.info_outline,
-                              label: 'ĐÓNG',
-                              color: const Color(0xFF6D3B4F),
-                              onTap: () => Navigator.pop(context),
+                              icon: Icons.assignment,
+                              label: 'THỐNG KÊ',
+                              color: const Color(0xFF3B3F8F),
+                              onTap: () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => const ReportScreen(),
+                                ),
+                              ),
                             ),
-                            PosButton(
-                              icon: Icons.lock,
-                              label: 'ĐĂNG XUẤT',
-                              color: const Color(0xFF2E7D5B),
-                              onTap: () {
-                                Navigator.popUntil(context, (r) => r.isFirst);
-                                auth.logout();
-                              },
-                            ),
-                          ])
-                            Padding(
-                              padding: const EdgeInsets.only(top: 8),
-                              child: SizedBox(height: 84, child: b),
-                            ),
-                        ],
-                      ),
+                          PosButton(
+                            icon: Icons.info_outline,
+                            label: 'ĐÓNG',
+                            color: const Color(0xFF6D3B4F),
+                            onTap: () => Navigator.pop(context),
+                          ),
+                          PosButton(
+                            icon: Icons.lock,
+                            label: 'ĐĂNG XUẤT',
+                            color: const Color(0xFF2E7D5B),
+                            onTap: () {
+                              Navigator.popUntil(context, (r) => r.isFirst);
+                              auth.logout();
+                            },
+                          ),
+                        ])
+                          Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: SizedBox(height: 84, child: b),
+                          ),
+                      ],
                     ),
-                  ],
-                ),
+                  ),
+                ],
               );
             },
           ),
@@ -277,7 +283,7 @@ class _TablesScreenState extends State<TablesScreen> {
     padding: const EdgeInsets.only(bottom: 6),
     child: Row(
       children: [
-        Text(label, style: const TextStyle(color: Colors.white70)),
+        Text(label, style: const TextStyle(color: Colors.white60)),
         const Spacer(),
         Text(
           value,
@@ -297,34 +303,36 @@ class _TablesScreenState extends State<TablesScreen> {
     final n = int.tryParse(label.replaceFirst('Bàn ', ''));
     final name = n != null ? 'Bàn ${n.toString().padLeft(2, '0')}' : label;
     return Material(
-      color: Colors.transparent,
+      color: busy ? null : Colors.white,
+      elevation: busy ? 3 : 1,
+      shadowColor: const Color(0x33000000),
+      borderRadius: BorderRadius.circular(14),
+      clipBehavior: Clip.antiAlias,
       child: Ink(
-        decoration: BoxDecoration(
-          gradient: busy
-              ? (n == null
-                    ? const LinearGradient(
-                        colors: [Color(0xFFF5A05A), Color(0xFFE07B39)],
-                      )
-                    : PosColors.busyTable)
-              : PosColors.freeTable,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: Colors.white54),
-        ),
+        decoration: busy
+            ? BoxDecoration(
+                gradient: n == null ? PosColors.takeaway : PosColors.busyTable,
+              )
+            : null,
         child: InkWell(
-          borderRadius: BorderRadius.circular(8),
           onTap: () => _open(label),
           child: Padding(
-            padding: const EdgeInsets.all(6),
+            padding: const EdgeInsets.all(8),
             child: FittedBox(
               fit: BoxFit.scaleDown,
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
+                  Icon(
+                    n == null ? Icons.takeout_dining : Icons.table_restaurant,
+                    color: busy ? Colors.white70 : const Color(0xFF90A4BE),
+                    size: 22,
+                  ),
                   Text(
                     name,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
+                    style: TextStyle(
+                      color: busy ? Colors.white : PosColors.navy,
+                      fontWeight: FontWeight.w800,
                       fontSize: 22,
                     ),
                   ),
@@ -333,7 +341,7 @@ class _TablesScreenState extends State<TablesScreen> {
                       formatMoney(o.total),
                       style: const TextStyle(
                         color: Colors.white,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w700,
                         fontSize: 16,
                       ),
                     ),
@@ -343,7 +351,11 @@ class _TablesScreenState extends State<TablesScreen> {
                           : '${mins ~/ 60}g${(mins % 60).toString().padLeft(2, '0')}',
                       style: const TextStyle(color: Colors.white70),
                     ),
-                  ],
+                  ] else
+                    const Text(
+                      'Trống',
+                      style: TextStyle(color: Color(0xFF90A4BE)),
+                    ),
                 ],
               ),
             ),

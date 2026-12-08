@@ -1,3 +1,4 @@
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:quan_cafe/data/database.dart';
@@ -111,23 +112,26 @@ void main() {
     expect(await db.watchOpenOrders().first, hasLength(1));
   });
 
-  test('giảm giá %: tự tính lại khi thêm món; giảm tiền cố định; bỏ giảm', () async {
-    final id = await db.openOrderFor('Bàn 4', staffId);
-    await db.setItemQuantity(id, coffee, 2); // 40.000
-    await db.setOrderDiscount(id, percent: 10);
-    var o = await db.watchOrder(id).first;
-    expect((o!.discount, o.total), (4000, 36000));
-    await db.addItem(id, coke); // 55.000
-    o = await db.watchOrder(id).first;
-    expect((o!.discount, o.total), (5500, 49500));
-    await db.setOrderDiscount(id, amount: 5000);
-    o = await db.watchOrder(id).first;
-    expect((o!.discount, o.total), (5000, 50000));
-    expect((await db.orderExtraOf(id))!.discountPercent, 0);
-    await db.setOrderDiscount(id);
-    o = await db.watchOrder(id).first;
-    expect(o!.total, 55000);
-  });
+  test(
+    'giảm giá %: tự tính lại khi thêm món; giảm tiền cố định; bỏ giảm',
+    () async {
+      final id = await db.openOrderFor('Bàn 4', staffId);
+      await db.setItemQuantity(id, coffee, 2); // 40.000
+      await db.setOrderDiscount(id, percent: 10);
+      var o = await db.watchOrder(id).first;
+      expect((o!.discount, o.total), (4000, 36000));
+      await db.addItem(id, coke); // 55.000
+      o = await db.watchOrder(id).first;
+      expect((o!.discount, o.total), (5500, 49500));
+      await db.setOrderDiscount(id, amount: 5000);
+      o = await db.watchOrder(id).first;
+      expect((o!.discount, o.total), (5000, 50000));
+      expect((await db.orderExtraOf(id))!.discountPercent, 0);
+      await db.setOrderDiscount(id);
+      o = await db.watchOrder(id).first;
+      expect(o!.total, 55000);
+    },
+  );
 
   test('số khách, khách hàng; gộp bàn cộng số khách', () async {
     final a = await db.openOrderFor('Bàn 1', staffId);
@@ -141,6 +145,68 @@ void main() {
     expect(merged, b);
     final ex = await db.orderExtraOf(b);
     expect((ex!.guests, ex.customer), (5, 'Chị Hoa'));
+  });
+
+  test('hủy đơn lưu lý do + người hủy; đơn hủy trống không hiện trong lịch sử', () async {
+    final id = await db.openOrderFor('Bàn 3', staffId);
+    await db.setItemQuantity(id, coffee, 1);
+    await db.cancelOrder(id, reason: 'Khách bỏ về', staffId: staffId);
+    final empty = await db.openOrderFor('Bàn 4', staffId);
+    await db.cancelOrder(empty);
+    final now = DateTime.now();
+    final h = await db.salesHistory(
+      now.subtract(const Duration(days: 1)),
+      now.add(const Duration(days: 1)),
+      includeCancelled: true,
+    );
+    expect(h.length, 1);
+    expect(h.single.order.cancelReason, 'Khách bỏ về');
+    expect(h.single.cancelledByName, 'An');
+  });
+
+  test('bàn có 2 đơn mở (2 máy cùng mở) được gộp lại, chuyển bàn mang theo hết', () async {
+    final a = await db.openOrderFor('Bàn 1', staffId);
+    await db.setItemQuantity(a, coffee, 1);
+    // Giả lập đơn thứ 2 của Bàn 1 đồng bộ từ máy khác.
+    final b = newId();
+    await db.into(db.orders).insert(
+      OrdersCompanion.insert(
+        id: b,
+        code: 'X',
+        staffId: staffId,
+        tableLabel: const Value('Bàn 1'),
+        createdAt: Value(DateTime.now().add(const Duration(seconds: 1))),
+      ),
+    );
+    await db.setItemQuantity(b, coke, 2);
+    final id = await db.openOrderFor('Bàn 1', staffId);
+    expect(id, a);
+    await db.moveOrder(id, 'Bàn 9');
+    expect(await db.openOrderAt('Bàn 1'), isNull);
+    final o = await db.watchOrder(a).first;
+    expect((o!.tableLabel, o.subtotal), ('Bàn 9', 50000));
+  });
+
+  test('tiền thu theo ngày tách tiền mặt / chuyển khoản', () async {
+    final a = await db.openOrderFor('Bàn 1', staffId);
+    await db.setItemQuantity(a, coffee, 2);
+    await db.payOrder(a, paymentMethod: 'cash');
+    final b = await db.openOrderFor('Bàn 2', staffId);
+    await db.setItemQuantity(b, coke, 1);
+    await db.payOrder(b, paymentMethod: 'transfer');
+    final now = DateTime.now();
+    final rows = await db.revenueByPeriod(
+      now.subtract(const Duration(days: 1)),
+      now.add(const Duration(days: 1)),
+    );
+    expect(rows.length, 1);
+    expect((rows[0].cash, rows[0].transfer, rows[0].count), (40000, 15000, 2));
+    final m = await db.revenueByPeriod(
+      now.subtract(const Duration(days: 1)),
+      now.add(const Duration(days: 1)),
+      monthly: true,
+    );
+    expect(m.single.total, 55000);
   });
 
   test('nhãn mang về không trùng', () async {
@@ -170,14 +236,23 @@ void main() {
     expect(r.order.total, 50000);
     expect(r.order.paymentMethod, 'transfer');
     expect(r.itemCount, 3);
-    expect({for (final i in r.items) i.productName: (i.quantity, i.unitPrice)},
-        {'Cà phê': (2, 20000), 'Coca': (1, 15000)});
+    expect(
+      {for (final i in r.items) i.productName: (i.quantity, i.unitPrice)},
+      {'Cà phê': (2, 20000), 'Coca': (1, 15000)},
+    );
 
-    final all = await db.salesHistory(range.$1, range.$2, includeCancelled: true);
+    final all = await db.salesHistory(
+      range.$1,
+      range.$2,
+      includeCancelled: true,
+    );
     expect(all.map((e) => e.order.tableLabel).toSet(), {'Bàn 3', 'Bàn 8'});
     expect(all.firstWhere((e) => e.cancelled).order.tableLabel, 'Bàn 8');
 
-    final yesterday = await db.salesHistory(today.subtract(const Duration(days: 1)), today);
+    final yesterday = await db.salesHistory(
+      today.subtract(const Duration(days: 1)),
+      today,
+    );
     expect(yesterday, isEmpty);
   });
 }

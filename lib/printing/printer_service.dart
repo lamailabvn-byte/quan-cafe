@@ -13,8 +13,10 @@ class PrinterChoice {
 
 /// In hóa đơn: máy tính tiền Windows (máy in đã cài driver) hoặc
 /// máy tính bảng / điện thoại Android (máy in USB cắm qua cáp OTG).
-bool get _isWindows => !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
-bool get _isAndroid => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+bool get _isWindows =>
+    !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
+bool get _isAndroid =>
+    !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
 class PrinterService {
   PrinterService(this.db);

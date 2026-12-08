@@ -420,6 +420,15 @@ class _SaleTile extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(color: Colors.grey.shade700),
                     ),
+                    if (record.cancelled)
+                      Text(
+                        'Lý do hủy: ${o.cancelReason ?? 'không ghi'}'
+                        '${record.cancelledByName != null ? ' · ${record.cancelledByName}' : ''}',
+                        style: const TextStyle(
+                          color: AppColors.danger,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -521,6 +530,11 @@ Future<void> showSaleDetail(BuildContext context, SaleRecord r) {
                     'Thu tiền',
                     '${fmtTime(o.paidAt!)} ${fmtDate(o.paidAt!)}',
                   ),
+                if (r.cancelled) ...[
+                  line('Lý do hủy', o.cancelReason ?? 'không ghi'),
+                  if (r.cancelledByName != null)
+                    line('Người hủy', r.cancelledByName!),
+                ],
                 if (o.paymentMethod != null)
                   line(
                     'Thanh toán',

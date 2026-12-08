@@ -32,6 +32,7 @@ class SyncService extends ChangeNotifier {
       return null; // chưa khởi tạo (chạy thử / test)
     }
   }
+
   String? get accountEmail => _client?.auth.currentUser?.email;
   bool get connected => accountEmail != null && shopId != null;
 
@@ -51,7 +52,10 @@ class SyncService extends ChangeNotifier {
     if (!configured) return 'App chưa được cấu hình Supabase';
     try {
       final res = await _client!.auth.signUp(
-          email: email.trim(), password: password, data: {'shop_name': shopName.trim()});
+        email: email.trim(),
+        password: password,
+        data: {'shop_name': shopName.trim()},
+      );
       if (res.session == null) {
         return 'CONFIRM:Đã gửi email xác nhận tới ${email.trim()}. '
             'Mở email, bấm vào link xác nhận rồi quay lại chọn Đăng nhập.';
@@ -59,7 +63,8 @@ class SyncService extends ChangeNotifier {
       return await _afterSignIn(shopName);
     } on AuthException catch (e) {
       final m = e.message.toLowerCase();
-      if (m.contains('already registered') || m.contains('already been registered')) {
+      if (m.contains('already registered') ||
+          m.contains('already been registered')) {
         return 'Email này đã có tài khoản, hãy chọn Đăng nhập';
       }
       if (m.contains('password')) return 'Mật khẩu cần ít nhất 6 ký tự';
@@ -72,12 +77,18 @@ class SyncService extends ChangeNotifier {
   Future<String?> _afterSignIn(String shopName) async {
     // Tên quán nhập lúc đăng ký được lưu kèm tài khoản (dùng khi phải xác nhận email rồi mới đăng nhập).
     if (shopName.trim().isEmpty) {
-      shopName = (_client!.auth.currentUser?.userMetadata?['shop_name'] as String?) ?? '';
+      shopName =
+          (_client!.auth.currentUser?.userMetadata?['shop_name'] as String?) ??
+          '';
     }
-    if (shopName.trim().isNotEmpty && (await db.getSetting('shop_name') ?? '').isEmpty) {
+    if (shopName.trim().isNotEmpty &&
+        (await db.getSetting('shop_name') ?? '').isEmpty) {
       await db.setSetting('shop_name', shopName.trim());
     }
-    final id = await _client!.rpc('ensure_shop', params: {'p_name': shopName}) as String;
+    final id = await _client!.rpc(
+      'ensure_shop',
+      params: {'p_name': shopName},
+    ) as String;
     await db.setSetting('remote_shop_id', id);
     shopId = id;
     accountMode = null;
@@ -113,7 +124,10 @@ class SyncService extends ChangeNotifier {
   ) async {
     if (!configured) return 'App chưa được cấu hình Supabase';
     try {
-      await _client!.auth.signInWithPassword(email: email.trim(), password: password);
+      await _client!.auth.signInWithPassword(
+        email: email.trim(),
+        password: password,
+      );
       return await _afterSignIn(shopName);
     } on AuthException catch (e) {
       if (e.message.contains('Invalid login')) return 'Sai email hoặc mật khẩu';

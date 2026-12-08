@@ -65,6 +65,52 @@ class ExcelExport {
     }
     s1.setColumnWidth(0, 28);
 
+    // Tiền thu theo ngày và theo tháng (tiền mặt / chuyển khoản) để kiểm két.
+    void cashSheet(
+      String title,
+      List<CashRow> rows,
+      String Function(DateTime) label,
+    ) {
+      final sh = x[title];
+      _header(sh, [
+        title == 'Theo ngày' ? 'Ngày' : 'Tháng',
+        'Số đơn',
+        'Tiền mặt',
+        'Chuyển khoản',
+        'Khác',
+        'Giảm giá',
+        'Tổng thu',
+      ]);
+      for (final r in rows) {
+        sh.appendRow([
+          _t(label(r.period)),
+          _i(r.count),
+          _i(r.cash),
+          _i(r.transfer),
+          _i(r.other),
+          _i(r.discount),
+          _i(r.total),
+        ]);
+      }
+      int sum(int Function(CashRow) f) => rows.fold(0, (a, r) => a + f(r));
+      sh.appendRow([
+        _t('TỔNG'),
+        _i(sum((r) => r.count)),
+        _i(sum((r) => r.cash)),
+        _i(sum((r) => r.transfer)),
+        _i(sum((r) => r.other)),
+        _i(sum((r) => r.discount)),
+        _i(sum((r) => r.total)),
+      ]);
+    }
+
+    cashSheet('Theo ngày', await db.revenueByPeriod(from, to), fmtDate);
+    cashSheet(
+      'Theo tháng',
+      await db.revenueByPeriod(from, to, monthly: true),
+      (d) => '${two(d.month)}/${d.year}',
+    );
+
     final s2 = x['Món bán chạy'];
     _header(s2, ['Món', 'Số lượng', 'Doanh thu (đ)']);
     for (final (name, qty, amount) in r.topProducts) {
@@ -197,27 +243,57 @@ class ExcelExport {
   }
 
   /// Lịch sử bán hàng: mỗi dòng một món, kèm thông tin đơn.
-  Future<Uint8List> salesHistory(DateTime from, DateTime to, {bool includeCancelled = false}) async {
-    final list = await db.salesHistory(from, to, includeCancelled: includeCancelled);
+  Future<Uint8List> salesHistory(
+    DateTime from,
+    DateTime to, {
+    bool includeCancelled = false,
+  }) async {
+    final list = await db.salesHistory(
+      from,
+      to,
+      includeCancelled: includeCancelled,
+    );
     final x = _newBook('Lịch sử bán hàng');
     final s = x['Lịch sử bán hàng'];
     s.appendRow([_t('LỊCH SỬ BÁN HÀNG'), _t(period(from, to))]);
     s.appendRow([]);
     _header(s, [
-      'Mã đơn', 'Ngày', 'Giờ', 'Bàn', 'Nhân viên', 'Món', 'SL', 'Đơn giá',
-      'Thành tiền', 'Giảm giá đơn', 'Tổng đơn', 'Thanh toán', 'Trạng thái',
+      'Mã đơn',
+      'Ngày',
+      'Giờ',
+      'Bàn',
+      'Nhân viên',
+      'Món',
+      'SL',
+      'Đơn giá',
+      'Thành tiền',
+      'Giảm giá đơn',
+      'Tổng đơn',
+      'Thanh toán',
+      'Trạng thái',
+      'Lý do hủy',
+      'Người hủy',
     ]);
     for (final r in list.reversed) {
       final o = r.order;
       final lines = r.items.isEmpty ? <OrderItem?>[null] : r.items;
       for (final it in lines) {
         s.appendRow([
-          _t(o.code), _t(fmtDate(r.time)), _t(fmtTime(r.time)), _t(o.tableLabel ?? ''),
-          _t(r.staffName), _t(it?.productName ?? ''), _i(it?.quantity ?? 0),
-          _i(it?.unitPrice ?? 0), _i((it?.unitPrice ?? 0) * (it?.quantity ?? 0)),
-          _i(o.discount), _i(o.total),
+          _t(o.code),
+          _t(fmtDate(r.time)),
+          _t(fmtTime(r.time)),
+          _t(o.tableLabel ?? ''),
+          _t(r.staffName),
+          _t(it?.productName ?? ''),
+          _i(it?.quantity ?? 0),
+          _i(it?.unitPrice ?? 0),
+          _i((it?.unitPrice ?? 0) * (it?.quantity ?? 0)),
+          _i(o.discount),
+          _i(o.total),
           _t(paymentLabels[o.paymentMethod] ?? o.paymentMethod ?? ''),
           _t(r.cancelled ? 'Đã huỷ' : 'Đã thu'),
+          _t(r.cancelled ? (o.cancelReason ?? '') : ''),
+          _t(r.cancelledByName ?? ''),
         ]);
       }
     }

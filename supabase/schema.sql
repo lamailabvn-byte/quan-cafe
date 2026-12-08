@@ -81,6 +81,7 @@ create table if not exists orders (
   status text not null default 'open' check (status in ('open','paid','cancelled')),
   subtotal bigint not null default 0, discount bigint not null default 0, total bigint not null default 0,
   payment_method text, created_at timestamptz not null default now(), paid_at timestamptz,
+  cancel_reason text, cancelled_by uuid,
   updated_at timestamptz not null default now(), deleted boolean not null default false
 );
 

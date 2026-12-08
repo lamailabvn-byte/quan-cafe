@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../auth/auth_service.dart';
-import 'theme.dart';
+import '../printing/money.dart';
+import 'common.dart';
 import '../sync/sync_service.dart';
 import 'account_screen.dart';
 import '../data/database.dart';
@@ -80,30 +81,43 @@ class HomeScreen extends StatelessWidget {
       ),
     ].where((i) => auth.can(i.$1)).toList();
 
+    const accents = [
+      Color(0xFF1565C0),
+      Color(0xFF00897B),
+      Color(0xFF8E24AA),
+      Color(0xFFF4511E),
+      Color(0xFF6D4C41),
+      Color(0xFF3949AB),
+      Color(0xFF00838F),
+      Color(0xFF2E7D32),
+      Color(0xFF546E7A),
+    ];
     return Scaffold(
-      appBar: AppBar(
-        title: Text('Xin chào, ${auth.current!.name}'),
-        actions: [
-          IconButton(
-            tooltip: 'Đăng xuất',
-            icon: const Icon(Icons.logout),
-            onPressed: auth.logout,
-          ),
-        ],
-      ),
+      backgroundColor: const Color(0xFFE8EEF6),
       body: Column(
         children: [
+          _Header(
+            name: auth.current!.name,
+            onLogout: auth.logout,
+            showStats: auth.can(Permission.viewReports),
+          ),
           if (auth.can(Permission.manageSettings)) const _AccountBanner(),
           if (auth.can(Permission.manageStock)) const _LowStockBanner(),
           Expanded(
             child: GridView.extent(
-              maxCrossAxisExtent: 200,
+              maxCrossAxisExtent: 210,
               padding: const EdgeInsets.all(16),
-              mainAxisSpacing: 12,
-              crossAxisSpacing: 12,
+              mainAxisSpacing: 14,
+              crossAxisSpacing: 14,
+              childAspectRatio: 1.15,
               children: [
-                for (final i in items)
-                  Card(
+                for (final (n, i) in items.indexed)
+                  Material(
+                    color: Colors.white,
+                    elevation: 1.5,
+                    shadowColor: const Color(0x22000000),
+                    borderRadius: BorderRadius.circular(16),
+                    clipBehavior: Clip.antiAlias,
                     child: InkWell(
                       onTap: () {
                         final screen = i.$4();
@@ -112,36 +126,36 @@ class HomeScreen extends StatelessWidget {
                           MaterialPageRoute(builder: (_) => screen),
                         );
                       },
-                      borderRadius: BorderRadius.circular(14),
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           Container(
-                            padding: const EdgeInsets.all(16),
+                            width: 64,
+                            height: 64,
                             decoration: BoxDecoration(
-                              gradient: i.$1 == Permission.sell
-                                  ? AppColors.headerGradient
-                                  : null,
                               color: i.$1 == Permission.sell
-                                  ? null
-                                  : AppColors.tableFree,
-                              shape: BoxShape.circle,
+                                  ? accents[n % accents.length]
+                                  : accents[n % accents.length].withValues(
+                                      alpha: 0.12,
+                                    ),
+                              borderRadius: BorderRadius.circular(18),
                             ),
                             child: Icon(
                               i.$2,
-                              size: 36,
+                              size: 34,
                               color: i.$1 == Permission.sell
                                   ? Colors.white
-                                  : AppColors.primary,
+                                  : accents[n % accents.length],
                             ),
                           ),
-                          const SizedBox(height: 10),
+                          const SizedBox(height: 12),
                           Text(
                             i.$3,
+                            textAlign: TextAlign.center,
                             style: const TextStyle(
-                              fontWeight: FontWeight.w600,
+                              fontWeight: FontWeight.w700,
                               fontSize: 15,
-                              color: Color(0xFF0D2B52),
+                              color: Color(0xFF1B2B41),
                             ),
                           ),
                         ],
@@ -157,6 +171,167 @@ class HomeScreen extends StatelessWidget {
   }
 }
 
+/// Đầu trang: lời chào, ngày, và số liệu hôm nay (doanh thu, tiền mặt, chuyển khoản, bàn có khách).
+class _Header extends StatelessWidget {
+  const _Header({
+    required this.name,
+    required this.onLogout,
+    required this.showStats,
+  });
+  final String name;
+  final VoidCallback onLogout;
+  final bool showStats;
+
+  @override
+  Widget build(BuildContext context) {
+    final db = context.read<AppDatabase>();
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    return Container(
+      width: double.infinity,
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          colors: [Color(0xFF0F2744), Color(0xFF1565C0)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+      ),
+      child: SafeArea(
+        bottom: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 8, 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const CircleAvatar(
+                    radius: 22,
+                    backgroundColor: Colors.white24,
+                    child: Icon(Icons.local_cafe, color: Colors.white),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Xin chào, $name',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        Text(
+                          '${weekdayNames[now.weekday - 1]}, ${fmtDate(now)}',
+                          style: const TextStyle(color: Colors.white70),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Đăng xuất',
+                    icon: const Icon(Icons.logout, color: Colors.white),
+                    onPressed: onLogout,
+                  ),
+                ],
+              ),
+              if (showStats) ...[
+                const SizedBox(height: 14),
+                StreamBuilder<List<Order>>(
+                  stream: db.watchOpenOrders(),
+                  builder: (context, open) => FutureBuilder<List<CashRow>>(
+                    future: db.revenueByPeriod(
+                      today,
+                      today.add(const Duration(days: 1)),
+                    ),
+                    builder: (context, snap) {
+                      final r = snap.data?.firstOrNull;
+                      final busy = (open.data ?? [])
+                          .where((o) => (o.tableLabel ?? '').startsWith('Bàn'))
+                          .length;
+                      return Wrap(
+                        spacing: 10,
+                        runSpacing: 10,
+                        children: [
+                          _stat(
+                            'Doanh thu hôm nay',
+                            formatMoney(r?.total ?? 0),
+                            Icons.trending_up,
+                          ),
+                          _stat(
+                            'Tiền mặt',
+                            formatMoney(r?.cash ?? 0),
+                            Icons.payments_outlined,
+                          ),
+                          _stat(
+                            'Chuyển khoản',
+                            formatMoney((r?.transfer ?? 0) + (r?.other ?? 0)),
+                            Icons.qr_code_2,
+                          ),
+                          _stat(
+                            'Số đơn',
+                            '${r?.count ?? 0}',
+                            Icons.receipt_long,
+                          ),
+                          _stat(
+                            'Bàn có khách',
+                            '$busy',
+                            Icons.table_restaurant,
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _stat(String label, String value, IconData icon) => Container(
+    width: 168,
+    padding: const EdgeInsets.all(12),
+    decoration: BoxDecoration(
+      color: Colors.white.withValues(alpha: 0.12),
+      borderRadius: BorderRadius.circular(14),
+      border: Border.all(color: Colors.white24),
+    ),
+    child: Row(
+      children: [
+        Icon(icon, color: Colors.white70),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: const TextStyle(color: Colors.white70, fontSize: 12),
+              ),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  value,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
 /// Cảnh báo hết hàng ngay trên trang chính cho chủ quán.
 class _LowStockBanner extends StatelessWidget {
   const _LowStockBanner();
@@ -169,9 +344,15 @@ class _LowStockBanner extends StatelessWidget {
         final low = snap.data ?? [];
         if (low.isEmpty) return const SizedBox.shrink();
         return MaterialBanner(
-          backgroundColor: Colors.orange.shade100,
-          leading: const Icon(Icons.warning_amber, color: Colors.orange),
-          content: Text('Sắp hết hàng: ${low.map((p) => p.name).join(', ')}'),
+          backgroundColor: const Color(0xFFFFEBEE),
+          leading: const Icon(Icons.warning_amber, color: Color(0xFFC62828)),
+          content: Text(
+            'Sắp hết hàng: ${low.map((p) => '${p.name} (còn ${fmtQty(p.stockQty)})').join(', ')}',
+            style: const TextStyle(
+              color: Color(0xFFC62828),
+              fontWeight: FontWeight.w600,
+            ),
+          ),
           actions: [
             TextButton(
               onPressed: () => Navigator.push(

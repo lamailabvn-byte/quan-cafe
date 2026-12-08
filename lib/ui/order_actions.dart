@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../auth/auth_service.dart';
 import '../data/database.dart';
 import '../printing/escpos.dart' show CupLabel;
 import '../printing/money.dart';
@@ -17,30 +18,109 @@ Future<void> cancelOrderAction(
   List<OrderItem> items,
 ) async {
   final db = context.read<AppDatabase>();
+  final staffId = context.read<AuthService>().current?.id;
   final nav = Navigator.of(context);
+  String? reason;
   if (items.isNotEmpty) {
-    final ok = await showDialog<bool>(
+    reason = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Hủy hóa đơn ${order.tableLabel ?? ''}?'),
-        content: const Text('Tất cả món đã gọi của bàn này sẽ bị xóa.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Không'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Hủy hóa đơn'),
-          ),
-        ],
-      ),
+      builder: (_) => _CancelDialog(order: order, items: items),
     );
-    if (ok != true) return;
+    if (reason == null) return;
   }
-  await db.cancelOrder(order.id);
+  await db.cancelOrder(order.id, reason: reason, staffId: staffId);
   nav.pop();
+}
+
+/// Hủy hóa đơn bắt buộc chọn hoặc ghi lý do; lưu lại để chủ quán xem trong Lịch sử bán.
+class _CancelDialog extends StatefulWidget {
+  const _CancelDialog({required this.order, required this.items});
+  final Order order;
+  final List<OrderItem> items;
+
+  @override
+  State<_CancelDialog> createState() => _CancelDialogState();
+}
+
+class _CancelDialogState extends State<_CancelDialog> {
+  static const presets = [
+    'Khách đổi ý',
+    'Gọi nhầm món',
+    'Khách bỏ về',
+    'Hết món',
+    'Nhập trùng đơn',
+  ];
+  String? _preset;
+  final _other = TextEditingController();
+
+  String get _reason => [
+    _preset,
+    _other.text.trim(),
+  ].whereType<String>().where((s) => s.isNotEmpty).join(' - ');
+
+  @override
+  Widget build(BuildContext context) {
+    final count = widget.items.fold<int>(0, (s, i) => s + i.quantity);
+    return AlertDialog(
+      icon: const Icon(Icons.warning_amber, color: AppColors.danger, size: 36),
+      title: Text('Hủy hóa đơn ${widget.order.tableLabel ?? ''}?'),
+      content: SizedBox(
+        width: 440,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              '$count món, ${formatMoney(widget.order.total)}đ sẽ bị hủy. '
+              'Lý do và người hủy được lưu lại trong Lịch sử bán.',
+            ),
+            const SizedBox(height: 14),
+            const Text(
+              'Lý do hủy (bắt buộc)',
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final p in presets)
+                  ChoiceChip(
+                    label: Text(p),
+                    selected: _preset == p,
+                    showCheckmark: false,
+                    onSelected: (_) =>
+                        setState(() => _preset = _preset == p ? null : p),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _other,
+              decoration: const InputDecoration(
+                labelText: 'Ghi thêm lý do',
+                isDense: true,
+              ),
+              onChanged: (_) => setState(() {}),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Không hủy'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+          onPressed: _reason.isEmpty
+              ? null
+              : () => Navigator.pop(context, _reason),
+          child: const Text('Hủy hóa đơn'),
+        ),
+      ],
+    );
+  }
 }
 
 /// Chuyển bàn: chọn một bàn trống, cả hóa đơn chuyển sang đó.
@@ -213,10 +293,7 @@ class _DiscountDialogState extends State<_DiscountDialog> {
               children: [
                 for (final p in [5, 10, 15, 20, 30, 50, 100])
                   ChoiceChip(
-                    label: Text(
-                      '$p%',
-                      style: const TextStyle(fontSize: 16),
-                    ),
+                    label: Text('$p%', style: const TextStyle(fontSize: 16)),
                     selected: _pct == p,
                     showCheckmark: false,
                     onSelected: (_) => setState(() {
@@ -259,10 +336,10 @@ class _DiscountDialogState extends State<_DiscountDialog> {
           child: const Text('Đóng'),
         ),
         FilledButton(
-          onPressed: () => Navigator.pop(
-            context,
-            (_pct, _pct > 0 ? 0 : int.tryParse(_amount.text) ?? 0),
-          ),
+          onPressed: () => Navigator.pop(context, (
+            _pct,
+            _pct > 0 ? 0 : int.tryParse(_amount.text) ?? 0,
+          )),
           child: const Text('Áp dụng'),
         ),
       ],
@@ -372,7 +449,9 @@ Future<void> printProvisionalAction(BuildContext context, Order order) async {
       throw UnsupportedError('Máy này không in được, hãy in ở máy tính tiền');
     }
     await printer.printReceipt(order.id, provisional: true);
-    messenger.showSnackBar(const SnackBar(content: Text('Đã in phiếu tạm tính')));
+    messenger.showSnackBar(
+      const SnackBar(content: Text('Đã in phiếu tạm tính')),
+    );
   } catch (e) {
     messenger.showSnackBar(SnackBar(content: Text('Không in được: $e')));
   }
@@ -476,3 +555,56 @@ Future<void> printLabelsAction(
     messenger.showSnackBar(SnackBar(content: Text('Không in được: $e')));
   }
 }
+
+/// Gọi món đang sắp hết / đã hết trong kho: cảnh báo đỏ, hỏi lại trước khi thêm.
+/// Trả về true nếu vẫn gọi.
+Future<bool> confirmLowStock(
+  BuildContext context,
+  Product p,
+  int alreadyInOrder,
+) async {
+  if (!p.trackStock) return true;
+  final left = p.stockQty - alreadyInOrder;
+  if (left > p.lowStockThreshold) return true;
+  final out = left <= 0;
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      backgroundColor: const Color(0xFFFFEBEE),
+      icon: Icon(
+        out ? Icons.block : Icons.warning_amber_rounded,
+        color: AppColors.danger,
+        size: 44,
+      ),
+      title: Text(
+        out ? '${p.name} đã HẾT HÀNG' : '${p.name} sắp hết',
+        style: const TextStyle(
+          color: AppColors.danger,
+          fontWeight: FontWeight.bold,
+        ),
+      ),
+      content: Text(
+        out
+            ? 'Trong kho không còn ${p.name}. Kiểm tra lại trước khi gọi.'
+            : 'Chỉ còn ${_fmt(left)} ${p.unit} (mức cảnh báo ${_fmt(p.lowStockThreshold)}). '
+                  'Nhớ báo chủ quán nhập thêm.',
+        style: const TextStyle(fontSize: 16),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, false),
+          child: const Text('Không gọi'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+          onPressed: () => Navigator.pop(ctx, true),
+          child: const Text('Vẫn gọi'),
+        ),
+      ],
+    ),
+  );
+  return ok ?? false;
+}
+
+String _fmt(double v) =>
+    v % 1 == 0 ? v.toInt().toString() : v.toStringAsFixed(1);

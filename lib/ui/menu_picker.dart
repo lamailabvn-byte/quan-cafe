@@ -146,14 +146,21 @@ class _MenuPickerState extends State<MenuPicker> {
   Widget _card(Product p, ColorScheme scheme) {
     final inOrder = widget.quantityOf?.call(p.id) ?? 0;
     final soldOut = p.trackStock && p.stockQty - inOrder <= 0;
-    final low = p.trackStock && p.stockQty <= p.lowStockThreshold;
+    final low = p.trackStock && p.stockQty - inOrder <= p.lowStockThreshold;
     return Material(
-      color: inOrder > 0 ? const Color(0xFFE3F2FD) : Colors.white,
-      borderRadius: BorderRadius.circular(14),
+      color: low
+          ? const Color(0xFFFFEBEE)
+          : (inOrder > 0 ? const Color(0xFFE3F2FD) : Colors.white),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: low
+            ? const BorderSide(color: AppColors.danger, width: 2)
+            : BorderSide.none,
+      ),
       elevation: 1,
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
-        onTap: soldOut ? null : () => widget.onPick(p),
+        onTap: () => widget.onPick(p),
         child: Stack(
           children: [
             Padding(

@@ -4068,6 +4068,28 @@ class $OrdersTable extends Orders with TableInfo<$OrdersTable, Order> {
     type: DriftSqlType.dateTime,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _cancelReasonMeta = const VerificationMeta(
+    'cancelReason',
+  );
+  @override
+  late final GeneratedColumn<String> cancelReason = GeneratedColumn<String>(
+    'cancel_reason',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _cancelledByMeta = const VerificationMeta(
+    'cancelledBy',
+  );
+  @override
+  late final GeneratedColumn<String> cancelledBy = GeneratedColumn<String>(
+    'cancelled_by',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -4084,6 +4106,8 @@ class $OrdersTable extends Orders with TableInfo<$OrdersTable, Order> {
     paymentMethod,
     createdAt,
     paidAt,
+    cancelReason,
+    cancelledBy,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -4187,6 +4211,24 @@ class $OrdersTable extends Orders with TableInfo<$OrdersTable, Order> {
         paidAt.isAcceptableOrUnknown(data['paid_at']!, _paidAtMeta),
       );
     }
+    if (data.containsKey('cancel_reason')) {
+      context.handle(
+        _cancelReasonMeta,
+        cancelReason.isAcceptableOrUnknown(
+          data['cancel_reason']!,
+          _cancelReasonMeta,
+        ),
+      );
+    }
+    if (data.containsKey('cancelled_by')) {
+      context.handle(
+        _cancelledByMeta,
+        cancelledBy.isAcceptableOrUnknown(
+          data['cancelled_by']!,
+          _cancelledByMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -4252,6 +4294,14 @@ class $OrdersTable extends Orders with TableInfo<$OrdersTable, Order> {
         DriftSqlType.dateTime,
         data['${effectivePrefix}paid_at'],
       ),
+      cancelReason: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}cancel_reason'],
+      ),
+      cancelledBy: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}cancelled_by'],
+      ),
     );
   }
 
@@ -4276,6 +4326,8 @@ class Order extends DataClass implements Insertable<Order> {
   final String? paymentMethod;
   final DateTime createdAt;
   final DateTime? paidAt;
+  final String? cancelReason;
+  final String? cancelledBy;
   const Order({
     required this.id,
     required this.updatedAt,
@@ -4291,6 +4343,8 @@ class Order extends DataClass implements Insertable<Order> {
     this.paymentMethod,
     required this.createdAt,
     this.paidAt,
+    this.cancelReason,
+    this.cancelledBy,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -4314,6 +4368,12 @@ class Order extends DataClass implements Insertable<Order> {
     map['created_at'] = Variable<DateTime>(createdAt);
     if (!nullToAbsent || paidAt != null) {
       map['paid_at'] = Variable<DateTime>(paidAt);
+    }
+    if (!nullToAbsent || cancelReason != null) {
+      map['cancel_reason'] = Variable<String>(cancelReason);
+    }
+    if (!nullToAbsent || cancelledBy != null) {
+      map['cancelled_by'] = Variable<String>(cancelledBy);
     }
     return map;
   }
@@ -4340,6 +4400,12 @@ class Order extends DataClass implements Insertable<Order> {
       paidAt: paidAt == null && nullToAbsent
           ? const Value.absent()
           : Value(paidAt),
+      cancelReason: cancelReason == null && nullToAbsent
+          ? const Value.absent()
+          : Value(cancelReason),
+      cancelledBy: cancelledBy == null && nullToAbsent
+          ? const Value.absent()
+          : Value(cancelledBy),
     );
   }
 
@@ -4363,6 +4429,8 @@ class Order extends DataClass implements Insertable<Order> {
       paymentMethod: serializer.fromJson<String?>(json['paymentMethod']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       paidAt: serializer.fromJson<DateTime?>(json['paidAt']),
+      cancelReason: serializer.fromJson<String?>(json['cancelReason']),
+      cancelledBy: serializer.fromJson<String?>(json['cancelledBy']),
     );
   }
   @override
@@ -4383,6 +4451,8 @@ class Order extends DataClass implements Insertable<Order> {
       'paymentMethod': serializer.toJson<String?>(paymentMethod),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'paidAt': serializer.toJson<DateTime?>(paidAt),
+      'cancelReason': serializer.toJson<String?>(cancelReason),
+      'cancelledBy': serializer.toJson<String?>(cancelledBy),
     };
   }
 
@@ -4401,6 +4471,8 @@ class Order extends DataClass implements Insertable<Order> {
     Value<String?> paymentMethod = const Value.absent(),
     DateTime? createdAt,
     Value<DateTime?> paidAt = const Value.absent(),
+    Value<String?> cancelReason = const Value.absent(),
+    Value<String?> cancelledBy = const Value.absent(),
   }) => Order(
     id: id ?? this.id,
     updatedAt: updatedAt ?? this.updatedAt,
@@ -4418,6 +4490,8 @@ class Order extends DataClass implements Insertable<Order> {
         : this.paymentMethod,
     createdAt: createdAt ?? this.createdAt,
     paidAt: paidAt.present ? paidAt.value : this.paidAt,
+    cancelReason: cancelReason.present ? cancelReason.value : this.cancelReason,
+    cancelledBy: cancelledBy.present ? cancelledBy.value : this.cancelledBy,
   );
   Order copyWithCompanion(OrdersCompanion data) {
     return Order(
@@ -4439,6 +4513,12 @@ class Order extends DataClass implements Insertable<Order> {
           : this.paymentMethod,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       paidAt: data.paidAt.present ? data.paidAt.value : this.paidAt,
+      cancelReason: data.cancelReason.present
+          ? data.cancelReason.value
+          : this.cancelReason,
+      cancelledBy: data.cancelledBy.present
+          ? data.cancelledBy.value
+          : this.cancelledBy,
     );
   }
 
@@ -4458,7 +4538,9 @@ class Order extends DataClass implements Insertable<Order> {
           ..write('total: $total, ')
           ..write('paymentMethod: $paymentMethod, ')
           ..write('createdAt: $createdAt, ')
-          ..write('paidAt: $paidAt')
+          ..write('paidAt: $paidAt, ')
+          ..write('cancelReason: $cancelReason, ')
+          ..write('cancelledBy: $cancelledBy')
           ..write(')'))
         .toString();
   }
@@ -4479,6 +4561,8 @@ class Order extends DataClass implements Insertable<Order> {
     paymentMethod,
     createdAt,
     paidAt,
+    cancelReason,
+    cancelledBy,
   );
   @override
   bool operator ==(Object other) =>
@@ -4497,7 +4581,9 @@ class Order extends DataClass implements Insertable<Order> {
           other.total == this.total &&
           other.paymentMethod == this.paymentMethod &&
           other.createdAt == this.createdAt &&
-          other.paidAt == this.paidAt);
+          other.paidAt == this.paidAt &&
+          other.cancelReason == this.cancelReason &&
+          other.cancelledBy == this.cancelledBy);
 }
 
 class OrdersCompanion extends UpdateCompanion<Order> {
@@ -4515,6 +4601,8 @@ class OrdersCompanion extends UpdateCompanion<Order> {
   final Value<String?> paymentMethod;
   final Value<DateTime> createdAt;
   final Value<DateTime?> paidAt;
+  final Value<String?> cancelReason;
+  final Value<String?> cancelledBy;
   final Value<int> rowid;
   const OrdersCompanion({
     this.id = const Value.absent(),
@@ -4531,6 +4619,8 @@ class OrdersCompanion extends UpdateCompanion<Order> {
     this.paymentMethod = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.paidAt = const Value.absent(),
+    this.cancelReason = const Value.absent(),
+    this.cancelledBy = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   OrdersCompanion.insert({
@@ -4548,6 +4638,8 @@ class OrdersCompanion extends UpdateCompanion<Order> {
     this.paymentMethod = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.paidAt = const Value.absent(),
+    this.cancelReason = const Value.absent(),
+    this.cancelledBy = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        code = Value(code),
@@ -4567,6 +4659,8 @@ class OrdersCompanion extends UpdateCompanion<Order> {
     Expression<String>? paymentMethod,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? paidAt,
+    Expression<String>? cancelReason,
+    Expression<String>? cancelledBy,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -4584,6 +4678,8 @@ class OrdersCompanion extends UpdateCompanion<Order> {
       if (paymentMethod != null) 'payment_method': paymentMethod,
       if (createdAt != null) 'created_at': createdAt,
       if (paidAt != null) 'paid_at': paidAt,
+      if (cancelReason != null) 'cancel_reason': cancelReason,
+      if (cancelledBy != null) 'cancelled_by': cancelledBy,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -4603,6 +4699,8 @@ class OrdersCompanion extends UpdateCompanion<Order> {
     Value<String?>? paymentMethod,
     Value<DateTime>? createdAt,
     Value<DateTime?>? paidAt,
+    Value<String?>? cancelReason,
+    Value<String?>? cancelledBy,
     Value<int>? rowid,
   }) {
     return OrdersCompanion(
@@ -4620,6 +4718,8 @@ class OrdersCompanion extends UpdateCompanion<Order> {
       paymentMethod: paymentMethod ?? this.paymentMethod,
       createdAt: createdAt ?? this.createdAt,
       paidAt: paidAt ?? this.paidAt,
+      cancelReason: cancelReason ?? this.cancelReason,
+      cancelledBy: cancelledBy ?? this.cancelledBy,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -4669,6 +4769,12 @@ class OrdersCompanion extends UpdateCompanion<Order> {
     if (paidAt.present) {
       map['paid_at'] = Variable<DateTime>(paidAt.value);
     }
+    if (cancelReason.present) {
+      map['cancel_reason'] = Variable<String>(cancelReason.value);
+    }
+    if (cancelledBy.present) {
+      map['cancelled_by'] = Variable<String>(cancelledBy.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -4692,6 +4798,8 @@ class OrdersCompanion extends UpdateCompanion<Order> {
           ..write('paymentMethod: $paymentMethod, ')
           ..write('createdAt: $createdAt, ')
           ..write('paidAt: $paidAt, ')
+          ..write('cancelReason: $cancelReason, ')
+          ..write('cancelledBy: $cancelledBy, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -9531,6 +9639,8 @@ typedef $$OrdersTableCreateCompanionBuilder = OrdersCompanion Function({
   Value<String?> paymentMethod,
   Value<DateTime> createdAt,
   Value<DateTime?> paidAt,
+  Value<String?> cancelReason,
+  Value<String?> cancelledBy,
   Value<int> rowid,
 });
 typedef $$OrdersTableUpdateCompanionBuilder = OrdersCompanion Function({
@@ -9548,6 +9658,8 @@ typedef $$OrdersTableUpdateCompanionBuilder = OrdersCompanion Function({
   Value<String?> paymentMethod,
   Value<DateTime> createdAt,
   Value<DateTime?> paidAt,
+  Value<String?> cancelReason,
+  Value<String?> cancelledBy,
   Value<int> rowid,
 });
 
@@ -9662,6 +9774,16 @@ class $$OrdersTableFilterComposer
 
   ColumnFilters<DateTime> get paidAt => $composableBuilder(
     column: $table.paidAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get cancelReason => $composableBuilder(
+    column: $table.cancelReason,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get cancelledBy => $composableBuilder(
+    column: $table.cancelledBy,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -9788,6 +9910,16 @@ class $$OrdersTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get cancelReason => $composableBuilder(
+    column: $table.cancelReason,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get cancelledBy => $composableBuilder(
+    column: $table.cancelledBy,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$StaffTableOrderingComposer get staffId {
     final $$StaffTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -9863,6 +9995,16 @@ class $$OrdersTableAnnotationComposer
 
   GeneratedColumn<DateTime> get paidAt =>
       $composableBuilder(column: $table.paidAt, builder: (column) => column);
+
+  GeneratedColumn<String> get cancelReason => $composableBuilder(
+    column: $table.cancelReason,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get cancelledBy => $composableBuilder(
+    column: $table.cancelledBy,
+    builder: (column) => column,
+  );
 
   $$StaffTableAnnotationComposer get staffId {
     final $$StaffTableAnnotationComposer composer = $composerBuilder(
@@ -9955,6 +10097,8 @@ class $$OrdersTableTableManager
                 Value<String?> paymentMethod = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime?> paidAt = const Value.absent(),
+                Value<String?> cancelReason = const Value.absent(),
+                Value<String?> cancelledBy = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => OrdersCompanion(
                 id: id,
@@ -9971,6 +10115,8 @@ class $$OrdersTableTableManager
                 paymentMethod: paymentMethod,
                 createdAt: createdAt,
                 paidAt: paidAt,
+                cancelReason: cancelReason,
+                cancelledBy: cancelledBy,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -9989,6 +10135,8 @@ class $$OrdersTableTableManager
                 Value<String?> paymentMethod = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime?> paidAt = const Value.absent(),
+                Value<String?> cancelReason = const Value.absent(),
+                Value<String?> cancelledBy = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => OrdersCompanion.insert(
                 id: id,
@@ -10005,6 +10153,8 @@ class $$OrdersTableTableManager
                 paymentMethod: paymentMethod,
                 createdAt: createdAt,
                 paidAt: paidAt,
+                cancelReason: cancelReason,
+                cancelledBy: cancelledBy,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

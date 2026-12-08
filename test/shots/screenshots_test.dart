@@ -142,7 +142,7 @@ void main() {
         providers: [
           Provider<AppDatabase>.value(value: db),
           ChangeNotifierProvider.value(value: auth),
-              ChangeNotifierProvider(create: (_) => SyncService(db)),
+          ChangeNotifierProvider(create: (_) => SyncService(db)),
         ],
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
@@ -171,7 +171,10 @@ void main() {
     '1_trang_chinh': (tablet, () => const HomeScreen()),
     '2_so_do_ban': (tablet, () => const TablesScreen()),
     '3_goi_mon_ban7': (tablet, () => OrderScreen(orderId: order7)),
-    '3b_goi_mon_pos_1024': (const Size(1024, 768), () => OrderScreen(orderId: order7)),
+    '3b_goi_mon_pos_1024': (
+      const Size(1024, 768),
+      () => OrderScreen(orderId: order7),
+    ),
     '2b_so_do_ban_1024': (const Size(1024, 768), () => const TablesScreen()),
     '4_goi_mon_dien_thoai': (phone, () => OrderScreen(orderId: order7)),
     '5_cham_cong': (tablet, () => const AttendanceScreen()),

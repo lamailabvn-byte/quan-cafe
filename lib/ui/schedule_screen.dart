@@ -16,6 +16,145 @@ class ScheduleScreen extends StatefulWidget {
 
 class _ScheduleScreenState extends State<ScheduleScreen> {
   DateTime _week = startOfWeek(DateTime.now());
+  bool _selfPick = true;
+
+  @override
+  void initState() {
+    super.initState();
+    context.read<AppDatabase>().getSetting('staff_self_pick').then((v) {
+      if (mounted) setState(() => _selfPick = v != '0');
+    });
+  }
+
+  Future<void> _toggleSelfPick(AppDatabase db) async {
+    final v = !_selfPick;
+    await db.setSetting('staff_self_pick', v ? '1' : '0');
+    setState(() => _selfPick = v);
+  }
+
+  Future<void> _copyLastWeek(BuildContext context, AppDatabase db) async {
+    final m = ScaffoldMessenger.of(context);
+    final n = await db.copyWeekSchedule(
+      _week.subtract(const Duration(days: 7)),
+      _week,
+    );
+    m.showSnackBar(SnackBar(content: Text('Đã chép $n lượt ca từ tuần trước')));
+  }
+
+  /// Chủ quán chọn nhân viên + ca + các ngày trong tuần, xếp một lần.
+  Future<void> _bulk(BuildContext context, AppDatabase db) async {
+    final staff = await db.activeStaff();
+    final shifts = await db.watchShifts().first;
+    if (!context.mounted || shifts.isEmpty) return;
+    final people = <String>{};
+    var shiftId = shifts.first.id;
+    final days = <int>{0, 1, 2, 3, 4, 5, 6};
+    var weeks = 1;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, set) => AlertDialog(
+          title: const Text('Xếp ca nhiều ngày'),
+          content: SizedBox(
+            width: 460,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Ca',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  Wrap(
+                    spacing: 6,
+                    children: [
+                      for (final s in shifts)
+                        ChoiceChip(
+                          label: Text('${s.name} ${s.startTime}-${s.endTime}'),
+                          selected: shiftId == s.id,
+                          onSelected: (_) => set(() => shiftId = s.id),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'Nhân viên',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  Wrap(
+                    spacing: 6,
+                    children: [
+                      for (final x in staff)
+                        FilterChip(
+                          label: Text(x.name),
+                          selected: people.contains(x.id),
+                          onSelected: (v) => set(
+                            () => v ? people.add(x.id) : people.remove(x.id),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'Ngày trong tuần',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  Wrap(
+                    spacing: 6,
+                    children: [
+                      for (var i = 0; i < 7; i++)
+                        FilterChip(
+                          label: Text(weekdayNames[i]),
+                          selected: days.contains(i),
+                          onSelected: (v) =>
+                              set(() => v ? days.add(i) : days.remove(i)),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      const Text('Áp dụng cho '),
+                      DropdownButton<int>(
+                        value: weeks,
+                        items: [
+                          for (final w in [1, 2, 4])
+                            DropdownMenuItem(value: w, child: Text('$w tuần')),
+                        ],
+                        onChanged: (v) => set(() => weeks = v ?? 1),
+                      ),
+                      Text(' từ tuần ${fmtDate(_week)}'),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Đóng'),
+            ),
+            FilledButton(
+              onPressed: people.isEmpty || days.isEmpty
+                  ? null
+                  : () => Navigator.pop(ctx, true),
+              child: const Text('Xếp ca'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (ok != true) return;
+    final today = dayOnly(DateTime.now());
+    await db.bulkRegister(people, shiftId, [
+      for (var w = 0; w < weeks; w++)
+        for (final i in days)
+          if (!_week.add(Duration(days: w * 7 + i)).isBefore(today))
+            _week.add(Duration(days: w * 7 + i)),
+    ]);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -29,6 +168,46 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       appBar: AppBar(
         title: const Text('Lịch làm việc'),
         actions: [
+          if (auth.isOwner)
+            PopupMenuButton<String>(
+              tooltip: 'Xếp ca',
+              icon: const Icon(Icons.edit_calendar),
+              onSelected: (v) => switch (v) {
+                'bulk' => _bulk(context, db),
+                'copy' => _copyLastWeek(context, db),
+                'self' => _toggleSelfPick(db),
+                _ => null,
+              },
+              itemBuilder: (_) => [
+                const PopupMenuItem(
+                  value: 'bulk',
+                  child: ListTile(
+                    leading: Icon(Icons.group_add),
+                    title: Text('Xếp ca nhiều ngày'),
+                  ),
+                ),
+                const PopupMenuItem(
+                  value: 'copy',
+                  child: ListTile(
+                    leading: Icon(Icons.copy_all),
+                    title: Text('Chép lịch tuần trước sang tuần này'),
+                  ),
+                ),
+                PopupMenuItem(
+                  value: 'self',
+                  child: ListTile(
+                    leading: Icon(
+                      _selfPick ? Icons.toggle_on : Icons.toggle_off,
+                    ),
+                    title: Text(
+                      _selfPick
+                          ? 'Đang cho nhân viên tự đăng ký ca'
+                          : 'Chỉ chủ quán xếp ca',
+                    ),
+                  ),
+                ),
+              ],
+            ),
           if (auth.isOwner)
             TextButton.icon(
               icon: const Icon(Icons.schedule),
@@ -174,7 +353,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                   ? null
                   : () => db.cancelRegistration(r.id),
             ),
-          if (!past && mine == null)
+          if (!past && mine == null && (_selfPick || auth.isOwner))
             ActionChip(
               avatar: const Icon(Icons.add, size: 16),
               label: const Text('Đăng ký'),

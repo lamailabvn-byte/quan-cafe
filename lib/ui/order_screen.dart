@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../data/database.dart';
-import '../printing/escpos.dart' show paymentLabels;
 import '../printing/money.dart';
 import '../printing/printer_service.dart';
 import '../alerts/stock_alert.dart';
@@ -123,7 +122,11 @@ class OrderScreen extends StatelessWidget {
           Expanded(
             child: MenuPicker(
               quantityOf: qtyOf,
-              onPick: (p) => db.addItem(order.id, p),
+              onPick: (p) async {
+                if (await confirmLowStock(context, p, qtyOf(p.id))) {
+                  await db.addItem(order.id, p);
+                }
+              },
             ),
           ),
           _MiniBill(order: order, items: items),
@@ -528,35 +531,64 @@ class _PaymentDialogState extends State<_PaymentDialog> {
     return (s.toList()..sort()).take(5).toList();
   }
 
+  Widget _methodCard(String key, String label, IconData icon, Color color) {
+    final on = _method == key;
+    return Expanded(
+      child: Material(
+        color: on ? color : Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: () => setState(() => _method = key),
+          child: Container(
+            height: 96,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: on ? color : Colors.grey.shade300,
+                width: 2,
+              ),
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, size: 34, color: on ? Colors.white : color),
+                const SizedBox(height: 6),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 16,
+                    color: on ? Colors.white : color,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final change = _givenAmount - _total;
     return AlertDialog(
-      title: Text('Tính tiền ${widget.order.tableLabel ?? ''}'),
+      title: Text('Thanh toán ${widget.order.tableLabel ?? ''}'),
       content: SizedBox(
-        width: 420,
+        width: 440,
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _line('Tạm tính', widget.order.subtotal),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _discount,
-                keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                decoration: const InputDecoration(
-                  labelText: 'Giảm giá (đ)',
-                  isDense: true,
-                ),
-                onChanged: (_) => setState(() {}),
-              ),
-              const SizedBox(height: 10),
+              _line('Tiền hàng', widget.order.subtotal),
+              if (_disc > 0) _line('Giảm giá', -_disc),
+              const SizedBox(height: 8),
               Container(
-                padding: const EdgeInsets.all(12),
+                padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  gradient: AppColors.headerGradient,
+                  color: const Color(0xFFB71C1C),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Row(
@@ -577,7 +609,7 @@ class _PaymentDialogState extends State<_PaymentDialog> {
                           '${formatMoney(_total)}đ',
                           style: const TextStyle(
                             color: Colors.white,
-                            fontSize: 24,
+                            fontSize: 28,
                             fontWeight: FontWeight.bold,
                           ),
                         ),
@@ -586,30 +618,37 @@ class _PaymentDialogState extends State<_PaymentDialog> {
                   ],
                 ),
               ),
-              const SizedBox(height: 12),
-              SegmentedButton<String>(
-                showSelectedIcon: false,
-                segments: [
-                  for (final e in paymentLabels.entries.take(2))
-                    ButtonSegment(
-                      value: e.key,
-                      label: Text(e.value),
-                      icon: Icon(
-                        e.key == 'cash' ? Icons.payments : Icons.qr_code,
-                      ),
-                    ),
+              const SizedBox(height: 14),
+              const Text(
+                'Khách trả bằng',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  _methodCard(
+                    'cash',
+                    'TIỀN MẶT',
+                    Icons.payments,
+                    AppColors.success,
+                  ),
+                  const SizedBox(width: 10),
+                  _methodCard(
+                    'transfer',
+                    'CHUYỂN KHOẢN',
+                    Icons.qr_code_2,
+                    AppColors.primary,
+                  ),
                 ],
-                selected: {_method},
-                onSelectionChanged: (s) => setState(() => _method = s.first),
               ),
               if (_method == 'cash') ...[
-                const SizedBox(height: 12),
+                const SizedBox(height: 14),
                 TextField(
                   controller: _given,
                   keyboardType: TextInputType.number,
                   inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                   decoration: const InputDecoration(
-                    labelText: 'Khách đưa (đ)',
+                    labelText: 'Khách đưa (đ) - không bắt buộc',
                     isDense: true,
                   ),
                   onChanged: (_) => setState(() {}),
@@ -639,7 +678,7 @@ class _PaymentDialogState extends State<_PaymentDialog> {
                         Text(
                           '${formatMoney(change.abs())}đ',
                           style: TextStyle(
-                            fontSize: 20,
+                            fontSize: 22,
                             fontWeight: FontWeight.bold,
                             color: change >= 0
                                 ? AppColors.success
@@ -649,34 +688,54 @@ class _PaymentDialogState extends State<_PaymentDialog> {
                       ],
                     ),
                   ),
-              ],
+              ] else
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Text(
+                    'Kiểm tra tiền đã vào tài khoản rồi mới bấm Thanh toán.',
+                    style: TextStyle(color: Colors.grey.shade700),
+                  ),
+                ),
             ],
           ),
         ),
       ),
+      actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context, false),
           child: const Text('Quay lại'),
         ),
-        FilledButton.icon(
-          style: FilledButton.styleFrom(backgroundColor: AppColors.secondary),
-          icon: const Icon(Icons.print),
-          label: const Text('Thu tiền & in'),
-          onPressed:
-              _busy ||
-                  (_method == 'cash' && _given.text.isNotEmpty && change < 0)
-              ? null
-              : () async {
-                  setState(() => _busy = true);
-                  final nav = Navigator.of(context);
-                  await context.read<AppDatabase>().payOrder(
-                    widget.order.id,
-                    discount: _disc,
-                    paymentMethod: _method,
-                  );
-                  nav.pop(true);
-                },
+        SizedBox(
+          height: 52,
+          child: FilledButton.icon(
+            style: FilledButton.styleFrom(
+              backgroundColor: _method == 'cash'
+                  ? AppColors.success
+                  : AppColors.primary,
+            ),
+            icon: const Icon(Icons.check_circle),
+            label: Text(
+              _method == 'cash'
+                  ? 'Thanh toán tiền mặt'
+                  : 'Thanh toán chuyển khoản',
+              style: const TextStyle(fontSize: 16),
+            ),
+            onPressed:
+                _busy ||
+                    (_method == 'cash' && _given.text.isNotEmpty && change < 0)
+                ? null
+                : () async {
+                    setState(() => _busy = true);
+                    final nav = Navigator.of(context);
+                    await context.read<AppDatabase>().payOrder(
+                      widget.order.id,
+                      discount: _disc,
+                      paymentMethod: _method,
+                    );
+                    nav.pop(true);
+                  },
+          ),
         ),
       ],
     );

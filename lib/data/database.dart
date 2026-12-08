@@ -1,5 +1,8 @@
 import 'package:drift/drift.dart';
-import 'connection/native.dart' if (dart.library.js_interop) 'connection/web.dart';
+
+import 'connection/native.dart'
+    if (dart.library.js_interop) 'connection/web.dart';
+
 import 'package:uuid/uuid.dart';
 
 import 'tables.dart';
@@ -25,11 +28,10 @@ String newId() => _uuid.v4();
   ],
 )
 class AppDatabase extends _$AppDatabase {
-  AppDatabase([QueryExecutor? executor])
-    : super(executor ?? openConnection());
+  AppDatabase([QueryExecutor? executor]) : super(executor ?? openConnection());
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -40,6 +42,10 @@ class AppDatabase extends _$AppDatabase {
     onUpgrade: (m, from, to) async {
       if (from < 2) await m.createTable(appSettings);
       if (from < 3) await m.createTable(orderExtras);
+      if (from < 4) {
+        await m.addColumn(orders, orders.cancelReason);
+        await m.addColumn(orders, orders.cancelledBy);
+      }
     },
     beforeOpen: (details) async {
       await customStatement('PRAGMA foreign_keys = ON');
@@ -372,7 +378,7 @@ class AppDatabase extends _$AppDatabase {
             ..orderBy([(i) => OrderingTerm(expression: i.updatedAt)]))
           .watch();
 
-  Future<Order?> openOrderAt(String tableLabel) =>
+  Future<List<Order>> _openOrdersAt(String tableLabel) =>
       (select(orders)
             ..where(
               (o) =>
@@ -380,14 +386,29 @@ class AppDatabase extends _$AppDatabase {
                   o.deleted.equals(false) &
                   o.tableLabel.equals(tableLabel),
             )
-            ..limit(1))
-          .getSingleOrNull();
+            ..orderBy([(o) => OrderingTerm(expression: o.createdAt)]))
+          .get();
+
+  /// Đơn đang mở của bàn (đơn mở sớm nhất nếu có nhiều đơn, VD do 2 máy cùng mở).
+  Future<Order?> openOrderAt(String tableLabel, {String? excludeId}) async {
+    final list = await _openOrdersAt(tableLabel);
+    for (final o in list) {
+      if (o.id != excludeId) return o;
+    }
+    return null;
+  }
 
   /// Mở đơn cho bàn (nếu bàn đang có đơn thì dùng lại).
   Future<String> openOrderFor(String tableLabel, String staffId) =>
       transaction(() async {
-        final existing = await openOrderAt(tableLabel);
-        if (existing != null) return existing.id;
+        final list = await _openOrdersAt(tableLabel);
+        if (list.isNotEmpty) {
+          // Bàn có 2 đơn mở (2 máy cùng mở rồi đồng bộ): gộp lại thành 1.
+          for (final dup in list.skip(1)) {
+            await _mergeInto(dup.id, list.first.id, tableLabel);
+          }
+          return list.first.id;
+        }
         final now = DateTime.now();
         final id = newId();
         await into(orders).insert(
@@ -475,7 +496,15 @@ class AppDatabase extends _$AppDatabase {
     final pct = percent.clamp(0, 100);
     await _saveExtra(orderId, discountPercent: pct);
     await (update(orders)..where((t) => t.id.equals(orderId))).write(
-      OrdersCompanion(discount: Value(pct > 0 ? 0 : amount < 0 ? 0 : amount)),
+      OrdersCompanion(
+        discount: Value(
+          pct > 0
+              ? 0
+              : amount < 0
+              ? 0
+              : amount,
+        ),
+      ),
     );
     await _recalcOrder(orderId);
   });
@@ -542,31 +571,40 @@ class AppDatabase extends _$AppDatabase {
 
   /// Chuyển đơn sang bàn khác. Bàn đích đang có khách thì gộp món vào đơn đó.
   /// Trả về id đơn sau khi chuyển/gộp.
-  Future<String> moveOrder(
-    String orderId,
+  Future<String> moveOrder(String orderId, String targetLabel) =>
+      transaction(() async {
+        final target = await openOrderAt(targetLabel, excludeId: orderId);
+        final now = DateTime.now();
+        if (target == null) {
+          await (update(orders)..where((o) => o.id.equals(orderId))).write(
+            OrdersCompanion(
+              tableLabel: Value(targetLabel),
+              updatedAt: Value(now),
+              synced: const Value(false),
+            ),
+          );
+          return orderId;
+        }
+        await _mergeInto(orderId, target.id, targetLabel);
+        return target.id;
+      });
+
+  /// Gộp món (và số khách) của đơn [fromId] vào đơn [targetId], đơn cũ đánh dấu hủy.
+  Future<void> _mergeInto(
+    String fromId,
+    String targetId,
     String targetLabel,
-  ) => transaction(() async {
-    final target = await openOrderAt(targetLabel);
+  ) async {
     final now = DateTime.now();
-    if (target == null || target.id == orderId) {
-      await (update(orders)..where((o) => o.id.equals(orderId))).write(
-        OrdersCompanion(
-          tableLabel: Value(targetLabel),
-          updatedAt: Value(now),
-          synced: const Value(false),
-        ),
-      );
-      return orderId;
-    }
     final items = await (select(
       orderItems,
-    )..where((i) => i.orderId.equals(orderId) & i.deleted.equals(false))).get();
+    )..where((i) => i.orderId.equals(fromId) & i.deleted.equals(false))).get();
     for (final it in items) {
       final same =
           await (select(orderItems)
                 ..where(
                   (i) =>
-                      i.orderId.equals(target.id) &
+                      i.orderId.equals(targetId) &
                       i.productId.equals(it.productId) &
                       i.deleted.equals(false),
                 )
@@ -590,44 +628,74 @@ class AppDatabase extends _$AppDatabase {
       } else {
         await (update(orderItems)..where((i) => i.id.equals(it.id))).write(
           OrderItemsCompanion(
-            orderId: Value(target.id),
+            orderId: Value(targetId),
             updatedAt: Value(now),
             synced: const Value(false),
           ),
         );
       }
     }
-    await (update(orders)..where((o) => o.id.equals(orderId))).write(
+    await (update(orders)..where((o) => o.id.equals(fromId))).write(
       OrdersCompanion(
         status: const Value('cancelled'),
+        cancelReason: Value('Gộp vào $targetLabel'),
         updatedAt: Value(now),
         synced: const Value(false),
       ),
     );
     // Gộp: cộng số khách của 2 bàn.
-    final exFrom = await orderExtraOf(orderId);
-    final exTo = await orderExtraOf(target.id);
+    final exFrom = await orderExtraOf(fromId);
+    final exTo = await orderExtraOf(targetId);
     if (exFrom != null || exTo != null) {
       await _saveExtra(
-        target.id,
+        targetId,
         guests: (exTo?.guests ?? 1) + (exFrom?.guests ?? 1),
         customer: (exTo?.customer?.isNotEmpty ?? false)
             ? exTo!.customer
             : exFrom?.customer,
       );
     }
-    await _recalcOrder(target.id);
-    return target.id;
-  });
+    await _recalcOrder(targetId);
+  }
 
-  Future<void> cancelOrder(String orderId) =>
+  /// Hủy đơn: ghi lại lý do và người hủy để chủ quán xem trong Lịch sử bán.
+  Future<void> cancelOrder(String orderId, {String? reason, String? staffId}) =>
       (update(orders)..where((o) => o.id.equals(orderId))).write(
         OrdersCompanion(
           status: const Value('cancelled'),
+          cancelReason: Value(reason),
+          cancelledBy: Value(staffId),
           updatedAt: Value(DateTime.now()),
           synced: const Value(false),
         ),
       );
+
+  /// Thu theo hình thức (tiền mặt / chuyển khoản) theo từng ngày hoặc từng tháng.
+  Future<List<CashRow>> revenueByPeriod(
+    DateTime from,
+    DateTime to, {
+    bool monthly = false,
+  }) async {
+    final rows = <DateTime, CashRow>{};
+    for (final (o, _) in await paidOrders(from, to)) {
+      final t = o.paidAt ?? o.createdAt;
+      final k = monthly
+          ? DateTime(t.year, t.month)
+          : DateTime(t.year, t.month, t.day);
+      final r = rows.putIfAbsent(k, () => CashRow(k));
+      r.count++;
+      r.discount += o.discount;
+      switch (o.paymentMethod ?? 'cash') {
+        case 'cash':
+          r.cash += o.total;
+        case 'transfer':
+          r.transfer += o.total;
+        default:
+          r.other += o.total;
+      }
+    }
+    return rows.values.toList()..sort((a, b) => a.period.compareTo(b.period));
+  }
 
   /// Tính tiền đơn đang mở: ghi nhận thanh toán và trừ kho.
   Future<void> payOrder(
@@ -832,6 +900,39 @@ WHERE track_stock = 1
       );
 
   /// Đăng ký ca theo ngày. Không đăng ký trùng.
+  /// Chép lịch làm của tuần [fromWeek] sang tuần [toWeek] (bỏ qua người đã có ca đó).
+  Future<int> copyWeekSchedule(DateTime fromWeek, DateTime toWeek) =>
+      transaction(() async {
+        final src =
+            await (select(shiftRegistrations)..where(
+                  (r) =>
+                      r.deleted.equals(false) &
+                      r.workDate.isBiggerOrEqualValue(dayOnly(fromWeek)) &
+                      r.workDate.isSmallerThanValue(
+                        dayOnly(fromWeek).add(const Duration(days: 7)),
+                      ),
+                ))
+                .get();
+        final shift = dayOnly(toWeek).difference(dayOnly(fromWeek));
+        for (final r in src) {
+          await registerShift(r.staffId, r.shiftId, r.workDate.add(shift));
+        }
+        return src.length;
+      });
+
+  /// Xếp nhiều nhân viên vào một ca cho nhiều ngày cùng lúc.
+  Future<void> bulkRegister(
+    Iterable<String> staffIds,
+    String shiftId,
+    Iterable<DateTime> days,
+  ) => transaction(() async {
+    for (final d in days) {
+      for (final id in staffIds) {
+        await registerShift(id, shiftId, d);
+      }
+    }
+  });
+
   Future<void> registerShift(
     String staffId,
     String shiftId,
@@ -1061,30 +1162,49 @@ WHERE track_stock = 1
     DateTime to, {
     bool includeCancelled = false,
   }) async {
-    final paid = orders.status.equals('paid') &
+    final paid =
+        orders.status.equals('paid') &
         orders.paidAt.isBiggerOrEqualValue(from) &
         orders.paidAt.isSmallerThanValue(to);
-    final cancelled = orders.status.equals('cancelled') &
+    final cancelled =
+        orders.status.equals('cancelled') &
         orders.createdAt.isBiggerOrEqualValue(from) &
         orders.createdAt.isSmallerThanValue(to);
-    final q = select(orders).join([leftOuterJoin(staff, staff.id.equalsExp(orders.staffId))])
-      ..where(orders.deleted.equals(false) & (includeCancelled ? (paid | cancelled) : paid));
+    final q =
+        select(orders)
+            .join([leftOuterJoin(staff, staff.id.equalsExp(orders.staffId))])
+          ..where(
+            orders.deleted.equals(false) &
+                (includeCancelled ? (paid | cancelled) : paid),
+          );
     final rows = await q.get();
     final list = [
-      for (final r in rows) (r.readTable(orders), r.readTableOrNull(staff)?.name ?? ''),
+      for (final r in rows)
+        (r.readTable(orders), r.readTableOrNull(staff)?.name ?? ''),
     ];
     final ids = [for (final (o, _) in list) o.id];
     final items = <String, List<OrderItem>>{};
     for (var i = 0; i < ids.length; i += 500) {
       final chunk = ids.sublist(i, i + 500 > ids.length ? ids.length : i + 500);
-      for (final it in await (select(orderItems)
-            ..where((t) => t.orderId.isIn(chunk) & t.deleted.equals(false)))
-          .get()) {
+      for (final it in await (select(
+        orderItems,
+      )..where((t) => t.orderId.isIn(chunk) & t.deleted.equals(false))).get()) {
         (items[it.orderId] ??= []).add(it);
       }
     }
+    final staffNames = {
+      for (final st in await select(staff).get()) st.id: st.name,
+    };
     final res = [
-      for (final (o, name) in list) SaleRecord(o, name, items[o.id] ?? const []),
+      for (final (o, name) in list)
+        // Đơn hủy không có món (bàn mở rồi bỏ, hoặc đã gộp sang bàn khác) thì không hiện.
+        if (o.status != 'cancelled' || (items[o.id]?.isNotEmpty ?? false))
+          SaleRecord(
+            o,
+            name,
+            items[o.id] ?? const [],
+            cancelledByName: staffNames[o.cancelledBy],
+          ),
     ]..sort((a, b) => b.time.compareTo(a.time));
     return res;
   }
@@ -1184,9 +1304,21 @@ class CheckoutLine {
 }
 
 /// Một đơn trong lịch sử bán hàng.
+class CashRow {
+  CashRow(this.period);
+  final DateTime period; // ngày (hoặc tháng)
+  int cash = 0;
+  int transfer = 0;
+  int other = 0;
+  int count = 0;
+  int discount = 0;
+  int get total => cash + transfer + other;
+}
+
 class SaleRecord {
-  SaleRecord(this.order, this.staffName, this.items);
+  SaleRecord(this.order, this.staffName, this.items, {this.cancelledByName});
   final Order order;
+  final String? cancelledByName;
   final String staffName;
   final List<OrderItem> items;
 

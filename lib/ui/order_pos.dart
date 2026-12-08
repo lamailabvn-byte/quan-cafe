@@ -9,38 +9,45 @@ import 'order_actions.dart';
 import 'order_screen.dart' show showPayment;
 import 'theme.dart';
 
-/// Màu nền và nút kiểu máy tính tiền (giống phần mềm cũ của quán, tông xanh).
+/// Bảng màu giao diện máy tính tiền: nền sáng, thanh nút xanh đậm, thẻ trắng.
 class PosColors {
-  static const background = LinearGradient(
-    colors: [Color(0xFF1E5BB8), Color(0xFF5FA8F0)],
+  static const page = Color(0xFFE8EEF6);
+  static const rail = Color(0xFF0F2744);
+  static const navy = Color(0xFF0D2B52);
+  static const ink = Color(0xFF1B2B41);
+  static const muted = Color(0xFF6B7A90);
+  static const line = Color(0xFFDCE4EF);
+  static const totalRed = Color(0xFFC62828);
+  static const busyTable = LinearGradient(
+    colors: [Color(0xFFEF5350), Color(0xFFC62828)],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
-  static const tile = LinearGradient(
-    colors: [Color(0xFF2A4E7A), Color(0xFF1B3557)],
-    begin: Alignment.topCenter,
-    end: Alignment.bottomCenter,
+  static const takeaway = LinearGradient(
+    colors: [Color(0xFFFFA726), Color(0xFFEF6C00)],
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
   );
-  static const tileSelected = LinearGradient(
-    colors: [Color(0xFFE8683A), Color(0xFFC0392B)],
-    begin: Alignment.topCenter,
-    end: Alignment.bottomCenter,
+  static const brand = LinearGradient(
+    colors: [Color(0xFF1565C0), Color(0xFF0D47A1)],
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
   );
-  static const busyTable = LinearGradient(
-    colors: [Color(0xFFF0645A), Color(0xFFD63A3A)],
-    begin: Alignment.topCenter,
-    end: Alignment.bottomCenter,
-  );
-  static const freeTable = LinearGradient(
-    colors: [Color(0xFF5A7FA8), Color(0xFF8DB5E0)],
-    begin: Alignment.topCenter,
-    end: Alignment.bottomCenter,
-  );
-  static const navy = Color(0xFF0D2B52);
-  static const totalRed = Color(0xFFB71C1C);
+
+  /// Màu nhận diện cho từng nhóm món (theo thứ tự).
+  static const accents = [
+    Color(0xFF1E88E5),
+    Color(0xFF8E24AA),
+    Color(0xFF43A047),
+    Color(0xFFF4511E),
+    Color(0xFF00897B),
+    Color(0xFF6D4C41),
+    Color(0xFF3949AB),
+    Color(0xFFD81B60),
+  ];
 }
 
-/// Nút vuông to có icon + chữ, dễ bấm trên màn hình cảm ứng.
+/// Nút trên thanh bên: icon + chữ, cùng kích thước, dễ bấm trên màn cảm ứng.
 class PosButton extends StatelessWidget {
   const PosButton({
     super.key,
@@ -58,37 +65,35 @@ class PosButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final enabled = onTap != null;
     return Opacity(
-      opacity: enabled ? 1 : 0.45,
+      opacity: enabled ? 1 : 0.4,
       child: Material(
         color: color,
-        elevation: 2,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(12),
+        clipBehavior: Clip.antiAlias,
         child: InkWell(
-          borderRadius: BorderRadius.circular(10),
           onTap: onTap,
-          child: Container(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: Colors.white38),
-            ),
+          child: Padding(
             padding: const EdgeInsets.all(4),
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(icon, color: Colors.white, size: 34),
-                  const SizedBox(height: 4),
-                  Text(
-                    label,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 14,
+            child: Center(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(icon, color: Colors.white, size: 30),
+                    const SizedBox(height: 4),
+                    Text(
+                      label,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13,
+                        letterSpacing: 0.2,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -98,8 +103,33 @@ class PosButton extends StatelessWidget {
   }
 }
 
+/// Thẻ trắng bo góc có bóng nhẹ, dùng cho các khối trên màn hình máy tính tiền.
+class PosCard extends StatelessWidget {
+  const PosCard({super.key, required this.child, this.padding});
+  final Widget child;
+  final EdgeInsetsGeometry? padding;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: padding,
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(14),
+      boxShadow: const [
+        BoxShadow(
+          color: Color(0x14000000),
+          blurRadius: 10,
+          offset: Offset(0, 3),
+        ),
+      ],
+    ),
+    clipBehavior: Clip.antiAlias,
+    child: child,
+  );
+}
+
 /// Màn hình gọi món trên máy tính tiền / máy tính bảng ngang:
-/// [nút thao tác] [hóa đơn] [nhóm món] [lưới món].
+/// [thanh nút] [hóa đơn] [nhóm món] [lưới món].
 class PosOrderLayout extends StatelessWidget {
   const PosOrderLayout({
     super.key,
@@ -117,34 +147,44 @@ class PosOrderLayout extends StatelessWidget {
     int qtyOf(String pid) => items
         .where((i) => i.productId == pid)
         .fold(0, (s, i) => s + i.quantity);
-    return Container(
-      decoration: const BoxDecoration(gradient: PosColors.background),
+    return ColoredBox(
+      color: PosColors.page,
       child: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(6),
-          child: LayoutBuilder(
-            builder: (context, c) {
-              final billW = (c.maxWidth * 0.34).clamp(320.0, 420.0);
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  SizedBox(width: 104, child: _actions(context)),
-                  const SizedBox(width: 6),
-                  SizedBox(
+        child: LayoutBuilder(
+          builder: (context, c) {
+            final billW = (c.maxWidth * 0.33).clamp(320.0, 420.0);
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(
+                  width: 108,
+                  color: PosColors.rail,
+                  padding: const EdgeInsets.all(8),
+                  child: _actions(context),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 10, 0, 10),
+                  child: SizedBox(
                     width: billW,
                     child: PosBill(order: order, items: items, extra: extra),
                   ),
-                  const SizedBox(width: 6),
-                  Expanded(
+                ),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.all(10),
                     child: PosMenu(
                       quantityOf: qtyOf,
-                      onPick: (p) => db.addItem(order.id, p),
+                      onPick: (p) async {
+                        if (await confirmLowStock(context, p, qtyOf(p.id))) {
+                          await db.addItem(order.id, p);
+                        }
+                      },
                     ),
                   ),
-                ],
-              );
-            },
-          ),
+                ),
+              ],
+            );
+          },
         ),
       ),
     );
@@ -154,45 +194,45 @@ class PosOrderLayout extends StatelessWidget {
     final has = items.isNotEmpty;
     final buttons = <Widget>[
       PosButton(
-        icon: Icons.close,
+        icon: Icons.delete_forever_outlined,
         label: 'Hủy hóa đơn',
-        color: const Color(0xFFB0302A),
+        color: const Color(0xFFC62828),
         onTap: () => cancelOrderAction(context, order, items),
       ),
       PosButton(
-        icon: Icons.remove_circle_outline,
+        icon: Icons.percent,
         label: 'Giảm giá',
-        color: const Color(0xFF34495E),
+        color: const Color(0xFF2C4A6E),
         onTap: has ? () => discountAction(context, order, extra) : null,
       ),
       PosButton(
-        icon: Icons.login,
+        icon: Icons.swap_horiz,
         label: 'Chuyển bàn',
-        color: const Color(0xFF34495E),
+        color: const Color(0xFF2C4A6E),
         onTap: order.tableLabel?.startsWith('Bàn') ?? false
             ? () => moveTableAction(context, order)
             : null,
       ),
       PosButton(
-        icon: Icons.merge_type,
+        icon: Icons.call_merge,
         label: 'Gộp bàn',
-        color: const Color(0xFF34495E),
+        color: const Color(0xFF2C4A6E),
         onTap: () => mergeTableAction(context, order),
       ),
       PosButton(
-        icon: Icons.print,
+        icon: Icons.local_printshop_outlined,
         label: 'In tem dán',
-        color: const Color(0xFF6A3D9A),
+        color: const Color(0xFF6A3FA0),
         onTap: has ? () => printLabelsAction(context, order, items) : null,
       ),
       PosButton(
-        icon: Icons.payments,
+        icon: Icons.payments_outlined,
         label: 'Thanh toán',
         color: const Color(0xFF2E9E4F),
         onTap: has ? () => showPayment(context, order) : null,
       ),
       PosButton(
-        icon: Icons.exit_to_app,
+        icon: Icons.arrow_back,
         label: 'Đóng cửa sổ',
         color: const Color(0xFFE07B39),
         onTap: () => Navigator.pop(context),
@@ -200,7 +240,7 @@ class PosOrderLayout extends StatelessWidget {
     ];
     return LayoutBuilder(
       builder: (context, c) {
-        final h = ((c.maxHeight - 40) / 7).clamp(56.0, 96.0);
+        final h = ((c.maxHeight - 60) / 7).clamp(56.0, 92.0);
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -208,7 +248,7 @@ class PosOrderLayout extends StatelessWidget {
             const Spacer(),
             for (final b in buttons.skip(1))
               Padding(
-                padding: const EdgeInsets.only(top: 6),
+                padding: const EdgeInsets.only(top: 8),
                 child: SizedBox(height: h, child: b),
               ),
           ],
@@ -218,7 +258,7 @@ class PosOrderLayout extends StatelessWidget {
   }
 }
 
-/// Hóa đơn giữa màn hình: ngày, số, bàn, số khách, khách hàng, món, tổng.
+/// Hóa đơn: ngày, số, bàn, số khách, khách hàng, món, tổng tiền.
 class PosBill extends StatelessWidget {
   const PosBill({
     super.key,
@@ -231,136 +271,249 @@ class PosBill extends StatelessWidget {
   final OrderExtra? extra;
 
   static const _label = TextStyle(
-    fontWeight: FontWeight.bold,
-    color: PosColors.navy,
-    fontSize: 15,
+    fontWeight: FontWeight.w600,
+    color: PosColors.muted,
+    fontSize: 12,
+    letterSpacing: 0.6,
   );
 
   @override
   Widget build(BuildContext context) {
     final db = context.read<AppDatabase>();
     final pct = extra?.discountPercent ?? 0;
-    return Container(
-      decoration: BoxDecoration(
-        color: const Color(0xFFF4F7FB),
-        borderRadius: BorderRadius.circular(10),
-      ),
+    final count = items.fold<int>(0, (s, i) => s + i.quantity);
+    final hasCustomer = extra?.customer?.isNotEmpty ?? false;
+    return PosCard(
       child: Column(
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
-            child: Column(
+          Container(
+            padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+            decoration: const BoxDecoration(gradient: PosColors.brand),
+            child: Row(
               children: [
-                Row(
-                  children: [
-                    const SizedBox(width: 70, child: Text('NGÀY', style: _label)),
-                    Expanded(child: Text(fmtDate(order.createdAt))),
-                    const Text('SỐ  ', style: _label),
-                    Flexible(
-                      child: Text(
-                        order.code,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    const SizedBox(width: 70, child: Text('BÀN', style: _label)),
-                    Expanded(
-                      child: Text(
-                        order.tableLabel ?? '',
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        order.tableLabel ?? 'Đơn hàng',
                         style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 16,
-                          color: AppColors.primary,
+                          color: Colors.white,
+                          fontSize: 24,
+                          fontWeight: FontWeight.w800,
                         ),
                       ),
-                    ),
-                    const Text('SỐ KHÁCH  ', style: _label),
-                    _pill(
-                      '${extra?.guests ?? 1}',
-                      width: 64,
-                      onTap: () => guestsAction(context, order, extra),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    const SizedBox(
-                      width: 108,
-                      child: Text('KHÁCH HÀNG', style: _label),
-                    ),
-                    Expanded(
-                      child: _pill(
-                        extra?.customer ?? '',
-                        onTap: () => customerAction(context, order, extra),
-                        alignLeft: true,
+                      Text(
+                        'Số ${order.code}  ·  ${fmtDate(order.createdAt)} ${fmtTime(order.createdAt)}',
+                        style: const TextStyle(
+                          color: Colors.white70,
+                          fontSize: 12,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
+                ),
+                _chip(
+                  Icons.people_alt,
+                  '${extra?.guests ?? 1}',
+                  'khách',
+                  () => guestsAction(context, order, extra),
                 ),
               ],
             ),
           ),
-          const Divider(height: 1, indent: 10, endIndent: 10),
+          InkWell(
+            onTap: () => customerAction(context, order, extra),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.person_outline,
+                    size: 20,
+                    color: PosColors.muted,
+                  ),
+                  const SizedBox(width: 8),
+                  const Text('KHÁCH HÀNG', style: _label),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      hasCustomer ? extra!.customer! : 'Chạm để nhập',
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 15,
+                        color: hasCustomer
+                            ? PosColors.ink
+                            : Colors.grey.shade400,
+                      ),
+                    ),
+                  ),
+                  const Icon(Icons.edit, size: 16, color: PosColors.muted),
+                ],
+              ),
+            ),
+          ),
+          Container(
+            decoration: const BoxDecoration(
+              color: Color(0xFFF5F8FC),
+              border: Border.symmetric(
+                horizontal: BorderSide(color: PosColors.line),
+              ),
+            ),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+            child: Row(
+              children: [
+                const Expanded(child: Text('MÓN ĐÃ GỌI', style: _label)),
+                Text('$count món', style: _label),
+              ],
+            ),
+          ),
           Expanded(
             child: items.isEmpty
-                ? const Center(
-                    child: Text(
-                      'Chạm vào món bên phải để gọi',
-                      style: TextStyle(color: Colors.grey),
-                    ),
-                  )
-                : ListView.builder(
-                    padding: const EdgeInsets.symmetric(vertical: 4),
-                    itemCount: items.length,
-                    itemBuilder: (context, i) => _row(db, items[i]),
-                  ),
-          ),
-          const Divider(height: 1, indent: 10, endIndent: 10),
-          Padding(
-            padding: const EdgeInsets.all(10),
-            child: Column(
-              children: [
-                _totalRow(
-                  'TIỀN HÀNG',
-                  _box(formatMoney(order.subtotal), const Color(0xFF9AA7B8)),
-                ),
-                const SizedBox(height: 6),
-                _totalRow(
-                  'GIẢM GIÁ',
-                  InkWell(
-                    onTap: items.isEmpty
-                        ? null
-                        : () => discountAction(context, order, extra),
-                    child: Row(
+                ? Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        SizedBox(
-                          width: 64,
-                          child: _box('$pct%', const Color(0xFF5B8FD6)),
+                        Icon(
+                          Icons.restaurant_menu,
+                          size: 48,
+                          color: Colors.grey.shade300,
                         ),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: _box(
-                            formatMoney(order.discount),
-                            const Color(0xFF3F7BD0),
-                          ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Chạm vào món bên phải để gọi',
+                          style: TextStyle(color: Colors.grey.shade500),
                         ),
                       ],
                     ),
+                  )
+                : ListView.separated(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    itemCount: items.length,
+                    separatorBuilder: (_, _) => const Divider(
+                      height: 1,
+                      indent: 16,
+                      endIndent: 12,
+                      color: PosColors.line,
+                    ),
+                    itemBuilder: (context, i) => _row(db, items[i]),
                   ),
+          ),
+          Container(
+            padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+            decoration: const BoxDecoration(
+              color: Color(0xFFF5F8FC),
+              border: Border(top: BorderSide(color: PosColors.line)),
+            ),
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    const Text(
+                      'Tiền hàng',
+                      style: TextStyle(color: PosColors.muted, fontSize: 15),
+                    ),
+                    const Spacer(),
+                    Text(
+                      formatMoney(order.subtotal),
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                        color: PosColors.ink,
+                      ),
+                    ),
+                    const SizedBox(width: 22),
+                  ],
                 ),
                 const SizedBox(height: 6),
-                _totalRow(
-                  'TỔNG CỘNG',
-                  _box(
-                    formatMoney(order.total),
-                    PosColors.totalRed,
-                    fontSize: 26,
+                InkWell(
+                  onTap: items.isEmpty
+                      ? null
+                      : () => discountAction(context, order, extra),
+                  child: Row(
+                    children: [
+                      const Text(
+                        'Giảm giá',
+                        style: TextStyle(color: PosColors.muted, fontSize: 15),
+                      ),
+                      const SizedBox(width: 8),
+                      if (pct > 0)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFFF3E0),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Text(
+                            '$pct%',
+                            style: const TextStyle(
+                              color: Color(0xFFEF6C00),
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      const Spacer(),
+                      Text(
+                        order.discount > 0
+                            ? '-${formatMoney(order.discount)}'
+                            : '0',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                          color: order.discount > 0
+                              ? const Color(0xFFEF6C00)
+                              : PosColors.ink,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      const Icon(
+                        Icons.chevron_right,
+                        size: 18,
+                        color: PosColors.muted,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: PosColors.totalRed,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    children: [
+                      const Text(
+                        'TỔNG CỘNG',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.5,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: FittedBox(
+                          alignment: Alignment.centerRight,
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            '${formatMoney(order.total)}đ',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 28,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
@@ -371,63 +524,41 @@ class PosBill extends StatelessWidget {
     );
   }
 
-  Widget _pill(
-    String text, {
-    double? width,
-    VoidCallback? onTap,
-    bool alignLeft = false,
-  }) => Material(
-    color: const Color(0xFF3F6FC4),
-    borderRadius: BorderRadius.circular(8),
-    child: InkWell(
-      borderRadius: BorderRadius.circular(8),
-      onTap: onTap,
-      child: Container(
-        width: width,
-        height: 36,
-        padding: const EdgeInsets.symmetric(horizontal: 10),
-        alignment: alignLeft ? Alignment.centerLeft : Alignment.centerRight,
-        child: Text(
-          text,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.bold,
-            fontSize: 18,
+  Widget _chip(IconData icon, String value, String label, VoidCallback onTap) =>
+      Material(
+        color: Colors.white.withValues(alpha: 0.16),
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            child: Column(
+              children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(icon, color: Colors.white, size: 18),
+                    const SizedBox(width: 4),
+                    Text(
+                      value,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+                Text(
+                  label,
+                  style: const TextStyle(color: Colors.white70, fontSize: 11),
+                ),
+              ],
+            ),
           ),
         ),
-      ),
-    ),
-  );
-
-  Widget _totalRow(String label, Widget value) => Row(
-    children: [
-      SizedBox(width: 108, child: Text(label, style: _label)),
-      Expanded(child: value),
-    ],
-  );
-
-  Widget _box(String text, Color color, {double fontSize = 20}) => Container(
-    height: fontSize > 22 ? 46 : 38,
-    padding: const EdgeInsets.symmetric(horizontal: 10),
-    alignment: Alignment.centerRight,
-    decoration: BoxDecoration(
-      color: color,
-      borderRadius: BorderRadius.circular(8),
-    ),
-    child: FittedBox(
-      fit: BoxFit.scaleDown,
-      child: Text(
-        text,
-        style: TextStyle(
-          color: Colors.white,
-          fontWeight: FontWeight.bold,
-          fontSize: fontSize,
-        ),
-      ),
-    ),
-  );
+      );
 
   Widget _row(AppDatabase db, OrderItem it) {
     Future<void> setQty(int q) async {
@@ -438,43 +569,54 @@ class PosBill extends StatelessWidget {
     }
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 4, 8, 4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      padding: const EdgeInsets.fromLTRB(16, 8, 10, 8),
+      child: Row(
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
                   it.productName,
                   style: const TextStyle(
-                    color: AppColors.primary,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
+                    color: PosColors.ink,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 15,
                   ),
                 ),
-              ),
-              Text(
-                formatMoney(it.unitPrice * it.quantity),
-                style: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 16,
+                const SizedBox(height: 2),
+                Text(
+                  '${formatMoney(it.unitPrice)} × ${it.quantity}',
+                  style: const TextStyle(color: PosColors.muted, fontSize: 13),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-          Row(
-            children: [
-              const SizedBox(width: 12),
-              Text(
-                '${it.quantity} x ${formatMoney(it.unitPrice)}',
-                style: const TextStyle(fontWeight: FontWeight.w600),
+          _qtyBtn(Icons.remove, () => setQty(it.quantity - 1)),
+          SizedBox(
+            width: 32,
+            child: Text(
+              '${it.quantity}',
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.bold,
+                color: PosColors.ink,
               ),
-              const Spacer(),
-              _qtyBtn(Icons.remove, () => setQty(it.quantity - 1)),
-              const SizedBox(width: 8),
-              _qtyBtn(Icons.add, () => setQty(it.quantity + 1)),
-            ],
+            ),
+          ),
+          _qtyBtn(Icons.add, () => setQty(it.quantity + 1)),
+          SizedBox(
+            width: 80,
+            child: Text(
+              formatMoney(it.unitPrice * it.quantity),
+              textAlign: TextAlign.right,
+              style: const TextStyle(
+                fontWeight: FontWeight.w700,
+                fontSize: 15,
+                color: PosColors.ink,
+              ),
+            ),
           ),
         ],
       ),
@@ -482,20 +624,21 @@ class PosBill extends StatelessWidget {
   }
 
   Widget _qtyBtn(IconData icon, VoidCallback onTap) => Material(
-    color: const Color(0xFFDDE7F5),
-    shape: const CircleBorder(),
+    color: const Color(0xFFE8F0FB),
+    borderRadius: BorderRadius.circular(10),
     child: InkWell(
-      customBorder: const CircleBorder(),
+      borderRadius: BorderRadius.circular(10),
       onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.all(6),
-        child: Icon(icon, size: 22, color: AppColors.primary),
+      child: SizedBox(
+        width: 36,
+        height: 36,
+        child: Icon(icon, size: 20, color: AppColors.primary),
       ),
     ),
   );
 }
 
-/// Cột nhóm món dọc + nút Tìm kiếm, bên phải là lưới món.
+/// Cột nhóm món + thanh nhóm con + lưới món đều nhau.
 class PosMenu extends StatefulWidget {
   const PosMenu({super.key, required this.onPick, required this.quantityOf});
   final void Function(Product) onPick;
@@ -506,7 +649,8 @@ class PosMenu extends StatefulWidget {
 }
 
 class _PosMenuState extends State<PosMenu> {
-  String? _catId;
+  String? _rootId;
+  String? _subId;
   bool _searching = false;
   final _search = TextEditingController();
 
@@ -533,99 +677,114 @@ class _PosMenuState extends State<PosMenu> {
     );
   }
 
-  /// Danh mục theo cây (Cha rồi tới các mục con), bỏ mục không có món nào.
-  List<(Category, int)> _flatten(List<Category> cats, List<Product> prods) {
-    final out = <(Category, int)>[];
-    void walk(String? parent, int depth) {
-      for (final c in cats.where((c) => c.parentId == parent)) {
-        final ids = descendantIds(c.id, cats);
-        if (prods.any((p) => ids.contains(p.categoryId))) {
-          out.add((c, depth));
-          walk(c.id, depth + 1);
-        }
-      }
+  Widget _build(List<Category> cats, List<Product> prods) {
+    bool hasProducts(String id) {
+      final ids = descendantIds(id, cats);
+      return prods.any((p) => ids.contains(p.categoryId));
     }
 
-    walk(null, 0);
-    return out;
-  }
+    final roots = cats
+        .where((c) => c.parentId == null && hasProducts(c.id))
+        .toList();
+    final rootId = roots.any((c) => c.id == _rootId)
+        ? _rootId
+        : (roots.isEmpty ? null : roots.first.id);
+    final subs = rootId == null
+        ? <Category>[]
+        : cats.where((c) => c.parentId == rootId && hasProducts(c.id)).toList();
+    final subId = subs.any((c) => c.id == _subId) ? _subId : null;
+    final accentOf = {
+      for (final (i, r) in roots.indexed)
+        r.id: PosColors.accents[i % PosColors.accents.length],
+    };
+    final byId = {for (final c in cats) c.id: c};
+    String rootOf(String catId) {
+      var id = catId;
+      for (var guard = 0; guard < 20; guard++) {
+        final parent = byId[id]?.parentId;
+        if (parent == null) break;
+        id = parent;
+      }
+      return id;
+    }
 
-  Widget _build(List<Category> cats, List<Product> prods) {
-    final list = _flatten(cats, prods);
-    final catId = list.any((e) => e.$1.id == _catId)
-        ? _catId
-        : (list.isEmpty ? null : list.first.$1.id);
     final q = _search.text.trim().toLowerCase();
     final List<Product> shown;
     if (_searching && q.isNotEmpty) {
       shown = prods.where((p) => p.name.toLowerCase().contains(q)).toList();
-    } else if (catId == null) {
+    } else if (rootId == null) {
       shown = const [];
     } else {
-      final ids = descendantIds(catId, cats);
+      final ids = descendantIds(subId ?? rootId, cats);
       shown = prods.where((p) => ids.contains(p.categoryId)).toList();
     }
+
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SizedBox(
-          width: 136,
+          width: 132,
+          child: PosCard(
+            padding: const EdgeInsets.all(6),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: ListView(
+                    children: [
+                      for (final r in roots)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 6),
+                          child: _catTile(
+                            r.name,
+                            accentOf[r.id]!,
+                            selected: !_searching && r.id == rootId,
+                            onTap: () => setState(() {
+                              _rootId = r.id;
+                              _subId = null;
+                              _searching = false;
+                              _search.clear();
+                            }),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                SizedBox(
+                  height: 60,
+                  child: PosButton(
+                    icon: _searching ? Icons.close : Icons.search,
+                    label: _searching ? 'ĐÓNG TÌM' : 'TÌM KIẾM',
+                    color: _searching ? PosColors.totalRed : PosColors.rail,
+                    onTap: () => setState(() {
+                      _searching = !_searching;
+                      if (!_searching) _search.clear();
+                    }),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Expanded(
-                child: ListView(
-                  children: [
-                    for (final (c, depth) in list)
-                      Padding(
-                        padding: EdgeInsets.only(bottom: 6, left: depth * 8.0),
-                        child: _tile(
-                          c.name,
-                          height: depth == 0 ? 66 : 56,
-                          selected: !_searching && c.id == catId,
-                          fontSize: depth == 0 ? 16 : 15,
-                          onTap: () => setState(() {
-                            _catId = c.id;
-                            _searching = false;
-                          }),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 6),
-              SizedBox(
-                height: 66,
-                child: PosButton(
-                  icon: Icons.search,
-                  label: 'TÌM KIẾM',
-                  color: _searching
-                      ? const Color(0xFFC0392B)
-                      : const Color(0xFF2A4E7A),
-                  onTap: () => setState(() {
-                    _searching = !_searching;
-                    if (!_searching) _search.clear();
-                  }),
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(width: 6),
-        Expanded(
-          child: Column(
-            children: [
               if (_searching)
                 Padding(
-                  padding: const EdgeInsets.only(bottom: 6),
+                  padding: const EdgeInsets.only(bottom: 8),
                   child: TextField(
                     controller: _search,
                     autofocus: true,
                     style: const TextStyle(fontSize: 18),
                     decoration: InputDecoration(
-                      isDense: true,
                       prefixIcon: const Icon(Icons.search),
                       hintText: 'Gõ tên món...',
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: BorderSide.none,
+                      ),
                       suffixIcon: IconButton(
                         icon: const Icon(Icons.clear),
                         onPressed: () => setState(_search.clear),
@@ -633,23 +792,54 @@ class _PosMenuState extends State<PosMenu> {
                     ),
                     onChanged: (_) => setState(() {}),
                   ),
+                )
+              else if (subs.isNotEmpty)
+                SizedBox(
+                  height: 48,
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.only(bottom: 8),
+                    children: [
+                      for (final s in [null, ...subs])
+                        Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: _subChip(
+                            s?.name ?? 'Tất cả',
+                            accentOf[rootId]!,
+                            selected: subId == s?.id,
+                            onTap: () => setState(() => _subId = s?.id),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               Expanded(
                 child: shown.isEmpty
                     ? Center(
                         child: Text(
-                          _searching
-                              ? 'Không tìm thấy món'
-                              : 'Chưa có món. Chủ quán thêm món ở mục "Nhập món".',
-                          style: const TextStyle(color: Colors.white),
+                          _searching ? 'Không tìm thấy món' : 'Chưa có món. Chủ quán thêm món ở mục "Nhập món".',
+                          style: const TextStyle(color: PosColors.muted),
                         ),
                       )
-                    : GridView.extent(
-                        maxCrossAxisExtent: 190,
-                        mainAxisExtent: 92,
-                        mainAxisSpacing: 6,
-                        crossAxisSpacing: 6,
-                        children: [for (final p in shown) _product(p)],
+                    : LayoutBuilder(
+                        builder: (context, c) {
+                          final cols = (c.maxWidth / 170).floor().clamp(2, 6);
+                          return GridView.count(
+                            crossAxisCount: cols,
+                            mainAxisSpacing: 10,
+                            crossAxisSpacing: 10,
+                            childAspectRatio:
+                                ((c.maxWidth - (cols - 1) * 10) / cols) / 104,
+                            children: [
+                              for (final p in shown)
+                                _product(
+                                  p,
+                                  accentOf[rootOf(p.categoryId)] ??
+                                      AppColors.primary,
+                                ),
+                            ],
+                          );
+                        },
                       ),
               ),
             ],
@@ -659,122 +849,171 @@ class _PosMenuState extends State<PosMenu> {
     );
   }
 
-  Widget _tile(
-    String text, {
-    required double height,
+  Widget _catTile(
+    String text,
+    Color accent, {
     required bool selected,
     required VoidCallback onTap,
-    double fontSize = 16,
-  }) => SizedBox(
-    height: height,
-    child: Material(
-      color: Colors.transparent,
-      child: Ink(
+  }) => Material(
+    color: selected ? accent : const Color(0xFFF2F5FA),
+    borderRadius: BorderRadius.circular(10),
+    clipBehavior: Clip.antiAlias,
+    child: InkWell(
+      onTap: onTap,
+      child: Container(
+        height: 62,
         decoration: BoxDecoration(
-          gradient: selected ? PosColors.tileSelected : PosColors.tile,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: Colors.white30),
+          border: Border(left: BorderSide(color: accent, width: 5)),
         ),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(8),
-          onTap: onTap,
-          child: Center(
-            child: Padding(
-              padding: const EdgeInsets.all(4),
-              child: Text(
-                text,
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
-                  fontSize: fontSize,
-                ),
-              ),
-            ),
+        alignment: Alignment.center,
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        child: Text(
+          text,
+          textAlign: TextAlign.center,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            color: selected ? Colors.white : PosColors.ink,
+            fontWeight: FontWeight.w700,
+            fontSize: 15,
           ),
         ),
       ),
     ),
   );
 
-  Widget _product(Product p) {
-    final inOrder = widget.quantityOf(p.id);
-    final soldOut = p.trackStock && p.stockQty - inOrder <= 0;
-    return Opacity(
-      opacity: soldOut ? 0.5 : 1,
-      child: Material(
-        color: Colors.transparent,
-        child: Ink(
-          decoration: BoxDecoration(
-            gradient: PosColors.tile,
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(
-              color: inOrder > 0 ? const Color(0xFFFFC857) : Colors.white30,
-              width: inOrder > 0 ? 2 : 1,
-            ),
+  Widget _subChip(
+    String text,
+    Color accent, {
+    required bool selected,
+    required VoidCallback onTap,
+  }) => Material(
+    color: selected ? accent : Colors.white,
+    borderRadius: BorderRadius.circular(20),
+    child: InkWell(
+      borderRadius: BorderRadius.circular(20),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 18),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: selected ? accent : PosColors.line),
+        ),
+        child: Text(
+          text,
+          style: TextStyle(
+            color: selected ? Colors.white : PosColors.ink,
+            fontWeight: FontWeight.w600,
           ),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(8),
-            onTap: soldOut ? null : () => widget.onPick(p),
-            child: Stack(
-              children: [
-                Center(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 4,
-                    ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(
-                          p.name.toUpperCase(),
-                          textAlign: TextAlign.center,
-                          maxLines: 3,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 15,
-                            height: 1.15,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          soldOut ? 'HẾT HÀNG' : formatMoney(p.price),
-                          style: TextStyle(
-                            color: soldOut
-                                ? const Color(0xFFFF8A80)
-                                : const Color(0xFFB3D4FF),
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                if (inOrder > 0)
-                  Positioned(
-                    right: 4,
-                    bottom: 4,
-                    child: CircleAvatar(
-                      radius: 12,
-                      backgroundColor: const Color(0xFFFFC857),
+        ),
+      ),
+    ),
+  );
+
+  Widget _product(Product p, Color accent) {
+    final inOrder = widget.quantityOf(p.id);
+    final left = p.stockQty - inOrder;
+    final out = p.trackStock && left <= 0;
+    final low = p.trackStock && left <= p.lowStockThreshold;
+    final bar = low ? PosColors.totalRed : accent;
+    return Material(
+      color: low ? const Color(0xFFFFEBEE) : Colors.white,
+      elevation: 1.5,
+      shadowColor: const Color(0x33000000),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: low
+            ? const BorderSide(color: PosColors.totalRed, width: 2)
+            : inOrder > 0
+            ? BorderSide(color: accent, width: 2)
+            : BorderSide.none,
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => widget.onPick(p),
+        child: Stack(
+          children: [
+            Positioned(
+              left: 0,
+              top: 0,
+              bottom: 0,
+              child: Container(width: 5, color: bar),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Padding(
+                      padding: EdgeInsets.only(right: inOrder > 0 ? 26 : 0),
                       child: Text(
-                        '$inOrder',
-                        style: const TextStyle(
-                          color: PosColors.navy,
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
+                        p.name,
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: out ? Colors.grey : PosColors.ink,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 15,
+                          height: 1.2,
                         ),
                       ),
                     ),
                   ),
-              ],
+                  Row(
+                    children: [
+                      Text(
+                        formatMoney(p.price),
+                        style: TextStyle(
+                          color: accent,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 15,
+                        ),
+                      ),
+                      const Spacer(),
+                      if (low)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: PosColors.totalRed,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            out ? 'HẾT' : 'Còn ${fmtQty(left)}',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
             ),
-          ),
+            if (inOrder > 0)
+              Positioned(
+                right: 6,
+                top: 6,
+                child: CircleAvatar(
+                  radius: 12,
+                  backgroundColor: accent,
+                  child: Text(
+                    '$inOrder',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ),
+          ],
         ),
       ),
     );
