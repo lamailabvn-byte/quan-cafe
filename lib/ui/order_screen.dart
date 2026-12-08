@@ -252,7 +252,7 @@ class _BillPanel extends StatelessWidget {
   }
 
   Widget _row(BuildContext context, AppDatabase db, OrderItem it) {
-    Future<void> setQty(int q) => db.setLineQuantity(it.id, q);
+    Future<void> setQty(int q) => changeLineQtyAction(context, it, q);
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
@@ -484,10 +484,10 @@ Future<void> showPayment(BuildContext context, Order order) async {
   });
   var msg = '';
   final printer = PrinterService(db);
-  final printerName = await db.getSetting('printer_name');
-  if (printer.supported && (printerName?.isNotEmpty ?? false)) {
+  if (await printer.ready()) {
     try {
-      await printer.printReceipt(order.id);
+      final r = await printer.printReceipt(order.id);
+      if (r != 'Đã in') msg = '. $r';
     } catch (e) {
       msg = '. Không in được: $e';
     }

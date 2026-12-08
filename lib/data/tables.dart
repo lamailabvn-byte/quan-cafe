@@ -65,6 +65,10 @@ class Staff extends Table with SyncColumns {
   TextColumn get phone => text().nullable()();
   IntColumn get hourlyRate => integer().withDefault(const Constant(0))();
   BoolColumn get active => boolean().withDefault(const Constant(true))();
+
+  /// Cách tính lương: 'shift' = theo số ca đủ × lương 1 ca; trống / 'hour' = theo giờ.
+  TextColumn get payMode => text().nullable()();
+  IntColumn get shiftRate => integer().withDefault(const Constant(0))();
 }
 
 /// Ca làm việc do chủ quán định nghĩa (VD: Sáng 6:00-12:00). Giờ dạng 'HH:mm'.
@@ -174,4 +178,21 @@ class Expenses extends Table with SyncColumns {
   TextColumn get note => text().nullable()();
   TextColumn get staffId => text().nullable().references(Staff, #id)();
   DateTimeColumn get at => dateTime()();
+}
+
+/// Nhật ký bớt / xóa món đã gọi (chỉ Admin, chủ quán; bắt buộc lý do).
+class ItemVoids extends Table with SyncColumns {
+  TextColumn get orderId => text().references(Orders, #id)();
+  TextColumn get productName => text()();
+  IntColumn get quantity => integer()(); // số món bị bớt
+  IntColumn get unitPrice => integer().withDefault(const Constant(0))();
+  TextColumn get reason => text()();
+  TextColumn get staffId => text().nullable().references(Staff, #id)();
+  DateTimeColumn get at => dateTime()();
+}
+
+/// Cài đặt chung của cả quán (đồng bộ mọi máy). Trùng tên thì lấy bản sửa sau cùng.
+class ShopConfig extends Table with SyncColumns {
+  TextColumn get name => text()();
+  TextColumn get value => text()();
 }

@@ -429,6 +429,14 @@ class _SaleTile extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(color: Colors.grey.shade700),
                     ),
+                    if (record.voided > 0)
+                      Text(
+                        'Đã bớt ${record.voided} món (bấm xem lý do)',
+                        style: const TextStyle(
+                          color: AppColors.danger,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                     if (record.cancelled)
                       Text(
                         'Lý do hủy: ${o.cancelReason ?? 'không ghi'}'
@@ -568,20 +576,56 @@ Future<bool?> showSaleDetail(BuildContext context, SaleRecord r) {
                       ]),
                   ],
                 ),
+                FutureBuilder(
+                  future: db.voidsOf(o.id),
+                  builder: (_, snap) {
+                    final v = snap.data ?? const [];
+                    if (v.isEmpty) return const SizedBox.shrink();
+                    return Container(
+                      margin: const EdgeInsets.only(top: 12),
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFFEBEE),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: AppColors.danger, width: 2),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Món đã bớt / xóa',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: AppColors.danger,
+                            ),
+                          ),
+                          for (final (x, who) in v)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 6),
+                              child: Text(
+                                '${fmtTime(x.at)}  -${x.quantity} ${x.productName}'
+                                ' (${formatMoney(x.unitPrice * x.quantity)}đ)\n'
+                                'Người bớt: $who · Lý do: ${x.reason}',
+                              ),
+                            ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
                 const Divider(height: 24),
                 line('Tạm tính', '${formatMoney(o.subtotal)}đ'),
                 if (o.discount > 0)
                   line('Giảm giá', '-${formatMoney(o.discount)}đ'),
                 line('TỔNG', '${formatMoney(o.total)}đ', big: true),
                 const SizedBox(height: 16),
-                if (!r.cancelled && printer.supported)
+                if (!r.cancelled)
                   FilledButton.icon(
                     icon: const Icon(Icons.print),
                     label: const Text('In lại hoá đơn'),
                     onPressed: () async {
                       final m = ScaffoldMessenger.of(ctx);
-                      final name = await db.getSetting('printer_name');
-                      if (name == null || name.isEmpty) {
+                      if (!await printer.ready()) {
                         m.showSnackBar(
                           const SnackBar(
                             content: Text('Chưa chọn máy in trong Cài đặt'),
@@ -590,9 +634,11 @@ Future<bool?> showSaleDetail(BuildContext context, SaleRecord r) {
                         return;
                       }
                       try {
-                        await printer.printReceipt(o.id);
+                        final r = await printer.printReceipt(o.id);
                         m.showSnackBar(
-                          const SnackBar(content: Text('Đã gửi lệnh in')),
+                          SnackBar(
+                            content: Text(r == 'Đã in' ? 'Đã gửi lệnh in' : r),
+                          ),
                         );
                       } catch (e) {
                         m.showSnackBar(

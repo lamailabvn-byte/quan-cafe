@@ -207,7 +207,13 @@ class ExcelExport {
       'Vai trò',
       'Số lượt',
       'Giờ công',
+      'Cách tính',
+      'Số ca',
       'Lương/giờ',
+      'Lương/ca',
+      'Đi trễ (lần)',
+      'Trễ (phút)',
+      'Về sớm (lần)',
       'Tiền công',
       'Số đơn thu',
       'Doanh số thu',
@@ -221,7 +227,13 @@ class ExcelExport {
         _t(roleLabel(st.role)),
         _i(h?.sessions ?? 0),
         _d(h?.hours ?? 0),
+        _t(st.payMode == 'shift' ? 'Theo ca' : 'Theo giờ'),
+        _d(h?.shiftUnits ?? 0),
         _i(st.hourlyRate),
+        _i(st.shiftRate),
+        _i(h?.lateCount ?? 0),
+        _i(h?.lateMinutes ?? 0),
+        _i(h?.earlyCount ?? 0),
         _i(h?.pay ?? 0),
         _i(sl?.$1 ?? 0),
         _i(sl?.$2 ?? 0),
@@ -229,15 +241,31 @@ class ExcelExport {
     }
 
     final s2 = x['Chi tiết chấm công'];
-    _header(s2, ['Nhân viên', 'Ngày', 'Giờ vào', 'Giờ ra', 'Số giờ']);
+    _header(s2, [
+      'Nhân viên',
+      'Ngày',
+      'Giờ vào',
+      'Giờ ra',
+      'Ca',
+      'Trễ (phút)',
+      'Về sớm (phút)',
+      'Tròn ca',
+      'Số giờ tính công',
+    ]);
     final rows = await db.watchAttendance(from, to).first;
+    final evals = await db.sessionEvals(from, to);
     for (final (a, st) in rows.reversed) {
+      final e = evals[a.id];
       s2.appendRow([
         _t(st.name),
         _t(fmtDate(a.checkIn)),
         _t(fmtTime(a.checkIn)),
         _t(a.checkOut == null ? 'chưa ra ca' : fmtTime(a.checkOut!)),
-        _d(a.checkOut == null ? 0 : workedHours(a, a.checkOut!)),
+        _t(e?.shifts.map((x) => x.name).join(' + ') ?? ''),
+        _i(e?.lateMinutes ?? 0),
+        _i(e?.earlyMinutes ?? 0),
+        _t(e?.rounded ?? false ? 'Có' : ''),
+        _d(e?.hours ?? 0),
       ]);
     }
     return Uint8List.fromList(x.encode()!);

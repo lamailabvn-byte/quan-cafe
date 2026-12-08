@@ -321,6 +321,15 @@ class _TablesScreenState extends State<TablesScreen> {
     ),
   );
 
+  static String _hhmm(DateTime t) {
+    final l = t.toLocal();
+    return '${l.hour.toString().padLeft(2, '0')}:${l.minute.toString().padLeft(2, '0')}';
+  }
+
+  static String _dur(int mins) => mins < 60
+      ? '$mins phút'
+      : '${mins ~/ 60}g${(mins % 60).toString().padLeft(2, '0')}';
+
   Widget _posTile(String label, Order? o) {
     final busy = o != null;
     final mins = busy ? DateTime.now().difference(o.createdAt).inMinutes : 0;
@@ -375,10 +384,16 @@ class _TablesScreenState extends State<TablesScreen> {
                       ),
                     ),
                     Text(
-                      mins < 60
-                          ? '$mins phút'
-                          : '${mins ~/ 60}g${(mins % 60).toString().padLeft(2, '0')}',
-                      style: const TextStyle(color: Colors.white70),
+                      'Vào ${_hhmm(o.createdAt)}',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 15,
+                      ),
+                    ),
+                    Text(
+                      _dur(mins),
+                      style: const TextStyle(color: Colors.white),
                     ),
                   ] else
                     const Text(
@@ -471,10 +486,8 @@ class _TablesScreenState extends State<TablesScreen> {
                     ),
                   ),
                   Text(
-                    mins < 60
-                        ? '$mins phút'
-                        : '${mins ~/ 60}g${(mins % 60).toString().padLeft(2, '0')}',
-                    style: const TextStyle(color: Colors.white70, fontSize: 12),
+                    'Vào ${_hhmm(o.createdAt)} · ${_dur(mins)}',
+                    style: const TextStyle(color: Colors.white, fontSize: 12),
                   ),
                 ] else
                   Text(

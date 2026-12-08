@@ -20,7 +20,13 @@ class SyncEngine {
   /// thì đẩy lên không kèm các cột này để đồng bộ không bị dừng.
   static const optionalColumns = {
     'orders': {'cancel_reason', 'cancelled_by'},
-    'staff': {'permissions', 'username', 'password_hash'},
+    'staff': {
+      'permissions',
+      'username',
+      'password_hash',
+      'pay_mode',
+      'shift_rate',
+    },
     'attendance': {'paid_from', 'edit_log'},
     'products': {'price_m', 'price_l', 'is_topping'},
     'order_items': {'variant'},
@@ -45,10 +51,17 @@ class SyncEngine {
     db.orderItems,
     db.cashClosings,
     db.expenses,
+    db.itemVoids,
+    db.shopConfig,
   ];
 
   /// Bảng mới thêm sau: server chưa chạy file nâng cấp thì tạm bỏ qua, không làm dừng đồng bộ.
-  static const optionalTables = {'cash_closings', 'expenses'};
+  static const optionalTables = {
+    'cash_closings',
+    'expenses',
+    'item_voids',
+    'shop_config',
+  };
   static final _serverMissingTables = <String>{};
 
   static bool _isMissingTable(Object e, String name) {
@@ -146,12 +159,14 @@ DELETE FROM shifts WHERE synced = 0
           break;
         } catch (e) {
           final msg = e.toString();
-          if (attempt >= 2) rethrow;
-          final missing = optional.where(
-            (c) => msg.contains(c) && !_serverMissing.contains('$name.$c'),
-          );
+          if (attempt >= optional.length + 2) rethrow;
+          final missing = optional
+              .where(
+                (c) => msg.contains(c) && !_serverMissing.contains('$name.$c'),
+              )
+              .toList();
           if (missing.isNotEmpty) {
-            _serverMissing.addAll(optional.map((c) => '$name.$c'));
+            _serverMissing.addAll(missing.map((c) => '$name.$c'));
             continue;
           }
           if (name == 'staff' &&

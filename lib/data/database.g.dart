@@ -1515,6 +1515,29 @@ class $StaffTable extends Staff with TableInfo<$StaffTable, StaffData> {
     ),
     defaultValue: const Constant(true),
   );
+  static const VerificationMeta _payModeMeta = const VerificationMeta(
+    'payMode',
+  );
+  @override
+  late final GeneratedColumn<String> payMode = GeneratedColumn<String>(
+    'pay_mode',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _shiftRateMeta = const VerificationMeta(
+    'shiftRate',
+  );
+  @override
+  late final GeneratedColumn<int> shiftRate = GeneratedColumn<int>(
+    'shift_rate',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -1530,6 +1553,8 @@ class $StaffTable extends Staff with TableInfo<$StaffTable, StaffData> {
     phone,
     hourlyRate,
     active,
+    payMode,
+    shiftRate,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1632,6 +1657,18 @@ class $StaffTable extends Staff with TableInfo<$StaffTable, StaffData> {
         active.isAcceptableOrUnknown(data['active']!, _activeMeta),
       );
     }
+    if (data.containsKey('pay_mode')) {
+      context.handle(
+        _payModeMeta,
+        payMode.isAcceptableOrUnknown(data['pay_mode']!, _payModeMeta),
+      );
+    }
+    if (data.containsKey('shift_rate')) {
+      context.handle(
+        _shiftRateMeta,
+        shiftRate.isAcceptableOrUnknown(data['shift_rate']!, _shiftRateMeta),
+      );
+    }
     return context;
   }
 
@@ -1693,6 +1730,14 @@ class $StaffTable extends Staff with TableInfo<$StaffTable, StaffData> {
         DriftSqlType.bool,
         data['${effectivePrefix}active'],
       )!,
+      payMode: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}pay_mode'],
+      ),
+      shiftRate: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}shift_rate'],
+      )!,
     );
   }
 
@@ -1720,6 +1765,10 @@ class StaffData extends DataClass implements Insertable<StaffData> {
   final String? phone;
   final int hourlyRate;
   final bool active;
+
+  /// Cách tính lương: 'shift' = theo số ca đủ × lương 1 ca; trống / 'hour' = theo giờ.
+  final String? payMode;
+  final int shiftRate;
   const StaffData({
     required this.id,
     required this.updatedAt,
@@ -1734,6 +1783,8 @@ class StaffData extends DataClass implements Insertable<StaffData> {
     this.phone,
     required this.hourlyRate,
     required this.active,
+    this.payMode,
+    required this.shiftRate,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1759,6 +1810,10 @@ class StaffData extends DataClass implements Insertable<StaffData> {
     }
     map['hourly_rate'] = Variable<int>(hourlyRate);
     map['active'] = Variable<bool>(active);
+    if (!nullToAbsent || payMode != null) {
+      map['pay_mode'] = Variable<String>(payMode);
+    }
+    map['shift_rate'] = Variable<int>(shiftRate);
     return map;
   }
 
@@ -1785,6 +1840,10 @@ class StaffData extends DataClass implements Insertable<StaffData> {
           : Value(phone),
       hourlyRate: Value(hourlyRate),
       active: Value(active),
+      payMode: payMode == null && nullToAbsent
+          ? const Value.absent()
+          : Value(payMode),
+      shiftRate: Value(shiftRate),
     );
   }
 
@@ -1807,6 +1866,8 @@ class StaffData extends DataClass implements Insertable<StaffData> {
       phone: serializer.fromJson<String?>(json['phone']),
       hourlyRate: serializer.fromJson<int>(json['hourlyRate']),
       active: serializer.fromJson<bool>(json['active']),
+      payMode: serializer.fromJson<String?>(json['payMode']),
+      shiftRate: serializer.fromJson<int>(json['shiftRate']),
     );
   }
   @override
@@ -1826,6 +1887,8 @@ class StaffData extends DataClass implements Insertable<StaffData> {
       'phone': serializer.toJson<String?>(phone),
       'hourlyRate': serializer.toJson<int>(hourlyRate),
       'active': serializer.toJson<bool>(active),
+      'payMode': serializer.toJson<String?>(payMode),
+      'shiftRate': serializer.toJson<int>(shiftRate),
     };
   }
 
@@ -1843,6 +1906,8 @@ class StaffData extends DataClass implements Insertable<StaffData> {
     Value<String?> phone = const Value.absent(),
     int? hourlyRate,
     bool? active,
+    Value<String?> payMode = const Value.absent(),
+    int? shiftRate,
   }) => StaffData(
     id: id ?? this.id,
     updatedAt: updatedAt ?? this.updatedAt,
@@ -1857,6 +1922,8 @@ class StaffData extends DataClass implements Insertable<StaffData> {
     phone: phone.present ? phone.value : this.phone,
     hourlyRate: hourlyRate ?? this.hourlyRate,
     active: active ?? this.active,
+    payMode: payMode.present ? payMode.value : this.payMode,
+    shiftRate: shiftRate ?? this.shiftRate,
   );
   StaffData copyWithCompanion(StaffCompanion data) {
     return StaffData(
@@ -1879,6 +1946,8 @@ class StaffData extends DataClass implements Insertable<StaffData> {
           ? data.hourlyRate.value
           : this.hourlyRate,
       active: data.active.present ? data.active.value : this.active,
+      payMode: data.payMode.present ? data.payMode.value : this.payMode,
+      shiftRate: data.shiftRate.present ? data.shiftRate.value : this.shiftRate,
     );
   }
 
@@ -1897,7 +1966,9 @@ class StaffData extends DataClass implements Insertable<StaffData> {
           ..write('pinHash: $pinHash, ')
           ..write('phone: $phone, ')
           ..write('hourlyRate: $hourlyRate, ')
-          ..write('active: $active')
+          ..write('active: $active, ')
+          ..write('payMode: $payMode, ')
+          ..write('shiftRate: $shiftRate')
           ..write(')'))
         .toString();
   }
@@ -1917,6 +1988,8 @@ class StaffData extends DataClass implements Insertable<StaffData> {
     phone,
     hourlyRate,
     active,
+    payMode,
+    shiftRate,
   );
   @override
   bool operator ==(Object other) =>
@@ -1934,7 +2007,9 @@ class StaffData extends DataClass implements Insertable<StaffData> {
           other.pinHash == this.pinHash &&
           other.phone == this.phone &&
           other.hourlyRate == this.hourlyRate &&
-          other.active == this.active);
+          other.active == this.active &&
+          other.payMode == this.payMode &&
+          other.shiftRate == this.shiftRate);
 }
 
 class StaffCompanion extends UpdateCompanion<StaffData> {
@@ -1951,6 +2026,8 @@ class StaffCompanion extends UpdateCompanion<StaffData> {
   final Value<String?> phone;
   final Value<int> hourlyRate;
   final Value<bool> active;
+  final Value<String?> payMode;
+  final Value<int> shiftRate;
   final Value<int> rowid;
   const StaffCompanion({
     this.id = const Value.absent(),
@@ -1966,6 +2043,8 @@ class StaffCompanion extends UpdateCompanion<StaffData> {
     this.phone = const Value.absent(),
     this.hourlyRate = const Value.absent(),
     this.active = const Value.absent(),
+    this.payMode = const Value.absent(),
+    this.shiftRate = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   StaffCompanion.insert({
@@ -1982,6 +2061,8 @@ class StaffCompanion extends UpdateCompanion<StaffData> {
     this.phone = const Value.absent(),
     this.hourlyRate = const Value.absent(),
     this.active = const Value.absent(),
+    this.payMode = const Value.absent(),
+    this.shiftRate = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        name = Value(name),
@@ -2001,6 +2082,8 @@ class StaffCompanion extends UpdateCompanion<StaffData> {
     Expression<String>? phone,
     Expression<int>? hourlyRate,
     Expression<bool>? active,
+    Expression<String>? payMode,
+    Expression<int>? shiftRate,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -2017,6 +2100,8 @@ class StaffCompanion extends UpdateCompanion<StaffData> {
       if (phone != null) 'phone': phone,
       if (hourlyRate != null) 'hourly_rate': hourlyRate,
       if (active != null) 'active': active,
+      if (payMode != null) 'pay_mode': payMode,
+      if (shiftRate != null) 'shift_rate': shiftRate,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -2035,6 +2120,8 @@ class StaffCompanion extends UpdateCompanion<StaffData> {
     Value<String?>? phone,
     Value<int>? hourlyRate,
     Value<bool>? active,
+    Value<String?>? payMode,
+    Value<int>? shiftRate,
     Value<int>? rowid,
   }) {
     return StaffCompanion(
@@ -2051,6 +2138,8 @@ class StaffCompanion extends UpdateCompanion<StaffData> {
       phone: phone ?? this.phone,
       hourlyRate: hourlyRate ?? this.hourlyRate,
       active: active ?? this.active,
+      payMode: payMode ?? this.payMode,
+      shiftRate: shiftRate ?? this.shiftRate,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -2097,6 +2186,12 @@ class StaffCompanion extends UpdateCompanion<StaffData> {
     if (active.present) {
       map['active'] = Variable<bool>(active.value);
     }
+    if (payMode.present) {
+      map['pay_mode'] = Variable<String>(payMode.value);
+    }
+    if (shiftRate.present) {
+      map['shift_rate'] = Variable<int>(shiftRate.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -2119,6 +2214,8 @@ class StaffCompanion extends UpdateCompanion<StaffData> {
           ..write('phone: $phone, ')
           ..write('hourlyRate: $hourlyRate, ')
           ..write('active: $active, ')
+          ..write('payMode: $payMode, ')
+          ..write('shiftRate: $shiftRate, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -7861,6 +7958,1066 @@ class ExpensesCompanion extends UpdateCompanion<Expense> {
   }
 }
 
+class $ItemVoidsTable extends ItemVoids
+    with TableInfo<$ItemVoidsTable, ItemVoid> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ItemVoidsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  static const VerificationMeta _deletedMeta = const VerificationMeta(
+    'deleted',
+  );
+  @override
+  late final GeneratedColumn<bool> deleted = GeneratedColumn<bool>(
+    'deleted',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("deleted" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _syncedMeta = const VerificationMeta('synced');
+  @override
+  late final GeneratedColumn<bool> synced = GeneratedColumn<bool>(
+    'synced',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("synced" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _orderIdMeta = const VerificationMeta(
+    'orderId',
+  );
+  @override
+  late final GeneratedColumn<String> orderId = GeneratedColumn<String>(
+    'order_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES orders (id)',
+    ),
+  );
+  static const VerificationMeta _productNameMeta = const VerificationMeta(
+    'productName',
+  );
+  @override
+  late final GeneratedColumn<String> productName = GeneratedColumn<String>(
+    'product_name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _quantityMeta = const VerificationMeta(
+    'quantity',
+  );
+  @override
+  late final GeneratedColumn<int> quantity = GeneratedColumn<int>(
+    'quantity',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _unitPriceMeta = const VerificationMeta(
+    'unitPrice',
+  );
+  @override
+  late final GeneratedColumn<int> unitPrice = GeneratedColumn<int>(
+    'unit_price',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _reasonMeta = const VerificationMeta('reason');
+  @override
+  late final GeneratedColumn<String> reason = GeneratedColumn<String>(
+    'reason',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _staffIdMeta = const VerificationMeta(
+    'staffId',
+  );
+  @override
+  late final GeneratedColumn<String> staffId = GeneratedColumn<String>(
+    'staff_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES staff (id)',
+    ),
+  );
+  static const VerificationMeta _atMeta = const VerificationMeta('at');
+  @override
+  late final GeneratedColumn<DateTime> at = GeneratedColumn<DateTime>(
+    'at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    updatedAt,
+    deleted,
+    synced,
+    orderId,
+    productName,
+    quantity,
+    unitPrice,
+    reason,
+    staffId,
+    at,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'item_voids';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<ItemVoid> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    if (data.containsKey('deleted')) {
+      context.handle(
+        _deletedMeta,
+        deleted.isAcceptableOrUnknown(data['deleted']!, _deletedMeta),
+      );
+    }
+    if (data.containsKey('synced')) {
+      context.handle(
+        _syncedMeta,
+        synced.isAcceptableOrUnknown(data['synced']!, _syncedMeta),
+      );
+    }
+    if (data.containsKey('order_id')) {
+      context.handle(
+        _orderIdMeta,
+        orderId.isAcceptableOrUnknown(data['order_id']!, _orderIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_orderIdMeta);
+    }
+    if (data.containsKey('product_name')) {
+      context.handle(
+        _productNameMeta,
+        productName.isAcceptableOrUnknown(
+          data['product_name']!,
+          _productNameMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_productNameMeta);
+    }
+    if (data.containsKey('quantity')) {
+      context.handle(
+        _quantityMeta,
+        quantity.isAcceptableOrUnknown(data['quantity']!, _quantityMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_quantityMeta);
+    }
+    if (data.containsKey('unit_price')) {
+      context.handle(
+        _unitPriceMeta,
+        unitPrice.isAcceptableOrUnknown(data['unit_price']!, _unitPriceMeta),
+      );
+    }
+    if (data.containsKey('reason')) {
+      context.handle(
+        _reasonMeta,
+        reason.isAcceptableOrUnknown(data['reason']!, _reasonMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_reasonMeta);
+    }
+    if (data.containsKey('staff_id')) {
+      context.handle(
+        _staffIdMeta,
+        staffId.isAcceptableOrUnknown(data['staff_id']!, _staffIdMeta),
+      );
+    }
+    if (data.containsKey('at')) {
+      context.handle(_atMeta, at.isAcceptableOrUnknown(data['at']!, _atMeta));
+    } else if (isInserting) {
+      context.missing(_atMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  ItemVoid map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ItemVoid(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+      deleted: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}deleted'],
+      )!,
+      synced: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}synced'],
+      )!,
+      orderId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}order_id'],
+      )!,
+      productName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}product_name'],
+      )!,
+      quantity: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}quantity'],
+      )!,
+      unitPrice: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}unit_price'],
+      )!,
+      reason: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}reason'],
+      )!,
+      staffId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}staff_id'],
+      ),
+      at: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}at'],
+      )!,
+    );
+  }
+
+  @override
+  $ItemVoidsTable createAlias(String alias) {
+    return $ItemVoidsTable(attachedDatabase, alias);
+  }
+}
+
+class ItemVoid extends DataClass implements Insertable<ItemVoid> {
+  final String id;
+  final DateTime updatedAt;
+  final bool deleted;
+  final bool synced;
+  final String orderId;
+  final String productName;
+  final int quantity;
+  final int unitPrice;
+  final String reason;
+  final String? staffId;
+  final DateTime at;
+  const ItemVoid({
+    required this.id,
+    required this.updatedAt,
+    required this.deleted,
+    required this.synced,
+    required this.orderId,
+    required this.productName,
+    required this.quantity,
+    required this.unitPrice,
+    required this.reason,
+    this.staffId,
+    required this.at,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    map['deleted'] = Variable<bool>(deleted);
+    map['synced'] = Variable<bool>(synced);
+    map['order_id'] = Variable<String>(orderId);
+    map['product_name'] = Variable<String>(productName);
+    map['quantity'] = Variable<int>(quantity);
+    map['unit_price'] = Variable<int>(unitPrice);
+    map['reason'] = Variable<String>(reason);
+    if (!nullToAbsent || staffId != null) {
+      map['staff_id'] = Variable<String>(staffId);
+    }
+    map['at'] = Variable<DateTime>(at);
+    return map;
+  }
+
+  ItemVoidsCompanion toCompanion(bool nullToAbsent) {
+    return ItemVoidsCompanion(
+      id: Value(id),
+      updatedAt: Value(updatedAt),
+      deleted: Value(deleted),
+      synced: Value(synced),
+      orderId: Value(orderId),
+      productName: Value(productName),
+      quantity: Value(quantity),
+      unitPrice: Value(unitPrice),
+      reason: Value(reason),
+      staffId: staffId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(staffId),
+      at: Value(at),
+    );
+  }
+
+  factory ItemVoid.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ItemVoid(
+      id: serializer.fromJson<String>(json['id']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+      deleted: serializer.fromJson<bool>(json['deleted']),
+      synced: serializer.fromJson<bool>(json['synced']),
+      orderId: serializer.fromJson<String>(json['orderId']),
+      productName: serializer.fromJson<String>(json['productName']),
+      quantity: serializer.fromJson<int>(json['quantity']),
+      unitPrice: serializer.fromJson<int>(json['unitPrice']),
+      reason: serializer.fromJson<String>(json['reason']),
+      staffId: serializer.fromJson<String?>(json['staffId']),
+      at: serializer.fromJson<DateTime>(json['at']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+      'deleted': serializer.toJson<bool>(deleted),
+      'synced': serializer.toJson<bool>(synced),
+      'orderId': serializer.toJson<String>(orderId),
+      'productName': serializer.toJson<String>(productName),
+      'quantity': serializer.toJson<int>(quantity),
+      'unitPrice': serializer.toJson<int>(unitPrice),
+      'reason': serializer.toJson<String>(reason),
+      'staffId': serializer.toJson<String?>(staffId),
+      'at': serializer.toJson<DateTime>(at),
+    };
+  }
+
+  ItemVoid copyWith({
+    String? id,
+    DateTime? updatedAt,
+    bool? deleted,
+    bool? synced,
+    String? orderId,
+    String? productName,
+    int? quantity,
+    int? unitPrice,
+    String? reason,
+    Value<String?> staffId = const Value.absent(),
+    DateTime? at,
+  }) => ItemVoid(
+    id: id ?? this.id,
+    updatedAt: updatedAt ?? this.updatedAt,
+    deleted: deleted ?? this.deleted,
+    synced: synced ?? this.synced,
+    orderId: orderId ?? this.orderId,
+    productName: productName ?? this.productName,
+    quantity: quantity ?? this.quantity,
+    unitPrice: unitPrice ?? this.unitPrice,
+    reason: reason ?? this.reason,
+    staffId: staffId.present ? staffId.value : this.staffId,
+    at: at ?? this.at,
+  );
+  ItemVoid copyWithCompanion(ItemVoidsCompanion data) {
+    return ItemVoid(
+      id: data.id.present ? data.id.value : this.id,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      deleted: data.deleted.present ? data.deleted.value : this.deleted,
+      synced: data.synced.present ? data.synced.value : this.synced,
+      orderId: data.orderId.present ? data.orderId.value : this.orderId,
+      productName: data.productName.present
+          ? data.productName.value
+          : this.productName,
+      quantity: data.quantity.present ? data.quantity.value : this.quantity,
+      unitPrice: data.unitPrice.present ? data.unitPrice.value : this.unitPrice,
+      reason: data.reason.present ? data.reason.value : this.reason,
+      staffId: data.staffId.present ? data.staffId.value : this.staffId,
+      at: data.at.present ? data.at.value : this.at,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ItemVoid(')
+          ..write('id: $id, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deleted: $deleted, ')
+          ..write('synced: $synced, ')
+          ..write('orderId: $orderId, ')
+          ..write('productName: $productName, ')
+          ..write('quantity: $quantity, ')
+          ..write('unitPrice: $unitPrice, ')
+          ..write('reason: $reason, ')
+          ..write('staffId: $staffId, ')
+          ..write('at: $at')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    updatedAt,
+    deleted,
+    synced,
+    orderId,
+    productName,
+    quantity,
+    unitPrice,
+    reason,
+    staffId,
+    at,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ItemVoid &&
+          other.id == this.id &&
+          other.updatedAt == this.updatedAt &&
+          other.deleted == this.deleted &&
+          other.synced == this.synced &&
+          other.orderId == this.orderId &&
+          other.productName == this.productName &&
+          other.quantity == this.quantity &&
+          other.unitPrice == this.unitPrice &&
+          other.reason == this.reason &&
+          other.staffId == this.staffId &&
+          other.at == this.at);
+}
+
+class ItemVoidsCompanion extends UpdateCompanion<ItemVoid> {
+  final Value<String> id;
+  final Value<DateTime> updatedAt;
+  final Value<bool> deleted;
+  final Value<bool> synced;
+  final Value<String> orderId;
+  final Value<String> productName;
+  final Value<int> quantity;
+  final Value<int> unitPrice;
+  final Value<String> reason;
+  final Value<String?> staffId;
+  final Value<DateTime> at;
+  final Value<int> rowid;
+  const ItemVoidsCompanion({
+    this.id = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.deleted = const Value.absent(),
+    this.synced = const Value.absent(),
+    this.orderId = const Value.absent(),
+    this.productName = const Value.absent(),
+    this.quantity = const Value.absent(),
+    this.unitPrice = const Value.absent(),
+    this.reason = const Value.absent(),
+    this.staffId = const Value.absent(),
+    this.at = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ItemVoidsCompanion.insert({
+    required String id,
+    this.updatedAt = const Value.absent(),
+    this.deleted = const Value.absent(),
+    this.synced = const Value.absent(),
+    required String orderId,
+    required String productName,
+    required int quantity,
+    this.unitPrice = const Value.absent(),
+    required String reason,
+    this.staffId = const Value.absent(),
+    required DateTime at,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       orderId = Value(orderId),
+       productName = Value(productName),
+       quantity = Value(quantity),
+       reason = Value(reason),
+       at = Value(at);
+  static Insertable<ItemVoid> custom({
+    Expression<String>? id,
+    Expression<DateTime>? updatedAt,
+    Expression<bool>? deleted,
+    Expression<bool>? synced,
+    Expression<String>? orderId,
+    Expression<String>? productName,
+    Expression<int>? quantity,
+    Expression<int>? unitPrice,
+    Expression<String>? reason,
+    Expression<String>? staffId,
+    Expression<DateTime>? at,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (deleted != null) 'deleted': deleted,
+      if (synced != null) 'synced': synced,
+      if (orderId != null) 'order_id': orderId,
+      if (productName != null) 'product_name': productName,
+      if (quantity != null) 'quantity': quantity,
+      if (unitPrice != null) 'unit_price': unitPrice,
+      if (reason != null) 'reason': reason,
+      if (staffId != null) 'staff_id': staffId,
+      if (at != null) 'at': at,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ItemVoidsCompanion copyWith({
+    Value<String>? id,
+    Value<DateTime>? updatedAt,
+    Value<bool>? deleted,
+    Value<bool>? synced,
+    Value<String>? orderId,
+    Value<String>? productName,
+    Value<int>? quantity,
+    Value<int>? unitPrice,
+    Value<String>? reason,
+    Value<String?>? staffId,
+    Value<DateTime>? at,
+    Value<int>? rowid,
+  }) {
+    return ItemVoidsCompanion(
+      id: id ?? this.id,
+      updatedAt: updatedAt ?? this.updatedAt,
+      deleted: deleted ?? this.deleted,
+      synced: synced ?? this.synced,
+      orderId: orderId ?? this.orderId,
+      productName: productName ?? this.productName,
+      quantity: quantity ?? this.quantity,
+      unitPrice: unitPrice ?? this.unitPrice,
+      reason: reason ?? this.reason,
+      staffId: staffId ?? this.staffId,
+      at: at ?? this.at,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (deleted.present) {
+      map['deleted'] = Variable<bool>(deleted.value);
+    }
+    if (synced.present) {
+      map['synced'] = Variable<bool>(synced.value);
+    }
+    if (orderId.present) {
+      map['order_id'] = Variable<String>(orderId.value);
+    }
+    if (productName.present) {
+      map['product_name'] = Variable<String>(productName.value);
+    }
+    if (quantity.present) {
+      map['quantity'] = Variable<int>(quantity.value);
+    }
+    if (unitPrice.present) {
+      map['unit_price'] = Variable<int>(unitPrice.value);
+    }
+    if (reason.present) {
+      map['reason'] = Variable<String>(reason.value);
+    }
+    if (staffId.present) {
+      map['staff_id'] = Variable<String>(staffId.value);
+    }
+    if (at.present) {
+      map['at'] = Variable<DateTime>(at.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ItemVoidsCompanion(')
+          ..write('id: $id, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deleted: $deleted, ')
+          ..write('synced: $synced, ')
+          ..write('orderId: $orderId, ')
+          ..write('productName: $productName, ')
+          ..write('quantity: $quantity, ')
+          ..write('unitPrice: $unitPrice, ')
+          ..write('reason: $reason, ')
+          ..write('staffId: $staffId, ')
+          ..write('at: $at, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $ShopConfigTable extends ShopConfig
+    with TableInfo<$ShopConfigTable, ShopConfigData> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ShopConfigTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  static const VerificationMeta _deletedMeta = const VerificationMeta(
+    'deleted',
+  );
+  @override
+  late final GeneratedColumn<bool> deleted = GeneratedColumn<bool>(
+    'deleted',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("deleted" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _syncedMeta = const VerificationMeta('synced');
+  @override
+  late final GeneratedColumn<bool> synced = GeneratedColumn<bool>(
+    'synced',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("synced" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _valueMeta = const VerificationMeta('value');
+  @override
+  late final GeneratedColumn<String> value = GeneratedColumn<String>(
+    'value',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    updatedAt,
+    deleted,
+    synced,
+    name,
+    value,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'shop_config';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<ShopConfigData> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    if (data.containsKey('deleted')) {
+      context.handle(
+        _deletedMeta,
+        deleted.isAcceptableOrUnknown(data['deleted']!, _deletedMeta),
+      );
+    }
+    if (data.containsKey('synced')) {
+      context.handle(
+        _syncedMeta,
+        synced.isAcceptableOrUnknown(data['synced']!, _syncedMeta),
+      );
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('value')) {
+      context.handle(
+        _valueMeta,
+        value.isAcceptableOrUnknown(data['value']!, _valueMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_valueMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  ShopConfigData map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ShopConfigData(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+      deleted: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}deleted'],
+      )!,
+      synced: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}synced'],
+      )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      value: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}value'],
+      )!,
+    );
+  }
+
+  @override
+  $ShopConfigTable createAlias(String alias) {
+    return $ShopConfigTable(attachedDatabase, alias);
+  }
+}
+
+class ShopConfigData extends DataClass implements Insertable<ShopConfigData> {
+  final String id;
+  final DateTime updatedAt;
+  final bool deleted;
+  final bool synced;
+  final String name;
+  final String value;
+  const ShopConfigData({
+    required this.id,
+    required this.updatedAt,
+    required this.deleted,
+    required this.synced,
+    required this.name,
+    required this.value,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    map['deleted'] = Variable<bool>(deleted);
+    map['synced'] = Variable<bool>(synced);
+    map['name'] = Variable<String>(name);
+    map['value'] = Variable<String>(value);
+    return map;
+  }
+
+  ShopConfigCompanion toCompanion(bool nullToAbsent) {
+    return ShopConfigCompanion(
+      id: Value(id),
+      updatedAt: Value(updatedAt),
+      deleted: Value(deleted),
+      synced: Value(synced),
+      name: Value(name),
+      value: Value(value),
+    );
+  }
+
+  factory ShopConfigData.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ShopConfigData(
+      id: serializer.fromJson<String>(json['id']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+      deleted: serializer.fromJson<bool>(json['deleted']),
+      synced: serializer.fromJson<bool>(json['synced']),
+      name: serializer.fromJson<String>(json['name']),
+      value: serializer.fromJson<String>(json['value']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+      'deleted': serializer.toJson<bool>(deleted),
+      'synced': serializer.toJson<bool>(synced),
+      'name': serializer.toJson<String>(name),
+      'value': serializer.toJson<String>(value),
+    };
+  }
+
+  ShopConfigData copyWith({
+    String? id,
+    DateTime? updatedAt,
+    bool? deleted,
+    bool? synced,
+    String? name,
+    String? value,
+  }) => ShopConfigData(
+    id: id ?? this.id,
+    updatedAt: updatedAt ?? this.updatedAt,
+    deleted: deleted ?? this.deleted,
+    synced: synced ?? this.synced,
+    name: name ?? this.name,
+    value: value ?? this.value,
+  );
+  ShopConfigData copyWithCompanion(ShopConfigCompanion data) {
+    return ShopConfigData(
+      id: data.id.present ? data.id.value : this.id,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      deleted: data.deleted.present ? data.deleted.value : this.deleted,
+      synced: data.synced.present ? data.synced.value : this.synced,
+      name: data.name.present ? data.name.value : this.name,
+      value: data.value.present ? data.value.value : this.value,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ShopConfigData(')
+          ..write('id: $id, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deleted: $deleted, ')
+          ..write('synced: $synced, ')
+          ..write('name: $name, ')
+          ..write('value: $value')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, updatedAt, deleted, synced, name, value);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ShopConfigData &&
+          other.id == this.id &&
+          other.updatedAt == this.updatedAt &&
+          other.deleted == this.deleted &&
+          other.synced == this.synced &&
+          other.name == this.name &&
+          other.value == this.value);
+}
+
+class ShopConfigCompanion extends UpdateCompanion<ShopConfigData> {
+  final Value<String> id;
+  final Value<DateTime> updatedAt;
+  final Value<bool> deleted;
+  final Value<bool> synced;
+  final Value<String> name;
+  final Value<String> value;
+  final Value<int> rowid;
+  const ShopConfigCompanion({
+    this.id = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.deleted = const Value.absent(),
+    this.synced = const Value.absent(),
+    this.name = const Value.absent(),
+    this.value = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ShopConfigCompanion.insert({
+    required String id,
+    this.updatedAt = const Value.absent(),
+    this.deleted = const Value.absent(),
+    this.synced = const Value.absent(),
+    required String name,
+    required String value,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       name = Value(name),
+       value = Value(value);
+  static Insertable<ShopConfigData> custom({
+    Expression<String>? id,
+    Expression<DateTime>? updatedAt,
+    Expression<bool>? deleted,
+    Expression<bool>? synced,
+    Expression<String>? name,
+    Expression<String>? value,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (deleted != null) 'deleted': deleted,
+      if (synced != null) 'synced': synced,
+      if (name != null) 'name': name,
+      if (value != null) 'value': value,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ShopConfigCompanion copyWith({
+    Value<String>? id,
+    Value<DateTime>? updatedAt,
+    Value<bool>? deleted,
+    Value<bool>? synced,
+    Value<String>? name,
+    Value<String>? value,
+    Value<int>? rowid,
+  }) {
+    return ShopConfigCompanion(
+      id: id ?? this.id,
+      updatedAt: updatedAt ?? this.updatedAt,
+      deleted: deleted ?? this.deleted,
+      synced: synced ?? this.synced,
+      name: name ?? this.name,
+      value: value ?? this.value,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (deleted.present) {
+      map['deleted'] = Variable<bool>(deleted.value);
+    }
+    if (synced.present) {
+      map['synced'] = Variable<bool>(synced.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (value.present) {
+      map['value'] = Variable<String>(value.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ShopConfigCompanion(')
+          ..write('id: $id, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deleted: $deleted, ')
+          ..write('synced: $synced, ')
+          ..write('name: $name, ')
+          ..write('value: $value, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -7878,6 +9035,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $OrderExtrasTable orderExtras = $OrderExtrasTable(this);
   late final $CashClosingsTable cashClosings = $CashClosingsTable(this);
   late final $ExpensesTable expenses = $ExpensesTable(this);
+  late final $ItemVoidsTable itemVoids = $ItemVoidsTable(this);
+  late final $ShopConfigTable shopConfig = $ShopConfigTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -7896,6 +9055,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     orderExtras,
     cashClosings,
     expenses,
+    itemVoids,
+    shopConfig,
   ];
 }
 
@@ -9073,6 +10234,8 @@ typedef $$StaffTableCreateCompanionBuilder = StaffCompanion Function({
   Value<String?> phone,
   Value<int> hourlyRate,
   Value<bool> active,
+  Value<String?> payMode,
+  Value<int> shiftRate,
   Value<int> rowid,
 });
 typedef $$StaffTableUpdateCompanionBuilder = StaffCompanion Function({
@@ -9089,6 +10252,8 @@ typedef $$StaffTableUpdateCompanionBuilder = StaffCompanion Function({
   Value<String?> phone,
   Value<int> hourlyRate,
   Value<bool> active,
+  Value<String?> payMode,
+  Value<int> shiftRate,
   Value<int> rowid,
 });
 
@@ -9208,6 +10373,24 @@ final class $$StaffTableReferences
       manager.$state.copyWith(prefetchedData: cache),
     );
   }
+
+  static MultiTypedResultKey<$ItemVoidsTable, List<ItemVoid>>
+  _itemVoidsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.itemVoids,
+    aliasName: 'staff__id__item_voids__staff_id',
+  );
+
+  $$ItemVoidsTableProcessedTableManager get itemVoidsRefs {
+    final manager = $$ItemVoidsTableTableManager(
+      $_db,
+      $_db.itemVoids,
+    ).filter((f) => f.staffId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_itemVoidsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
 }
 
 class $$StaffTableFilterComposer extends Composer<_$AppDatabase, $StaffTable> {
@@ -9280,6 +10463,16 @@ class $$StaffTableFilterComposer extends Composer<_$AppDatabase, $StaffTable> {
 
   ColumnFilters<bool> get active => $composableBuilder(
     column: $table.active,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get payMode => $composableBuilder(
+    column: $table.payMode,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get shiftRate => $composableBuilder(
+    column: $table.shiftRate,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -9432,6 +10625,31 @@ class $$StaffTableFilterComposer extends Composer<_$AppDatabase, $StaffTable> {
     );
     return f(composer);
   }
+
+  Expression<bool> itemVoidsRefs(
+    Expression<bool> Function($$ItemVoidsTableFilterComposer f) f,
+  ) {
+    final $$ItemVoidsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.itemVoids,
+      getReferencedColumn: (t) => t.staffId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ItemVoidsTableFilterComposer(
+            $db: $db,
+            $table: $db.itemVoids,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$StaffTableOrderingComposer
@@ -9507,6 +10725,16 @@ class $$StaffTableOrderingComposer
     column: $table.active,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get payMode => $composableBuilder(
+    column: $table.payMode,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get shiftRate => $composableBuilder(
+    column: $table.shiftRate,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$StaffTableAnnotationComposer
@@ -9562,6 +10790,12 @@ class $$StaffTableAnnotationComposer
 
   GeneratedColumn<bool> get active =>
       $composableBuilder(column: $table.active, builder: (column) => column);
+
+  GeneratedColumn<String> get payMode =>
+      $composableBuilder(column: $table.payMode, builder: (column) => column);
+
+  GeneratedColumn<int> get shiftRate =>
+      $composableBuilder(column: $table.shiftRate, builder: (column) => column);
 
   Expression<T> stockEntriesRefs<T extends Object>(
     Expression<T> Function($$StockEntriesTableAnnotationComposer a) f,
@@ -9713,6 +10947,31 @@ class $$StaffTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> itemVoidsRefs<T extends Object>(
+    Expression<T> Function($$ItemVoidsTableAnnotationComposer a) f,
+  ) {
+    final $$ItemVoidsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.itemVoids,
+      getReferencedColumn: (t) => t.staffId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ItemVoidsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.itemVoids,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$StaffTableTableManager
@@ -9735,6 +10994,7 @@ class $$StaffTableTableManager
             bool ordersRefs,
             bool cashClosingsRefs,
             bool expensesRefs,
+            bool itemVoidsRefs,
           })
         > {
   $$StaffTableTableManager(_$AppDatabase db, $StaffTable table)
@@ -9763,6 +11023,8 @@ class $$StaffTableTableManager
                 Value<String?> phone = const Value.absent(),
                 Value<int> hourlyRate = const Value.absent(),
                 Value<bool> active = const Value.absent(),
+                Value<String?> payMode = const Value.absent(),
+                Value<int> shiftRate = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => StaffCompanion(
                 id: id,
@@ -9778,6 +11040,8 @@ class $$StaffTableTableManager
                 phone: phone,
                 hourlyRate: hourlyRate,
                 active: active,
+                payMode: payMode,
+                shiftRate: shiftRate,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -9795,6 +11059,8 @@ class $$StaffTableTableManager
                 Value<String?> phone = const Value.absent(),
                 Value<int> hourlyRate = const Value.absent(),
                 Value<bool> active = const Value.absent(),
+                Value<String?> payMode = const Value.absent(),
+                Value<int> shiftRate = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => StaffCompanion.insert(
                 id: id,
@@ -9810,6 +11076,8 @@ class $$StaffTableTableManager
                 phone: phone,
                 hourlyRate: hourlyRate,
                 active: active,
+                payMode: payMode,
+                shiftRate: shiftRate,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -9828,6 +11096,7 @@ class $$StaffTableTableManager
                 ordersRefs = false,
                 cashClosingsRefs = false,
                 expensesRefs = false,
+                itemVoidsRefs = false,
               }) {
                 return PrefetchHooks(
                   db: db,
@@ -9838,6 +11107,7 @@ class $$StaffTableTableManager
                     if (ordersRefs) db.orders,
                     if (cashClosingsRefs) db.cashClosings,
                     if (expensesRefs) db.expenses,
+                    if (itemVoidsRefs) db.itemVoids,
                   ],
                   addJoins: null,
                   getPrefetchedDataCallback: (items) async {
@@ -9958,6 +11228,26 @@ class $$StaffTableTableManager
                           referencedColumn: 'staff_id',
                           typedResults: items,
                         ),
+                      if (itemVoidsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          StaffData,
+                          $StaffTable,
+                          ItemVoid,
+                          $ItemVoidsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$StaffTableReferences
+                              ._itemVoidsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$StaffTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).itemVoidsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'staff_id',
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -9985,6 +11275,7 @@ typedef $$StaffTableProcessedTableManager =
         bool ordersRefs,
         bool cashClosingsRefs,
         bool expensesRefs,
+        bool itemVoidsRefs,
       })
     >;
 typedef $$StockEntriesTableCreateCompanionBuilder =
@@ -11978,6 +13269,24 @@ final class $$OrdersTableReferences
       manager.$state.copyWith(prefetchedData: cache),
     );
   }
+
+  static MultiTypedResultKey<$ItemVoidsTable, List<ItemVoid>>
+  _itemVoidsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.itemVoids,
+    aliasName: 'orders__id__item_voids__order_id',
+  );
+
+  $$ItemVoidsTableProcessedTableManager get itemVoidsRefs {
+    final manager = $$ItemVoidsTableTableManager(
+      $_db,
+      $_db.itemVoids,
+    ).filter((f) => f.orderId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_itemVoidsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
 }
 
 class $$OrdersTableFilterComposer
@@ -12103,6 +13412,31 @@ class $$OrdersTableFilterComposer
           }) => $$OrderItemsTableFilterComposer(
             $db: $db,
             $table: $db.orderItems,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> itemVoidsRefs(
+    Expression<bool> Function($$ItemVoidsTableFilterComposer f) f,
+  ) {
+    final $$ItemVoidsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.itemVoids,
+      getReferencedColumn: (t) => t.orderId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ItemVoidsTableFilterComposer(
+            $db: $db,
+            $table: $db.itemVoids,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -12330,6 +13664,31 @@ class $$OrdersTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> itemVoidsRefs<T extends Object>(
+    Expression<T> Function($$ItemVoidsTableAnnotationComposer a) f,
+  ) {
+    final $$ItemVoidsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.itemVoids,
+      getReferencedColumn: (t) => t.orderId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ItemVoidsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.itemVoids,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$OrdersTableTableManager
@@ -12345,7 +13704,11 @@ class $$OrdersTableTableManager
           $$OrdersTableUpdateCompanionBuilder,
           (Order, $$OrdersTableReferences),
           Order,
-          PrefetchHooks Function({bool staffId, bool orderItemsRefs})
+          PrefetchHooks Function({
+            bool staffId,
+            bool orderItemsRefs,
+            bool itemVoidsRefs,
+          })
         > {
   $$OrdersTableTableManager(_$AppDatabase db, $OrdersTable table)
     : super(
@@ -12442,63 +13805,94 @@ class $$OrdersTableTableManager
                 ),
               )
               .toList(),
-          prefetchHooksCallback: ({staffId = false, orderItemsRefs = false}) {
-            return PrefetchHooks(
-              db: db,
-              explicitlyWatchedTables: [if (orderItemsRefs) db.orderItems],
-              addJoins:
-                  <
-                    T extends TableManagerState<
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic
-                    >
-                  >(state) {
-                    if (staffId) {
-                      state = state.withJoin(
-                        currentTable: table,
-                        currentColumn: table.staffId,
-                        referencedTable: $$OrdersTableReferences._staffIdTable(
-                          db,
-                        ),
-                        referencedColumn: $$OrdersTableReferences
-                            ._staffIdTable(db)
-                            .id,
-                      ) as T;
-                    }
+          prefetchHooksCallback:
+              ({
+                staffId = false,
+                orderItemsRefs = false,
+                itemVoidsRefs = false,
+              }) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (orderItemsRefs) db.orderItems,
+                    if (itemVoidsRefs) db.itemVoids,
+                  ],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (staffId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.staffId,
+                            referencedTable: $$OrdersTableReferences
+                                ._staffIdTable(db),
+                            referencedColumn: $$OrdersTableReferences
+                                ._staffIdTable(db)
+                                .id,
+                          ) as T;
+                        }
 
-                    return state;
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (orderItemsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          Order,
+                          $OrdersTable,
+                          OrderItem,
+                          $OrderItemsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$OrdersTableReferences
+                              ._orderItemsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$OrdersTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).orderItemsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'order_id',
+                          typedResults: items,
+                        ),
+                      if (itemVoidsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          Order,
+                          $OrdersTable,
+                          ItemVoid,
+                          $ItemVoidsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$OrdersTableReferences
+                              ._itemVoidsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$OrdersTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).itemVoidsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'order_id',
+                          typedResults: items,
+                        ),
+                    ];
                   },
-              getPrefetchedDataCallback: (items) async {
-                return [
-                  if (orderItemsRefs)
-                    await $_getPrefetchedDataByColumns<
-                      Order,
-                      $OrdersTable,
-                      OrderItem,
-                      $OrderItemsTable
-                    >(
-                      currentTable: table,
-                      referencedTable: $$OrdersTableReferences
-                          ._orderItemsRefsTable(db),
-                      managerFromTypedResult: (p0) =>
-                          $$OrdersTableReferences(db, table, p0).orderItemsRefs,
-                      currentColumn: 'id',
-                      referencedColumn: 'order_id',
-                      typedResults: items,
-                    ),
-                ];
+                );
               },
-            );
-          },
         ),
       );
 }
@@ -12515,7 +13909,11 @@ typedef $$OrdersTableProcessedTableManager =
       $$OrdersTableUpdateCompanionBuilder,
       (Order, $$OrdersTableReferences),
       Order,
-      PrefetchHooks Function({bool staffId, bool orderItemsRefs})
+      PrefetchHooks Function({
+        bool staffId,
+        bool orderItemsRefs,
+        bool itemVoidsRefs,
+      })
     >;
 typedef $$OrderItemsTableCreateCompanionBuilder = OrderItemsCompanion Function({
   required String id,
@@ -14269,6 +15667,745 @@ typedef $$ExpensesTableProcessedTableManager =
       Expense,
       PrefetchHooks Function({bool staffId})
     >;
+typedef $$ItemVoidsTableCreateCompanionBuilder = ItemVoidsCompanion Function({
+  required String id,
+  Value<DateTime> updatedAt,
+  Value<bool> deleted,
+  Value<bool> synced,
+  required String orderId,
+  required String productName,
+  required int quantity,
+  Value<int> unitPrice,
+  required String reason,
+  Value<String?> staffId,
+  required DateTime at,
+  Value<int> rowid,
+});
+typedef $$ItemVoidsTableUpdateCompanionBuilder = ItemVoidsCompanion Function({
+  Value<String> id,
+  Value<DateTime> updatedAt,
+  Value<bool> deleted,
+  Value<bool> synced,
+  Value<String> orderId,
+  Value<String> productName,
+  Value<int> quantity,
+  Value<int> unitPrice,
+  Value<String> reason,
+  Value<String?> staffId,
+  Value<DateTime> at,
+  Value<int> rowid,
+});
+
+final class $$ItemVoidsTableReferences
+    extends BaseReferences<_$AppDatabase, $ItemVoidsTable, ItemVoid> {
+  $$ItemVoidsTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $OrdersTable _orderIdTable(_$AppDatabase db) =>
+      db.orders.createAlias('item_voids__order_id__orders__id');
+
+  $$OrdersTableProcessedTableManager get orderId {
+    final $_column = $_itemColumn<String>('order_id')!;
+
+    final manager = $$OrdersTableTableManager(
+      $_db,
+      $_db.orders,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_orderIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $StaffTable _staffIdTable(_$AppDatabase db) =>
+      db.staff.createAlias('item_voids__staff_id__staff__id');
+
+  $$StaffTableProcessedTableManager? get staffId {
+    final $_column = $_itemColumn<String>('staff_id');
+    if ($_column == null) return null;
+    final manager = $$StaffTableTableManager(
+      $_db,
+      $_db.staff,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_staffIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$ItemVoidsTableFilterComposer
+    extends Composer<_$AppDatabase, $ItemVoidsTable> {
+  $$ItemVoidsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get deleted => $composableBuilder(
+    column: $table.deleted,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get synced => $composableBuilder(
+    column: $table.synced,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get productName => $composableBuilder(
+    column: $table.productName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get quantity => $composableBuilder(
+    column: $table.quantity,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get unitPrice => $composableBuilder(
+    column: $table.unitPrice,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get reason => $composableBuilder(
+    column: $table.reason,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get at => $composableBuilder(
+    column: $table.at,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$OrdersTableFilterComposer get orderId {
+    final $$OrdersTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.orderId,
+      referencedTable: $db.orders,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$OrdersTableFilterComposer(
+            $db: $db,
+            $table: $db.orders,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$StaffTableFilterComposer get staffId {
+    final $$StaffTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.staffId,
+      referencedTable: $db.staff,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StaffTableFilterComposer(
+            $db: $db,
+            $table: $db.staff,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ItemVoidsTableOrderingComposer
+    extends Composer<_$AppDatabase, $ItemVoidsTable> {
+  $$ItemVoidsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get deleted => $composableBuilder(
+    column: $table.deleted,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get synced => $composableBuilder(
+    column: $table.synced,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get productName => $composableBuilder(
+    column: $table.productName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get quantity => $composableBuilder(
+    column: $table.quantity,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get unitPrice => $composableBuilder(
+    column: $table.unitPrice,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get reason => $composableBuilder(
+    column: $table.reason,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get at => $composableBuilder(
+    column: $table.at,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$OrdersTableOrderingComposer get orderId {
+    final $$OrdersTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.orderId,
+      referencedTable: $db.orders,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$OrdersTableOrderingComposer(
+            $db: $db,
+            $table: $db.orders,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$StaffTableOrderingComposer get staffId {
+    final $$StaffTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.staffId,
+      referencedTable: $db.staff,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StaffTableOrderingComposer(
+            $db: $db,
+            $table: $db.staff,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ItemVoidsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $ItemVoidsTable> {
+  $$ItemVoidsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<bool> get deleted =>
+      $composableBuilder(column: $table.deleted, builder: (column) => column);
+
+  GeneratedColumn<bool> get synced =>
+      $composableBuilder(column: $table.synced, builder: (column) => column);
+
+  GeneratedColumn<String> get productName => $composableBuilder(
+    column: $table.productName,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get quantity =>
+      $composableBuilder(column: $table.quantity, builder: (column) => column);
+
+  GeneratedColumn<int> get unitPrice =>
+      $composableBuilder(column: $table.unitPrice, builder: (column) => column);
+
+  GeneratedColumn<String> get reason =>
+      $composableBuilder(column: $table.reason, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get at =>
+      $composableBuilder(column: $table.at, builder: (column) => column);
+
+  $$OrdersTableAnnotationComposer get orderId {
+    final $$OrdersTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.orderId,
+      referencedTable: $db.orders,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$OrdersTableAnnotationComposer(
+            $db: $db,
+            $table: $db.orders,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$StaffTableAnnotationComposer get staffId {
+    final $$StaffTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.staffId,
+      referencedTable: $db.staff,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StaffTableAnnotationComposer(
+            $db: $db,
+            $table: $db.staff,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ItemVoidsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $ItemVoidsTable,
+          ItemVoid,
+          $$ItemVoidsTableFilterComposer,
+          $$ItemVoidsTableOrderingComposer,
+          $$ItemVoidsTableAnnotationComposer,
+          $$ItemVoidsTableCreateCompanionBuilder,
+          $$ItemVoidsTableUpdateCompanionBuilder,
+          (ItemVoid, $$ItemVoidsTableReferences),
+          ItemVoid,
+          PrefetchHooks Function({bool orderId, bool staffId})
+        > {
+  $$ItemVoidsTableTableManager(_$AppDatabase db, $ItemVoidsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ItemVoidsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$ItemVoidsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$ItemVoidsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<bool> deleted = const Value.absent(),
+                Value<bool> synced = const Value.absent(),
+                Value<String> orderId = const Value.absent(),
+                Value<String> productName = const Value.absent(),
+                Value<int> quantity = const Value.absent(),
+                Value<int> unitPrice = const Value.absent(),
+                Value<String> reason = const Value.absent(),
+                Value<String?> staffId = const Value.absent(),
+                Value<DateTime> at = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ItemVoidsCompanion(
+                id: id,
+                updatedAt: updatedAt,
+                deleted: deleted,
+                synced: synced,
+                orderId: orderId,
+                productName: productName,
+                quantity: quantity,
+                unitPrice: unitPrice,
+                reason: reason,
+                staffId: staffId,
+                at: at,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<bool> deleted = const Value.absent(),
+                Value<bool> synced = const Value.absent(),
+                required String orderId,
+                required String productName,
+                required int quantity,
+                Value<int> unitPrice = const Value.absent(),
+                required String reason,
+                Value<String?> staffId = const Value.absent(),
+                required DateTime at,
+                Value<int> rowid = const Value.absent(),
+              }) => ItemVoidsCompanion.insert(
+                id: id,
+                updatedAt: updatedAt,
+                deleted: deleted,
+                synced: synced,
+                orderId: orderId,
+                productName: productName,
+                quantity: quantity,
+                unitPrice: unitPrice,
+                reason: reason,
+                staffId: staffId,
+                at: at,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$ItemVoidsTable, ItemVoid>(table),
+                  $$ItemVoidsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({orderId = false, staffId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (orderId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.orderId,
+                        referencedTable: $$ItemVoidsTableReferences
+                            ._orderIdTable(db),
+                        referencedColumn: $$ItemVoidsTableReferences
+                            ._orderIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+                    if (staffId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.staffId,
+                        referencedTable: $$ItemVoidsTableReferences
+                            ._staffIdTable(db),
+                        referencedColumn: $$ItemVoidsTableReferences
+                            ._staffIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$ItemVoidsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $ItemVoidsTable,
+      ItemVoid,
+      $$ItemVoidsTableFilterComposer,
+      $$ItemVoidsTableOrderingComposer,
+      $$ItemVoidsTableAnnotationComposer,
+      $$ItemVoidsTableCreateCompanionBuilder,
+      $$ItemVoidsTableUpdateCompanionBuilder,
+      (ItemVoid, $$ItemVoidsTableReferences),
+      ItemVoid,
+      PrefetchHooks Function({bool orderId, bool staffId})
+    >;
+typedef $$ShopConfigTableCreateCompanionBuilder = ShopConfigCompanion Function({
+  required String id,
+  Value<DateTime> updatedAt,
+  Value<bool> deleted,
+  Value<bool> synced,
+  required String name,
+  required String value,
+  Value<int> rowid,
+});
+typedef $$ShopConfigTableUpdateCompanionBuilder = ShopConfigCompanion Function({
+  Value<String> id,
+  Value<DateTime> updatedAt,
+  Value<bool> deleted,
+  Value<bool> synced,
+  Value<String> name,
+  Value<String> value,
+  Value<int> rowid,
+});
+
+class $$ShopConfigTableFilterComposer
+    extends Composer<_$AppDatabase, $ShopConfigTable> {
+  $$ShopConfigTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get deleted => $composableBuilder(
+    column: $table.deleted,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get synced => $composableBuilder(
+    column: $table.synced,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get value => $composableBuilder(
+    column: $table.value,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$ShopConfigTableOrderingComposer
+    extends Composer<_$AppDatabase, $ShopConfigTable> {
+  $$ShopConfigTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get deleted => $composableBuilder(
+    column: $table.deleted,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get synced => $composableBuilder(
+    column: $table.synced,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get value => $composableBuilder(
+    column: $table.value,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$ShopConfigTableAnnotationComposer
+    extends Composer<_$AppDatabase, $ShopConfigTable> {
+  $$ShopConfigTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<bool> get deleted =>
+      $composableBuilder(column: $table.deleted, builder: (column) => column);
+
+  GeneratedColumn<bool> get synced =>
+      $composableBuilder(column: $table.synced, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<String> get value =>
+      $composableBuilder(column: $table.value, builder: (column) => column);
+}
+
+class $$ShopConfigTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $ShopConfigTable,
+          ShopConfigData,
+          $$ShopConfigTableFilterComposer,
+          $$ShopConfigTableOrderingComposer,
+          $$ShopConfigTableAnnotationComposer,
+          $$ShopConfigTableCreateCompanionBuilder,
+          $$ShopConfigTableUpdateCompanionBuilder,
+          (
+            ShopConfigData,
+            BaseReferences<_$AppDatabase, $ShopConfigTable, ShopConfigData>,
+          ),
+          ShopConfigData,
+          PrefetchHooks Function()
+        > {
+  $$ShopConfigTableTableManager(_$AppDatabase db, $ShopConfigTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ShopConfigTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$ShopConfigTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$ShopConfigTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<bool> deleted = const Value.absent(),
+                Value<bool> synced = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<String> value = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ShopConfigCompanion(
+                id: id,
+                updatedAt: updatedAt,
+                deleted: deleted,
+                synced: synced,
+                name: name,
+                value: value,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<bool> deleted = const Value.absent(),
+                Value<bool> synced = const Value.absent(),
+                required String name,
+                required String value,
+                Value<int> rowid = const Value.absent(),
+              }) => ShopConfigCompanion.insert(
+                id: id,
+                updatedAt: updatedAt,
+                deleted: deleted,
+                synced: synced,
+                name: name,
+                value: value,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$ShopConfigTable, ShopConfigData>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $ShopConfigTable,
+                    ShopConfigData
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$ShopConfigTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $ShopConfigTable,
+      ShopConfigData,
+      $$ShopConfigTableFilterComposer,
+      $$ShopConfigTableOrderingComposer,
+      $$ShopConfigTableAnnotationComposer,
+      $$ShopConfigTableCreateCompanionBuilder,
+      $$ShopConfigTableUpdateCompanionBuilder,
+      (
+        ShopConfigData,
+        BaseReferences<_$AppDatabase, $ShopConfigTable, ShopConfigData>,
+      ),
+      ShopConfigData,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -14299,4 +16436,8 @@ class $AppDatabaseManager {
       $$CashClosingsTableTableManager(_db, _db.cashClosings);
   $$ExpensesTableTableManager get expenses =>
       $$ExpensesTableTableManager(_db, _db.expenses);
+  $$ItemVoidsTableTableManager get itemVoids =>
+      $$ItemVoidsTableTableManager(_db, _db.itemVoids);
+  $$ShopConfigTableTableManager get shopConfig =>
+      $$ShopConfigTableTableManager(_db, _db.shopConfig);
 }

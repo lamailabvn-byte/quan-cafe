@@ -27,13 +27,15 @@ String newId() => _uuid.v4();
     OrderExtras,
     CashClosings,
     Expenses,
+    ItemVoids,
+    ShopConfig,
   ],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? openConnection());
 
   @override
-  int get schemaVersion => 10;
+  int get schemaVersion => 11;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -62,6 +64,12 @@ class AppDatabase extends _$AppDatabase {
         await m.createTable(expenses);
       }
       if (from < 10) await m.addColumn(shifts, shifts.days);
+      if (from < 11) {
+        await m.addColumn(staff, staff.payMode);
+        await m.addColumn(staff, staff.shiftRate);
+        await m.createTable(itemVoids);
+        await m.createTable(shopConfig);
+      }
       if (from < 7) {
         await m.addColumn(attendance, attendance.paidFrom);
         await m.addColumn(attendance, attendance.editLog);
@@ -87,6 +95,8 @@ class AppDatabase extends _$AppDatabase {
       'order_items',
       'cash_closings',
       'expenses',
+      'item_voids',
+      'shop_config',
     ]) {
       n += await customSelect('SELECT COUNT(*) AS c FROM $t WHERE synced = 0')
           .map((r) => r.read<int>('c'))
@@ -99,6 +109,8 @@ class AppDatabase extends _$AppDatabase {
   /// Giữ cài đặt riêng của máy như máy in, khổ giấy.
   Future<void> resetLocalShopData() => transaction(() async {
     for (final t in const [
+      'item_voids',
+      'shop_config',
       'cash_closings',
       'expenses',
       'order_extras',
@@ -756,6 +768,15 @@ class AppDatabase extends _$AppDatabase {
         }
         final now = DateTime.now();
         await (update(
+          itemVoids,
+        )..where((v) => v.orderId.equals(orderId))).write(
+          ItemVoidsCompanion(
+            deleted: const Value(true),
+            updatedAt: Value(now),
+            synced: const Value(false),
+          ),
+        );
+        await (update(
           orderItems,
         )..where((i) => i.orderId.equals(orderId))).write(
           OrderItemsCompanion(
@@ -802,6 +823,7 @@ class AppDatabase extends _$AppDatabase {
           if (t.actualTableName == table) t,
       },
     );
+    await soft('item_voids');
     await soft('order_items');
     await soft('orders');
     await customStatement('DELETE FROM order_extras');
@@ -848,15 +870,18 @@ class AppDatabase extends _$AppDatabase {
     return (name, price, key);
   }
 
-  /// Thêm món có size / topping. Cùng size + topping thì cộng dồn vào dòng cũ.
+  /// Thêm món (có thể kèm size / topping / ghi chú). Cùng size + topping + ghi chú
+  /// thì cộng dồn vào dòng cũ, khác ghi chú thì tách dòng riêng cho pha chế dễ thấy.
   Future<void> addVariant(
     String orderId,
     Product p, {
     String? size,
     List<Product> toppings = const [],
     int quantity = 1,
+    String? note,
   }) => transaction(() async {
     final (name, price, key) = variantOf(p, size: size, toppings: toppings);
+    final n = (note ?? '').trim();
     final q = select(orderItems)
       ..where(
         (i) =>
@@ -865,7 +890,9 @@ class AppDatabase extends _$AppDatabase {
             i.deleted.equals(false),
       );
     q.where((i) => key == null ? i.variant.isNull() : i.variant.equals(key));
-    final item = (await q.get()).firstOrNull;
+    final item = (await q.get())
+        .where((i) => (i.note ?? '').trim() == n)
+        .firstOrNull;
     final now = DateTime.now();
     if (item == null) {
       await into(orderItems).insert(
@@ -877,6 +904,7 @@ class AppDatabase extends _$AppDatabase {
           unitPrice: price,
           quantity: quantity,
           variant: Value(key),
+          note: Value(n.isEmpty ? null : n),
           updatedAt: Value(now),
         ),
       );
@@ -943,6 +971,108 @@ class AppDatabase extends _$AppDatabase {
         );
         await _recalcOrder(it.orderId);
       });
+
+  /// Bớt / xóa món đã gọi (chỉ người có quyền), lưu lại ai bớt, bớt mấy, lý do.
+  Future<void> reduceLine(
+    String itemId,
+    int newQuantity, {
+    required String reason,
+    String? staffId,
+  }) => transaction(() async {
+    final it = await (select(
+      orderItems,
+    )..where((i) => i.id.equals(itemId))).getSingle();
+    final q = newQuantity < 0 ? 0 : newQuantity;
+    final removed = it.quantity - q;
+    if (removed <= 0) return;
+    final now = DateTime.now();
+    await into(itemVoids).insert(
+      ItemVoidsCompanion.insert(
+        id: newId(),
+        orderId: it.orderId,
+        productName: it.productName,
+        quantity: removed,
+        unitPrice: Value(it.unitPrice),
+        reason: reason.trim(),
+        staffId: Value(staffId),
+        at: now,
+        updatedAt: Value(now),
+      ),
+    );
+    await setLineQuantity(itemId, q);
+  });
+
+  /// Nhật ký bớt món của một đơn (mới nhất trước), kèm tên người bớt.
+  Future<List<(ItemVoid, String)>> voidsOf(String orderId) async {
+    final rows =
+        await (select(itemVoids).join([
+                leftOuterJoin(staff, staff.id.equalsExp(itemVoids.staffId)),
+              ])
+              ..where(
+                itemVoids.orderId.equals(orderId) &
+                    itemVoids.deleted.equals(false),
+              )
+              ..orderBy([OrderingTerm.desc(itemVoids.at)]))
+            .get();
+    return [
+      for (final r in rows)
+        (r.readTable(itemVoids), r.readTableOrNull(staff)?.name ?? '?'),
+    ];
+  }
+
+  /// Số lần bớt món theo đơn trong khoảng thời gian (để đánh dấu ở Lịch sử bán).
+  Future<Map<String, int>> voidCounts(Iterable<String> orderIds) async {
+    final ids = orderIds.toList();
+    if (ids.isEmpty) return {};
+    final out = <String, int>{};
+    for (var i = 0; i < ids.length; i += 500) {
+      final part = ids.sublist(i, (i + 500).clamp(0, ids.length));
+      final rows = await (select(itemVoids)
+            ..where((v) => v.orderId.isIn(part) & v.deleted.equals(false)))
+          .get();
+      for (final v in rows) {
+        out[v.orderId] = (out[v.orderId] ?? 0) + v.quantity;
+      }
+    }
+    return out;
+  }
+
+  // ---------- Cài đặt chung cả quán (đồng bộ) ----------
+  Future<ShopConfigData?> _configRow(String name) =>
+      (select(shopConfig)
+            ..where((c) => c.name.equals(name) & c.deleted.equals(false))
+            ..orderBy([(c) => OrderingTerm.desc(c.updatedAt)])
+            ..limit(1))
+          .getSingleOrNull();
+
+  Future<String?> getConfig(String name) async =>
+      (await _configRow(name))?.value;
+
+  Future<int> configInt(String name, int fallback) async =>
+      int.tryParse(await getConfig(name) ?? '') ?? fallback;
+
+  Future<void> setConfig(String name, String value) async {
+    final cur = await _configRow(name);
+    final now = DateTime.now();
+    if (cur == null) {
+      await into(shopConfig).insert(
+        ShopConfigCompanion.insert(
+          id: newId(),
+          name: name,
+          value: value,
+          updatedAt: Value(now),
+        ),
+      );
+    } else if (cur.value != value) {
+      await (update(shopConfig)..where((c) => c.id.equals(cur.id))).write(
+        ShopConfigCompanion(
+          value: Value(value),
+          updatedAt: Value(now),
+          synced: const Value(false),
+        ),
+      );
+    }
+  }
 
   // ---------- Sổ thu chi ----------
   Future<void> addExpense({
@@ -1376,6 +1506,24 @@ WHERE track_stock = 1
       ),
     );
     return null;
+  }
+
+  /// Cách tính lương: theo giờ ('hour') hoặc theo ca ('shift', kèm lương 1 ca).
+  Future<void> setPayMode(String staffId, String mode, int shiftRate) async {
+    final cur = await (select(
+      staff,
+    )..where((s) => s.id.equals(staffId))).getSingleOrNull();
+    if (cur == null) return;
+    final m = mode == 'shift' ? 'shift' : 'hour';
+    if ((cur.payMode ?? 'hour') == m && cur.shiftRate == shiftRate) return;
+    await (update(staff)..where((s) => s.id.equals(staffId))).write(
+      StaffCompanion(
+        payMode: Value(m),
+        shiftRate: Value(shiftRate),
+        updatedAt: Value(DateTime.now()),
+        synced: const Value(false),
+      ),
+    );
   }
 
   /// Tìm người theo tên đăng nhập (không phân biệt hoa thường).
@@ -1839,6 +1987,7 @@ WHERE track_stock = 1
     final staffNames = {
       for (final st in await select(staff).get()) st.id: st.name,
     };
+    final voids = await voidCounts(ids);
     final res = [
       for (final (o, name) in list)
         // Đơn hủy không có món (bàn mở rồi bỏ, hoặc đã gộp sang bàn khác) thì không hiện.
@@ -1848,6 +1997,7 @@ WHERE track_stock = 1
             name,
             items[o.id] ?? const [],
             cancelledByName: staffNames[o.cancelledBy],
+            voided: voids[o.id] ?? 0,
           ),
     ]..sort((a, b) => b.time.compareTo(a.time));
     return res;
@@ -1886,18 +2036,139 @@ WHERE track_stock = 1
   }
 
   /// Giờ công và tiền công từng nhân viên trong khoảng thời gian (chỉ tính lượt đã ra ca).
+  /// Đánh giá từng lượt chấm công (đã ra ca) trong khoảng: ca nào, trễ / về sớm bao nhiêu,
+  /// có được tròn ca không, giờ và số ca được tính.
+  Future<Map<String, SessionEval>> sessionEvals(
+    DateTime from,
+    DateTime to,
+  ) async {
+    final rows = await watchAttendance(from, to).first;
+    final late = await configInt('late_minutes', 5);
+    final round = await configInt('round_minutes', 15);
+    final all = await select(shifts).get();
+    final byId = {for (final s in all) s.id: s};
+    final live = all.where((s) => !s.deleted).toList();
+    final regs =
+        await (select(shiftRegistrations)..where(
+              (r) =>
+                  r.deleted.equals(false) &
+                  r.workDate.isBiggerOrEqualValue(
+                    dayOnly(from).subtract(const Duration(days: 1)),
+                  ) &
+                  r.workDate.isSmallerThanValue(to),
+            ))
+            .get();
+    final regMap = <String, List<Shift>>{};
+    for (final r in regs) {
+      final sh = byId[r.shiftId];
+      if (sh == null) continue;
+      (regMap['${r.staffId}|${dayOnly(r.workDate)}'] ??= []).add(sh);
+    }
+    final out = <String, SessionEval>{};
+    for (final (a, _) in rows) {
+      if (a.checkOut == null) continue;
+      final day = dayOnly(a.checkIn);
+      out[a.id] = evaluateSession(
+        a,
+        registered: [
+          ...?regMap['${a.staffId}|$day'],
+          if (a.shiftId != null && byId[a.shiftId] != null) byId[a.shiftId]!,
+        ],
+        dayShifts: [
+          for (final s in live)
+            if (shiftOnDay(s, day)) s,
+        ],
+        lateMinutes: late,
+        roundMinutes: round,
+      );
+    }
+    return out;
+  }
+
+  /// Một lượt chấm công so với ca: ca đăng ký trong ngày (trùng giờ làm), không có thì ca
+  /// gần giờ vào nhất (lệch không quá 3 tiếng). Trễ / về sớm trong [roundMinutes] phút
+  /// thì vẫn tính đủ giờ của ca (tròn ca); trễ quá [lateMinutes] phút thì đếm là đi trễ.
+  static SessionEval evaluateSession(
+    AttendanceData a, {
+    required List<Shift> registered,
+    required List<Shift> dayShifts,
+    int lateMinutes = 5,
+    int roundMinutes = 15,
+  }) {
+    final ci = a.checkIn;
+    final co = a.checkOut ?? ci;
+    final actual = workedHours(a, co);
+    final day = dayOnly(ci);
+    (DateTime, DateTime) span(Shift s) {
+      final st = atTime(day, s.startTime);
+      var en = atTime(day, s.endTime);
+      if (!en.isAfter(st)) en = en.add(const Duration(days: 1)); // ca qua đêm
+      return (st, en);
+    }
+
+    final seen = <String>{};
+    final reg = [
+      for (final s in registered)
+        if (seen.add(s.id)) s,
+    ];
+    var picked = [
+      for (final s in reg)
+        if (span(s).$1.isBefore(co) && span(s).$2.isAfter(ci)) s,
+    ];
+    if (picked.isEmpty) {
+      Shift? best;
+      var bestGap = const Duration(hours: 3, minutes: 1);
+      for (final s in [...reg, ...dayShifts]) {
+        final gap = span(s).$1.difference(ci).abs();
+        if (gap < bestGap) {
+          best = s;
+          bestGap = gap;
+        }
+      }
+      if (best != null) picked = [best];
+    }
+    if (picked.isEmpty) {
+      return SessionEval(hours: actual, extraHours: actual);
+    }
+    picked.sort((x, y) => span(x).$1.compareTo(span(y).$1));
+    final start = span(picked.first).$1;
+    final end = span(picked.last).$2;
+    final shiftHours = picked.fold<double>(
+      0,
+      (t, s) => t + hoursBetween(span(s).$1, span(s).$2),
+    );
+    final lateM = ci.isAfter(start) ? ci.difference(start).inMinutes : 0;
+    final earlyM = co.isBefore(end) ? end.difference(co).inMinutes : 0;
+    final full = lateM <= roundMinutes && earlyM <= roundMinutes;
+    final hours = full ? (actual > shiftHours ? actual : shiftHours) : actual;
+    final units = full
+        ? picked.length.toDouble()
+        : (shiftHours <= 0
+              ? 0.0
+              : (actual > shiftHours ? shiftHours : actual) /
+                    shiftHours *
+                    picked.length);
+    return SessionEval(
+      shifts: picked,
+      hours: hours,
+      shiftUnits: units,
+      extraHours: hours > shiftHours ? hours - shiftHours : 0,
+      lateMinutes: lateM,
+      earlyMinutes: earlyM,
+      late: lateM > lateMinutes,
+      early: earlyM > lateMinutes,
+      rounded: full && (lateM > 0 || earlyM > 0),
+    );
+  }
+
   Future<List<StaffHours>> staffHours(DateTime from, DateTime to) async {
     final rows = await watchAttendance(from, to).first;
+    final evals = await sessionEvals(from, to);
     final map = <String, StaffHours>{};
     for (final (a, s) in rows) {
-      if (a.checkOut == null) continue;
-      final h = workedHours(a, a.checkOut!);
-      final cur = map[s.id];
-      map[s.id] = StaffHours(
-        s,
-        (cur?.hours ?? 0) + h,
-        (cur?.sessions ?? 0) + 1,
-      );
+      final e = evals[a.id];
+      if (e == null) continue;
+      (map[s.id] ??= StaffHours(s)).add(e);
     }
     return map.values.toList()
       ..sort((a, b) => a.staff.name.compareTo(b.staff.name));
@@ -1941,11 +2212,67 @@ class SalesReport {
 }
 
 class StaffHours {
-  const StaffHours(this.staff, this.hours, this.sessions);
+  StaffHours(this.staff);
   final StaffData staff;
+  double hours = 0;
+  int sessions = 0;
+
+  /// Số ca (có thể lẻ nếu thiếu giờ quá mức tròn ca).
+  double shiftUnits = 0;
+
+  /// Giờ ngoài ca (không khớp ca nào, hoặc làm thêm sau ca): tính theo lương giờ.
+  double extraHours = 0;
+  int lateCount = 0;
+  int lateMinutes = 0;
+  int earlyCount = 0;
+  int earlyMinutes = 0;
+
+  bool get byShift => staff.payMode == 'shift';
+
+  void add(SessionEval e) {
+    sessions++;
+    hours += e.hours;
+    shiftUnits += e.shiftUnits;
+    extraHours += e.extraHours;
+    if (e.late) {
+      lateCount++;
+      lateMinutes += e.lateMinutes;
+    }
+    if (e.early) {
+      earlyCount++;
+      earlyMinutes += e.earlyMinutes;
+    }
+  }
+
+  int get pay => byShift
+      ? (shiftUnits * staff.shiftRate + extraHours * staff.hourlyRate).round()
+      : (hours * staff.hourlyRate).round();
+}
+
+/// Kết quả so một lượt chấm công với ca làm.
+class SessionEval {
+  const SessionEval({
+    this.shifts = const [],
+    required this.hours,
+    this.shiftUnits = 0,
+    this.extraHours = 0,
+    this.lateMinutes = 0,
+    this.earlyMinutes = 0,
+    this.late = false,
+    this.early = false,
+    this.rounded = false,
+  });
+  final List<Shift> shifts;
   final double hours;
-  final int sessions;
-  int get pay => (hours * staff.hourlyRate).round();
+  final double shiftUnits;
+  final double extraHours;
+  final int lateMinutes;
+  final int earlyMinutes;
+  final bool late;
+  final bool early;
+
+  /// Trễ / về sớm nhưng trong mức cho phép nên vẫn tính đủ ca.
+  final bool rounded;
 }
 
 class CheckoutLine {
@@ -2006,8 +2333,17 @@ class CashRow {
 }
 
 class SaleRecord {
-  SaleRecord(this.order, this.staffName, this.items, {this.cancelledByName});
+  SaleRecord(
+    this.order,
+    this.staffName,
+    this.items, {
+    this.cancelledByName,
+    this.voided = 0,
+  });
   final Order order;
+
+  /// Số món đã bị bớt / xóa khỏi đơn (có lý do, xem trong chi tiết).
+  final int voided;
   final String? cancelledByName;
   final String staffName;
   final List<OrderItem> items;

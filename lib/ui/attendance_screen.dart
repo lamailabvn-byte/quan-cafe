@@ -384,18 +384,25 @@ class _MonthlyHoursViewState extends State<MonthlyHoursView> {
           ),
         ),
         Expanded(
-          child: FutureBuilder<(List<StaffHours>, List<(AttendanceData, StaffData)>)>(
+          child: FutureBuilder<
+            (
+              List<StaffHours>,
+              List<(AttendanceData, StaffData)>,
+              Map<String, SessionEval>,
+            )
+          >(
             future: () async {
               final h = await db.staffHours(_month, nextMonth(_month));
               final rows = await db
                   .watchAttendance(_month, nextMonth(_month))
                   .first;
-              return (h, rows);
+              final ev = await db.sessionEvals(_month, nextMonth(_month));
+              return (h, rows, ev);
             }(),
             builder: (context, snap) {
               if (!snap.hasData)
                 return const Center(child: CircularProgressIndicator());
-              var (hours, rows) = snap.data!;
+              var (hours, rows, _) = snap.data!;
               if (widget.staffId != null) {
                 hours = hours
                     .where((h) => h.staff.id == widget.staffId)
@@ -404,6 +411,7 @@ class _MonthlyHoursViewState extends State<MonthlyHoursView> {
               }
               final totalPay = hours.fold<int>(0, (s, h) => s + h.pay);
               final totalHours = hours.fold<double>(0, (s, h) => s + h.hours);
+              final evals = snap.data!.$3;
               return ListView(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                 children: [
@@ -445,10 +453,8 @@ class _MonthlyHoursViewState extends State<MonthlyHoursView> {
                             h.staff.name,
                             style: const TextStyle(fontWeight: FontWeight.w600),
                           ),
-                          subtitle: Text(
-                            '${h.sessions} lượt · ${fmtHours(h.hours)}'
-                            '${h.staff.hourlyRate > 0 ? ' × ${formatMoney(h.staff.hourlyRate)}đ/giờ' : ''}',
-                          ),
+                          subtitle: Text(staffHoursLine(h)),
+                          isThreeLine: h.lateCount > 0 || h.earlyCount > 0,
                           trailing: Text(
                             '${formatMoney(h.pay)}đ',
                             style: const TextStyle(
@@ -472,12 +478,22 @@ class _MonthlyHoursViewState extends State<MonthlyHoursView> {
                           ),
                           title: Text(fmtDate(a.checkIn)),
                           subtitle: Text(
-                            '${fmtTime(a.checkIn)} - ${a.checkOut == null ? 'chưa ra ca' : fmtTime(a.checkOut!)}',
+                            '${fmtTime(a.checkIn)} - ${a.checkOut == null ? 'chưa ra ca' : fmtTime(a.checkOut!)}'
+                            '${sessionNote(evals[a.id])}',
+                            style: TextStyle(
+                              color: (evals[a.id]?.late ?? false) ||
+                                      (evals[a.id]?.early ?? false)
+                                  ? AppColors.danger
+                                  : null,
+                            ),
                           ),
                           trailing: Text(
                             a.checkOut == null
                                 ? '-'
-                                : fmtHours(workedHours(a, a.checkOut!)),
+                                : fmtHours(
+                                    evals[a.id]?.hours ??
+                                        workedHours(a, a.checkOut!),
+                                  ),
                             style: const TextStyle(fontWeight: FontWeight.bold),
                           ),
                         ),
@@ -631,4 +647,32 @@ Future<void> editAttendanceDialog(
       },
     ),
   );
+}
+
+/// Một dòng tóm tắt giờ công tháng của nhân viên: lượt, giờ / ca, đi trễ, về sớm.
+String staffHoursLine(StaffHours h) {
+  final st = h.staff;
+  final pay = h.byShift
+      ? '${fmtShifts(h.shiftUnits)} ca'
+            '${st.shiftRate > 0 ? ' × ${formatMoney(st.shiftRate)}đ/ca' : ''}'
+            '${h.extraHours > 0.01 ? ' + ${fmtHours(h.extraHours)} ngoài ca' : ''}'
+      : '${fmtHours(h.hours)}'
+            '${st.hourlyRate > 0 ? ' × ${formatMoney(st.hourlyRate)}đ/giờ' : ''}';
+  final late = [
+    if (h.lateCount > 0) 'Trễ ${h.lateCount} lần (${h.lateMinutes} phút)',
+    if (h.earlyCount > 0) 'Về sớm ${h.earlyCount} lần (${h.earlyMinutes} phút)',
+  ].join(' · ');
+  return '${h.sessions} lượt · $pay${late.isEmpty ? '' : '\n$late'}';
+}
+
+/// Ghi chú cho một lượt chấm công: ca nào, trễ / về sớm, tròn ca.
+String sessionNote(SessionEval? e) {
+  if (e == null) return '';
+  final parts = [
+    if (e.shifts.isNotEmpty) e.shifts.map((s) => s.name).join(' + '),
+    if (e.late) 'trễ ${e.lateMinutes} phút',
+    if (e.early) 'về sớm ${e.earlyMinutes} phút',
+    if (e.rounded) 'tính tròn ca',
+  ];
+  return parts.isEmpty ? '' : '\n${parts.join(' · ')}';
 }

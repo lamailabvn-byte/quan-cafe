@@ -411,7 +411,7 @@ class PosBill extends StatelessWidget {
                       endIndent: 12,
                       color: PosColors.line,
                     ),
-                    itemBuilder: (context, i) => _row(db, items[i]),
+                    itemBuilder: (context, i) => _row(context, db, items[i]),
                   ),
           ),
           Container(
@@ -576,8 +576,8 @@ class PosBill extends StatelessWidget {
         ),
       );
 
-  Widget _row(AppDatabase db, OrderItem it) {
-    Future<void> setQty(int q) => db.setLineQuantity(it.id, q);
+  Widget _row(BuildContext context, AppDatabase db, OrderItem it) {
+    Future<void> setQty(int q) => changeLineQtyAction(context, it, q);
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 10, 8),

@@ -466,12 +466,14 @@ Future<void> printProvisionalAction(BuildContext context, Order order) async {
   final messenger = ScaffoldMessenger.of(context);
   final printer = PrinterService(db);
   try {
-    if (!printer.supported) {
-      throw UnsupportedError('Máy này không in được, hãy in ở máy tính tiền');
+    if (!await printer.ready()) {
+      throw StateError('Máy này chưa chọn máy in (Cài đặt > Máy in)');
     }
-    await printer.printReceipt(order.id, provisional: true);
+    final r = await printer.printReceipt(order.id, provisional: true);
     messenger.showSnackBar(
-      const SnackBar(content: Text('Đã in phiếu tạm tính')),
+      SnackBar(
+        content: Text(r == 'Đã in' ? 'Đã in phiếu tạm tính' : r),
+      ),
     );
   } catch (e) {
     messenger.showSnackBar(SnackBar(content: Text('Không in được: $e')));
@@ -487,10 +489,10 @@ Future<void> printLabelsAction(
   final db = context.read<AppDatabase>();
   final messenger = ScaffoldMessenger.of(context);
   final printer = PrinterService(db);
-  if (!printer.supported) {
+  if (!await printer.ready()) {
     messenger.showSnackBar(
       const SnackBar(
-        content: Text('Máy này không in được, hãy in ở máy tính tiền'),
+        content: Text('Máy này chưa chọn máy in (Cài đặt > Máy in)'),
       ),
     );
     return;
@@ -563,12 +565,17 @@ Future<void> printLabelsAction(
         ),
   ];
   try {
-    await printer.printCupLabels(labels);
-    if (receipt) await printer.printReceipt(order.id, provisional: true);
+    var r = await printer.printCupLabels(labels);
+    if (receipt) {
+      final r2 = await printer.printReceipt(order.id, provisional: true);
+      if (r.isEmpty || r == 'Đã in') r = r2;
+    }
     messenger.showSnackBar(
       SnackBar(
         content: Text(
-          'Đã in ${labels.length} tem${receipt ? ' và phiếu tạm tính' : ''}',
+          r.isEmpty || r == 'Đã in'
+              ? 'Đã in ${labels.length} tem${receipt ? ' và phiếu tạm tính' : ''}'
+              : r,
         ),
       ),
     );
@@ -768,8 +775,8 @@ class _ToppingChips extends StatelessWidget {
 
 bool isTakeawayOrder(Order o) => (o.tableLabel ?? '').startsWith('Mang về');
 
-/// Bấm một món trong thực đơn: hỏi kho, rồi với đơn mang về có size thì hỏi size + topping.
-/// Uống tại chỗ thêm thẳng (giá tại chỗ), topping thêm sau qua "Ghi chú / topping".
+/// Bấm một món trong thực đơn: hỏi kho, rồi luôn hiện hộp xác nhận (số lượng, ghi chú,
+/// size + topping với đơn mang về). Chỉ khi bấm "Thêm vào bàn" món mới vào đơn.
 Future<void> pickProductAction(
   BuildContext context,
   Order order,
@@ -778,42 +785,62 @@ Future<void> pickProductAction(
 ) async {
   final db = context.read<AppDatabase>();
   if (!await confirmLowStock(context, p, alreadyInOrder)) return;
-  final hasSize = p.priceM != null || p.priceL != null;
-  if (!isTakeawayOrder(order) || !hasSize) {
-    await db.addItem(order.id, p);
-    return;
-  }
-  final tops = await db.toppings();
+  final tops = p.isTopping ? <Product>[] : await db.toppings();
   if (!context.mounted) return;
-  final pick = await showSizeDialog(context, p, tops);
+  final pick = await showAddDialog(
+    context,
+    p,
+    tops,
+    takeaway: isTakeawayOrder(order),
+    tableLabel: order.tableLabel,
+  );
   if (pick == null) return;
   await db.addVariant(
     order.id,
     p,
-    size: pick.$1,
-    toppings: tops.where((t) => pick.$2.contains(t.id)).toList(),
-    quantity: pick.$3,
+    size: pick.size,
+    toppings: tops.where((t) => pick.toppings.contains(t.id)).toList(),
+    quantity: pick.quantity,
+    note: pick.note,
   );
 }
 
-/// Hộp chọn size M/L + topping + số ly. Trả về (size, id topping, số ly).
-Future<(String, Set<String>, int)?> showSizeDialog(
+/// Kết quả hộp xác nhận thêm món.
+class AddPick {
+  const AddPick(this.size, this.toppings, this.quantity, this.note);
+  final String? size;
+  final Set<String> toppings;
+  final int quantity;
+  final String note;
+}
+
+/// Hộp xác nhận thêm món: tên, giá, số lượng, ghi chú nhanh; đơn mang về có size M/L.
+Future<AddPick?> showAddDialog(
   BuildContext context,
   Product p,
-  List<Product> tops,
-) {
-  var size = p.priceM != null ? 'M' : 'L';
+  List<Product> tops, {
+  bool takeaway = false,
+  String? tableLabel,
+}) {
+  final hasSize = takeaway && (p.priceM != null || p.priceL != null);
+  String? size = hasSize ? (p.priceM != null ? 'M' : 'L') : null;
   final chosen = <String>{};
+  final notes = <String>[];
+  final other = TextEditingController();
   var qty = 1;
-  return showDialog<(String, Set<String>, int)>(
+  return showDialog<AddPick>(
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setState) {
-        final (_, price, _) = AppDatabase.variantOf(
+        final (name, price, _) = AppDatabase.variantOf(
           p,
           size: size,
           toppings: tops.where((t) => chosen.contains(t.id)).toList(),
         );
+        String note() => [
+          ...notes,
+          if (other.text.trim().isNotEmpty) other.text.trim(),
+        ].join(', ');
         Widget sizeBtn(String s, int? v) => Expanded(
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -840,20 +867,98 @@ Future<(String, Set<String>, int)?> showSizeDialog(
             ),
           ),
         );
+        final noteChoices = [
+          for (final n in quickNotes)
+            if (n != 'Mang về' || !takeaway) n,
+        ];
         return AlertDialog(
-          title: Text('Mang về: ${p.name}'),
+          title: Text(
+            takeaway
+                ? 'Mang về: ${p.name}'
+                : 'Thêm vào ${tableLabel ?? 'bàn'}',
+          ),
           content: SizedBox(
-            width: 440,
+            width: 460,
             child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFEAF0FC),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: const Color(0xFF0F2C78),
+                        width: 2,
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            name,
+                            style: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          '${formatMoney(price)}đ',
+                          style: const TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFF163A96),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (hasSize) ...[
+                    const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        sizeBtn('M', p.priceM),
+                        sizeBtn('L', p.priceL),
+                      ],
+                    ),
+                  ],
+                  const SizedBox(height: 14),
                   Row(
-                    children: [sizeBtn('M', p.priceM), sizeBtn('L', p.priceL)],
+                    children: [
+                      const Text(
+                        'Số lượng',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const Spacer(),
+                      IconButton.filledTonal(
+                        onPressed: qty > 1 ? () => setState(() => qty--) : null,
+                        icon: const Icon(Icons.remove),
+                      ),
+                      SizedBox(
+                        width: 44,
+                        child: Text(
+                          '$qty',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                      IconButton.filledTonal(
+                        onPressed: () => setState(() => qty++),
+                        icon: const Icon(Icons.add),
+                      ),
+                    ],
                   ),
                   if (tops.isNotEmpty) ...[
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 14),
                     const Text(
                       'Topping',
                       style: TextStyle(fontWeight: FontWeight.w700),
@@ -865,31 +970,34 @@ Future<(String, Set<String>, int)?> showSizeDialog(
                       onChanged: () => setState(() {}),
                     ),
                   ],
-                  const SizedBox(height: 16),
-                  Row(
+                  const SizedBox(height: 14),
+                  const Text(
+                    'Ghi chú',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
                     children: [
-                      const Text('Số ly', style: TextStyle(fontSize: 16)),
-                      const Spacer(),
-                      IconButton.filledTonal(
-                        onPressed: qty > 1 ? () => setState(() => qty--) : null,
-                        icon: const Icon(Icons.remove),
-                      ),
-                      SizedBox(
-                        width: 40,
-                        child: Text(
-                          '$qty',
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.bold,
+                      for (final n in noteChoices)
+                        FilterChip(
+                          label: Text(n),
+                          selected: notes.contains(n),
+                          onSelected: (on) => setState(
+                            () => on ? notes.add(n) : notes.remove(n),
                           ),
                         ),
-                      ),
-                      IconButton.filledTonal(
-                        onPressed: () => setState(() => qty++),
-                        icon: const Icon(Icons.add),
-                      ),
                     ],
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: other,
+                    onChanged: (_) => setState(() {}),
+                    decoration: const InputDecoration(
+                      labelText: 'Ghi chú khác',
+                      isDense: true,
+                    ),
                   ),
                 ],
               ),
@@ -898,16 +1006,196 @@ Future<(String, Set<String>, int)?> showSizeDialog(
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Hủy'),
+              child: const Text('Không thêm'),
             ),
             FilledButton.icon(
-              onPressed: () => Navigator.pop(ctx, (size, chosen, qty)),
+              onPressed: () =>
+                  Navigator.pop(ctx, AddPick(size, chosen, qty, note())),
               icon: const Icon(Icons.add_shopping_cart),
-              label: Text('Thêm  ${formatMoney(price * qty)}đ'),
+              label: Text('Thêm vào bàn  ${formatMoney(price * qty)}đ'),
             ),
           ],
         );
       },
     ),
   );
+}
+
+/// Bấm +/− trên một dòng món đã gọi.
+/// Thêm: hỏi xác nhận. Bớt / xóa: chỉ người có quyền (Admin, chủ quán) và phải ghi lý do.
+Future<void> changeLineQtyAction(
+  BuildContext context,
+  OrderItem it,
+  int quantity,
+) async {
+  final db = context.read<AppDatabase>();
+  if (quantity > it.quantity) {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Thêm món?'),
+        content: Text(
+          'Thêm ${quantity - it.quantity} × ${it.productName} '
+          '(${formatMoney(it.unitPrice)}đ)?\n'
+          'Món đã thêm thì nhân viên không bớt được.',
+          style: const TextStyle(fontSize: 16),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Không'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Thêm'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) await db.setLineQuantity(it.id, quantity);
+    return;
+  }
+  await reduceLineAction(context, it);
+}
+
+/// Bớt / xóa món đã gọi: chọn số món bớt + lý do. Lưu lại trong Lịch sử bán.
+Future<void> reduceLineAction(BuildContext context, OrderItem it) async {
+  final db = context.read<AppDatabase>();
+  final auth = context.read<AuthService>();
+  if (!auth.can(Permission.cancelOrder)) {
+    noPermission(context, 'bớt / xóa món đã gọi');
+    return;
+  }
+  final r = await showDialog<(int, String)>(
+    context: context,
+    builder: (_) => _VoidDialog(item: it),
+  );
+  if (r == null) return;
+  await db.reduceLine(
+    it.id,
+    it.quantity - r.$1,
+    reason: r.$2,
+    staffId: auth.current?.id,
+  );
+}
+
+class _VoidDialog extends StatefulWidget {
+  const _VoidDialog({required this.item});
+  final OrderItem item;
+
+  @override
+  State<_VoidDialog> createState() => _VoidDialogState();
+}
+
+class _VoidDialogState extends State<_VoidDialog> {
+  static const presets = [
+    'Gọi nhầm món',
+    'Khách đổi ý',
+    'Hết món',
+    'Nhập trùng',
+    'Làm hỏng / đổ',
+  ];
+  String? _preset;
+  final _other = TextEditingController();
+  int _n = 1;
+
+  String get _reason => [
+    _preset,
+    _other.text.trim(),
+  ].whereType<String>().where((s) => s.isNotEmpty).join(' - ');
+
+  @override
+  Widget build(BuildContext context) {
+    final it = widget.item;
+    final all = _n >= it.quantity;
+    return AlertDialog(
+      icon: const Icon(Icons.remove_circle, color: AppColors.danger, size: 36),
+      title: Text('Bớt món: ${it.productName}'),
+      content: SizedBox(
+        width: 440,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Đang có ${it.quantity} món. Người bớt và lý do được lưu lại.'),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  const Text(
+                    'Số món bớt',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                  ),
+                  const Spacer(),
+                  IconButton.filledTonal(
+                    onPressed: _n > 1 ? () => setState(() => _n--) : null,
+                    icon: const Icon(Icons.remove),
+                  ),
+                  SizedBox(
+                    width: 44,
+                    child: Text(
+                      '$_n',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                  IconButton.filledTonal(
+                    onPressed: _n < it.quantity
+                        ? () => setState(() => _n++)
+                        : null,
+                    icon: const Icon(Icons.add),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'Lý do (bắt buộc)',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final p in presets)
+                    ChoiceChip(
+                      label: Text(p),
+                      selected: _preset == p,
+                      showCheckmark: false,
+                      onSelected: (_) =>
+                          setState(() => _preset = _preset == p ? null : p),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _other,
+                decoration: const InputDecoration(
+                  labelText: 'Ghi thêm lý do',
+                  isDense: true,
+                ),
+                onChanged: (_) => setState(() {}),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Không bớt'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+          onPressed: _reason.isEmpty
+              ? null
+              : () => Navigator.pop(context, (_n, _reason)),
+          child: Text(all ? 'Xóa món này' : 'Bớt $_n món'),
+        ),
+      ],
+    );
+  }
 }

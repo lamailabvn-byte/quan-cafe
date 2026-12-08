@@ -6,7 +6,7 @@ import '../auth/auth_service.dart';
 import '../data/database.dart';
 import '../printing/money.dart';
 import '../sync/sync_service.dart';
-import 'attendance_screen.dart' show MonthlyHoursView;
+import 'attendance_screen.dart' show MonthlyHoursView, staffHoursLine;
 
 /// Quản trị nhân sự: Admin tạo tài khoản (tên + mã PIN) cho chủ quán và nhân viên,
 /// phân quyền từng người, cho nghỉ / đi làm lại, xem giờ công.
@@ -173,7 +173,10 @@ class _StaffCard extends StatelessWidget {
           [
             roleLabel(s.role),
             if ((s.username ?? '').isNotEmpty) '@${s.username}',
-            if (s.hourlyRate > 0) '${formatMoney(s.hourlyRate)}đ/giờ',
+            if (s.payMode == 'shift')
+              s.shiftRate > 0 ? '${formatMoney(s.shiftRate)}đ/ca' : 'theo ca'
+            else if (s.hourlyRate > 0)
+              '${formatMoney(s.hourlyRate)}đ/giờ',
             if (s.phone != null && s.phone!.isNotEmpty) s.phone!,
             if (custom) 'quyền riêng',
           ].join(' · '),
@@ -287,11 +290,18 @@ class StaffDetailScreen extends StatelessWidget {
                     ListTile(
                       leading: const Icon(Icons.payments_outlined),
                       title: Text(
-                        s.hourlyRate > 0
+                        s.payMode == 'shift'
+                            ? '${formatMoney(s.shiftRate)}đ/ca'
+                                  '${s.hourlyRate > 0 ? ' · ngoài ca ${formatMoney(s.hourlyRate)}đ/giờ' : ''}'
+                            : s.hourlyRate > 0
                             ? '${formatMoney(s.hourlyRate)}đ/giờ'
                             : 'Chưa đặt',
                       ),
-                      subtitle: const Text('Lương theo giờ'),
+                      subtitle: Text(
+                        s.payMode == 'shift'
+                            ? 'Lương theo ca'
+                            : 'Lương theo giờ',
+                      ),
                     ),
                     _MonthHours(staff: s),
                   ],
@@ -415,8 +425,8 @@ class _MonthHours extends StatelessWidget {
           title: Text(
             h == null
                 ? 'Chưa có giờ công'
-                : '${h.hours.toStringAsFixed(1)} giờ · ${h.sessions} ca'
-                      '${staff.hourlyRate > 0 ? ' · ~${formatMoney(h.pay)}đ' : ''}',
+                : '${staffHoursLine(h)}'
+                      '${h.pay > 0 ? '\nLương tạm tính ~${formatMoney(h.pay)}đ' : ''}',
           ),
           subtitle: Text('Giờ công tháng ${now.month}/${now.year}'),
         );
@@ -540,6 +550,12 @@ Future<void> showStaffDialog(BuildContext context, {StaffData? staff}) {
         ? ''
         : staff.hourlyRate.toString(),
   );
+  final shiftRate = TextEditingController(
+    text: staff == null || staff.shiftRate == 0
+        ? ''
+        : staff.shiftRate.toString(),
+  );
+  var payMode = staff?.payMode == 'shift' ? 'shift' : 'hour';
   final pin = TextEditingController();
   final username = TextEditingController(text: staff?.username);
   final password = TextEditingController();
@@ -581,12 +597,46 @@ Future<void> showStaffDialog(BuildContext context, {StaffData? staff}) {
                     ),
                   ),
                   const SizedBox(height: 12),
+                  const Text(
+                    'Cách tính lương',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 6),
+                  SegmentedButton<String>(
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(value: 'hour', label: Text('Theo giờ')),
+                      ButtonSegment(value: 'shift', label: Text('Theo ca')),
+                    ],
+                    selected: {payMode},
+                    onSelectionChanged: (v) =>
+                        setState(() => payMode = v.first),
+                  ),
+                  const SizedBox(height: 12),
+                  if (payMode == 'shift') ...[
+                    TextFormField(
+                      controller: shiftRate,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [
+                        FilteringTextInputFormatter.digitsOnly,
+                      ],
+                      decoration: const InputDecoration(
+                        labelText: 'Lương 1 ca (đ)',
+                        helperText:
+                            'Đủ ca (kể cả trễ trong mức tròn ca) được trọn lương ca',
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
                   TextFormField(
                     controller: rate,
                     keyboardType: TextInputType.number,
                     inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       labelText: 'Lương theo giờ (đ)',
+                      helperText: payMode == 'shift'
+                          ? 'Dùng cho giờ làm ngoài ca, làm thêm'
+                          : null,
                     ),
                   ),
                   if (!isAdminRow) ...[
@@ -764,6 +814,11 @@ Future<void> showStaffDialog(BuildContext context, {StaffData? staff}) {
                   username: u,
                   password: password.text,
                 );
+                await db.setPayMode(
+                  created.id,
+                  payMode,
+                  int.tryParse(shiftRate.text) ?? 0,
+                );
                 if (permText.isNotEmpty) {
                   await db.updateStaff(
                     created.id,
@@ -793,6 +848,11 @@ Future<void> showStaffDialog(BuildContext context, {StaffData? staff}) {
                   setState(() => error = err);
                   return;
                 }
+                await db.setPayMode(
+                  staff.id,
+                  payMode,
+                  int.tryParse(shiftRate.text) ?? 0,
+                );
               }
               await auth.refreshCurrent();
               if (ctx.mounted) Navigator.pop(ctx);

@@ -98,6 +98,24 @@ class SyncService extends ChangeNotifier {
     });
   }
 
+  /// Kết nối Supabase (null khi chưa cấu hình / đang chạy thử).
+  SupabaseClient? get client => _client;
+
+  /// Đồng bộ ngay và chờ xong (đợi lượt đang chạy xong trước). Dùng trước khi gửi lệnh in.
+  Future<void> syncAndWait({
+    Duration timeout = const Duration(seconds: 12),
+  }) async {
+    final end = DateTime.now().add(timeout);
+    while (_running && DateTime.now().isBefore(end)) {
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+    }
+    if (_running) return;
+    await syncNow().timeout(
+      end.difference(DateTime.now()) + const Duration(seconds: 1),
+      onTimeout: () {},
+    );
+  }
+
   bool get configured => supabaseConfigured;
   bool get running => _running;
   SupabaseClient? get _client {

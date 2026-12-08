@@ -12,6 +12,7 @@ import '../data/database.dart';
 import '../update/update_service.dart';
 import '../printing/printer_service.dart';
 import '../sync/sync_service.dart';
+import '../sync/print_relay.dart';
 import 'common.dart';
 
 /// Cài đặt quán và máy in hóa đơn.
@@ -38,6 +39,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   String? _printer;
   String _paper = '58';
   bool _drawer = false;
+  bool _dark = true;
+  bool _printHost = false;
   String _labelPrinter = '';
   String _labelMode = 'tspl';
   String _labelSize = '40x30';
@@ -68,6 +71,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _printer = s['printer_name'];
       _paper = s['paper_width'] ?? '58';
       _drawer = s['open_drawer'] == '1';
+      _dark = s['print_dark'] != '0';
+      _printHost = s['print_host'] == '1';
       _labelPrinter = s['label_printer_name'] ?? '';
       _labelMode = s['label_mode'] ?? 'tspl';
       _labelSize = '${s['label_width'] ?? '40'}x${s['label_height'] ?? '30'}';
@@ -83,6 +88,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _save() async {
     final db = context.read<AppDatabase>();
     final alert = context.read<StockAlert?>();
+    final relay = context.read<PrintRelay?>();
     await db.setSetting('shop_name', _name.text.trim());
     await db.setSetting('shop_address', _address.text.trim());
     await db.setSetting('shop_phone', _phone.text.trim());
@@ -96,6 +102,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     await db.setSetting('printer_name', _printer ?? '');
     await db.setSetting('paper_width', _paper);
     await db.setSetting('open_drawer', _drawer ? '1' : '0');
+    await db.setSetting('print_dark', _dark ? '1' : '0');
+    await db.setSetting('print_host', _printHost ? '1' : '0');
+    await relay?.refresh();
     await db.setSetting('label_printer_name', _labelPrinter);
     await db.setSetting('label_mode', _labelMode);
     final size = _labelSize.split('x');
@@ -131,6 +140,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final m = ScaffoldMessenger.of(context);
     await _save();
     try {
+      if ((_printer ?? '').isEmpty && await _ps.ready()) {
+        final r = await _ps.printTestRemote();
+        m.showSnackBar(SnackBar(content: Text(r)));
+        return;
+      }
       await _ps.printTest();
       m.showSnackBar(const SnackBar(content: Text('Đã gửi lệnh in thử')));
     } catch (e) {
@@ -147,6 +161,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
     } catch (e) {
       m.showSnackBar(SnackBar(content: Text('Lỗi: $e')));
     }
+  }
+
+  String _relayStatus() {
+    final r = context.watch<PrintRelay?>();
+    if (r == null || !_printHost) return '';
+    if (r.lastError != null) return '\nLần in giúp gần nhất bị lỗi: ${r.lastError}';
+    if (r.printed > 0) return '\nĐã in giúp ${r.printed} lệnh từ lúc mở app.';
+    return '';
   }
 
   Future<void> _refreshPrinters() async {
@@ -277,16 +299,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 8),
                   child: Text(
-                    'Thiết bị này không in trực tiếp được. Hóa đơn được in ở máy tính tiền.',
+                    'Thiết bị này không in trực tiếp được. Bấm In thì lệnh tự gửi sang máy tính tiền.',
                   ),
                 )
               else ...[
                 DropdownButtonFormField<String>(
-                  initialValue: (_printer?.isEmpty ?? true) ? null : _printer,
+                  initialValue: (_printer?.isEmpty ?? true) ? '' : _printer,
                   decoration: const InputDecoration(
                     labelText: 'Chọn máy in hóa đơn',
                   ),
                   items: [
+                    const DropdownMenuItem(
+                      value: '',
+                      child: Text('Không có (gửi lệnh in sang máy tính tiền)'),
+                    ),
                     for (final e in printerItems.entries)
                       DropdownMenuItem(value: e.key, child: Text(e.value)),
                   ],
@@ -325,6 +351,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   title: const Text('Mở ngăn kéo tiền khi thu tiền mặt'),
                   value: _drawer,
                   onChanged: (v) => setState(() => _drawer = v),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('In đậm (chữ rõ hơn)'),
+                  subtitle: const Text('Tắt nếu phiếu in ra quá đậm, nhòe'),
+                  value: _dark,
+                  onChanged: (v) => setState(() => _dark = v),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Máy này in giúp các máy khác'),
+                  subtitle: Text(
+                    'Bật ở máy tính tiền có cắm máy in. Điện thoại, máy chưa chọn '
+                    'máy in bấm In thì lệnh tự chuyển sang máy này in (cần mở app).'
+                    '${_relayStatus()}',
+                  ),
+                  value: _printHost,
+                  onChanged: (v) => setState(() => _printHost = v),
                 ),
                 OutlinedButton.icon(
                   onPressed: _testPrint,

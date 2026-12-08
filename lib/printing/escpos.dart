@@ -48,10 +48,16 @@ String removeDiacritics(String s) {
 
 /// Bộ tạo lệnh ESC/POS cho máy in hóa đơn nhiệt.
 class EscPos {
-  EscPos({this.columns = 32});
+  EscPos({this.columns = 32, this.dark = false}) {
+    // In đậm toàn phiếu: ESC E 1 (chữ đậm) + ESC G 1 (in chồng 2 lần) cho mực rõ hơn.
+    if (dark) _raw([0x1B, 0x45, 1, 0x1B, 0x47, 1]);
+  }
 
   /// Số ký tự mỗi dòng: khổ 58mm = 32, khổ 80mm = 48.
   final int columns;
+
+  /// In đậm cả phiếu (máy in nhiệt bị mờ).
+  final bool dark;
   final List<int> _bytes = [0x1B, 0x40]; // ESC @: khởi tạo
 
   List<int> get bytes => List.unmodifiable(_bytes);
@@ -60,7 +66,7 @@ class EscPos {
 
   void align(String a) =>
       _raw([0x1B, 0x61, a == 'center' ? 1 : (a == 'right' ? 2 : 0)]);
-  void bold(bool on) => _raw([0x1B, 0x45, on ? 1 : 0]);
+  void bold(bool on) => _raw([0x1B, 0x45, on || dark ? 1 : 0]);
   void size({bool big = false}) => _raw([0x1D, 0x21, big ? 0x11 : 0x00]);
 
   void text(String s) {
@@ -79,6 +85,21 @@ class EscPos {
       text(l);
       text(' ' * (columns - r.length) + r);
     }
+  }
+
+  /// Dòng chữ to gấp đôi (VD: TỔNG CỘNG), mỗi dòng chỉ chứa được nửa số ký tự.
+  void bigRow(String left, String right) {
+    size(big: true);
+    final l = removeDiacritics(left);
+    final r = removeDiacritics(right);
+    final half = columns ~/ 2;
+    if (l.length + r.length + 1 <= half) {
+      text(l + ' ' * (half - l.length - r.length) + r);
+    } else {
+      text(l);
+      text(' ' * (half - r.length).clamp(0, half) + r);
+    }
+    size();
   }
 
   void line() => text('-' * columns);
@@ -117,7 +138,11 @@ class ShopInfo {
     this.bankBin = '',
     this.bankAccount = '',
     this.bankHolder = '',
+    this.dark = true,
   });
+
+  /// In đậm cả phiếu (mặc định bật, tắt trong Cài đặt nếu máy in quá đậm).
+  final bool dark;
 
   /// Tài khoản nhận chuyển khoản (in mã VietQR trên phiếu tạm tính).
   final String bankBin;
@@ -142,6 +167,7 @@ class ShopInfo {
     bankBin: s['bank_bin'] ?? '',
     bankAccount: s['bank_account'] ?? '',
     bankHolder: s['bank_holder'] ?? '',
+    dark: s['print_dark'] != '0',
   );
 }
 
@@ -161,7 +187,7 @@ List<int> buildReceipt({
   int? guests,
   String? customer,
 }) {
-  final p = EscPos(columns: shop.columns);
+  final p = EscPos(columns: shop.columns, dark: shop.dark);
   String two(int v) => v.toString().padLeft(2, '0');
   final t = order.paidAt ?? order.createdAt;
 
@@ -196,7 +222,7 @@ List<int> buildReceipt({
   p.row('Tạm tính', formatMoney(order.subtotal));
   if (order.discount > 0) p.row('Giảm giá', '-${formatMoney(order.discount)}');
   p.bold(true);
-  p.row('TỔNG CỘNG', formatMoney(order.total));
+  p.bigRow('TỔNG', formatMoney(order.total));
   p.bold(false);
   if (!provisional) {
     p.row(
@@ -231,7 +257,7 @@ List<int> buildReceipt({
 
 /// Phiếu chốt ca: tiền mặt bán được, tiền đếm trong két, thừa / thiếu.
 List<int> buildShiftClosing(ShopInfo shop, CashClosing c, String staffName) {
-  final p = EscPos(columns: shop.columns);
+  final p = EscPos(columns: shop.columns, dark: shop.dark);
   String two(int v) => v.toString().padLeft(2, '0');
   String dt(DateTime t) =>
       '${two(t.day)}/${two(t.month)} ${two(t.hour)}:${two(t.minute)}';
@@ -272,7 +298,7 @@ List<int> buildShiftClosing(ShopInfo shop, CashClosing c, String staffName) {
 
 /// Phiếu in thử để kiểm tra máy in.
 List<int> buildTestPage(ShopInfo shop) {
-  final p = EscPos(columns: shop.columns);
+  final p = EscPos(columns: shop.columns, dark: shop.dark);
   p.align('center');
   p.bold(true);
   p.text(shop.name);
@@ -301,12 +327,31 @@ class CupLabel {
   final int count; // tổng số ly của đơn
   final DateTime time;
   final String? note;
+
+  Map<String, dynamic> toJson() => {
+    'product': product,
+    'table': table,
+    'index': index,
+    'count': count,
+    'time': time.toUtc().toIso8601String(),
+    'note': note,
+  };
+
+  static CupLabel fromJson(Map<String, dynamic> j) => CupLabel(
+    product: j['product'] as String? ?? '',
+    table: j['table'] as String? ?? '',
+    index: (j['index'] as num?)?.toInt() ?? 1,
+    count: (j['count'] as num?)?.toInt() ?? 1,
+    time: DateTime.tryParse(j['time'] as String? ?? '')?.toLocal() ??
+        DateTime.now(),
+    note: j['note'] as String?,
+  );
 }
 
 /// Tem dán ly bằng lệnh ESC/POS (máy in hóa đơn hoặc máy in tem chạy ESC/POS):
 /// mỗi tem một lần cắt.
 List<int> buildCupLabelsEscPos(ShopInfo shop, List<CupLabel> labels) {
-  final p = EscPos(columns: shop.columns);
+  final p = EscPos(columns: shop.columns, dark: shop.dark);
   String two(int v) => v.toString().padLeft(2, '0');
   for (final l in labels) {
     p.align('left');

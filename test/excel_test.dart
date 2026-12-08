@@ -75,8 +75,8 @@ void main() {
       (r) => r.isNotEmpty && r[0]?.value.toString() == 'An',
     );
     expect(anRow[3]!.value.toString(), anyOf('2', '2.0')); // 2 giờ
-    expect(anRow[5]!.value.toString(), '50000'); // tiền công
-    expect(anRow[7]!.value.toString(), '90000'); // doanh số thu
+    expect(anRow[11]!.value.toString(), '50000'); // tiền công
+    expect(anRow[13]!.value.toString(), '90000'); // doanh số thu
     expect(staff.tables['Chi tiết chấm công']!.rows, hasLength(2));
     await db.close();
   });

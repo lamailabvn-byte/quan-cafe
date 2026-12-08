@@ -8,6 +8,9 @@ String fmtHours(double h) {
   return '${m ~/ 60}g${two(m % 60)}';
 }
 
+String fmtShifts(double u) =>
+    u % 1 == 0 ? u.toInt().toString() : u.toStringAsFixed(1).replaceAll('.', ',');
+
 const weekdayNames = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 
 /// Thứ Hai đầu tuần chứa ngày d.

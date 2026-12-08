@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../auth/auth_service.dart';
 import '../data/database.dart';
 import 'common.dart';
+import 'theme.dart';
 
 /// Lịch làm việc theo tuần. Nhân viên chạm vào ô để tự đăng ký / hủy ca.
 /// Chủ quán có thêm nút quản lý ca và xếp ca cho người khác.
@@ -567,6 +569,7 @@ class ShiftsScreen extends StatelessWidget {
         builder: (context, snap) => ListView(
           padding: const EdgeInsets.only(bottom: 96),
           children: [
+            const AttendanceRulesCard(),
             for (final s in (snap.data ?? <Shift>[]).where(
               (s) => !AppDatabase.isOneOff(s),
             ))
@@ -696,4 +699,117 @@ String daysLabel(String? days) {
         weekdayNames[n - 1],
   ];
   return list.isEmpty ? 'Mọi ngày' : list.join(', ');
+}
+
+/// Quy định chấm công chung cả quán: trễ bao nhiêu phút thì tính đi trễ, tròn ca bao nhiêu phút.
+class AttendanceRulesCard extends StatefulWidget {
+  const AttendanceRulesCard({super.key});
+
+  @override
+  State<AttendanceRulesCard> createState() => _AttendanceRulesCardState();
+}
+
+class _AttendanceRulesCardState extends State<AttendanceRulesCard> {
+  int? _late;
+  int? _round;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final db = context.read<AppDatabase>();
+    final l = await db.configInt('late_minutes', 5);
+    final r = await db.configInt('round_minutes', 15);
+    if (mounted) {
+      setState(() {
+        _late = l;
+        _round = r;
+      });
+    }
+  }
+
+  Future<void> _edit() async {
+    final db = context.read<AppDatabase>();
+    final late = TextEditingController(text: '${_late ?? 5}');
+    final round = TextEditingController(text: '${_round ?? 15}');
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Quy định chấm công'),
+        content: SizedBox(
+          width: 420,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: late,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: const InputDecoration(
+                  labelText: 'Vào trễ quá ... phút thì tính đi trễ',
+                  helperText: 'Cũng dùng để tính về sớm',
+                  suffixText: 'phút',
+                ),
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: round,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: const InputDecoration(
+                  labelText: 'Tròn ca nếu trễ / về sớm không quá ... phút',
+                  helperText: 'Trong mức này vẫn tính đủ giờ của ca',
+                  suffixText: 'phút',
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Hủy'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Lưu'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    final l = (int.tryParse(late.text) ?? 5).clamp(0, 240);
+    final r = (int.tryParse(round.text) ?? 15).clamp(0, 240);
+    await db.setConfig('late_minutes', '$l');
+    await db.setConfig('round_minutes', '$r');
+    if (mounted) {
+      setState(() {
+        _late = l;
+        _round = r;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Card(
+    margin: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+    child: ListTile(
+      leading: const Icon(Icons.rule, color: AppColors.primary),
+      title: const Text(
+        'Quy định chấm công',
+        style: TextStyle(fontWeight: FontWeight.bold),
+      ),
+      subtitle: Text(
+        _late == null
+            ? '...'
+            : 'Trễ quá $_late phút tính đi trễ · '
+                  'Tròn ca nếu trễ / về sớm không quá $_round phút',
+      ),
+      trailing: const Icon(Icons.edit),
+      onTap: _edit,
+    ),
+  );
 }

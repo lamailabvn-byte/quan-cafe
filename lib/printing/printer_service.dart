@@ -23,6 +23,58 @@ class PrinterService {
   PrinterService(this.db);
   final AppDatabase db;
 
+  /// Gửi lệnh in sang máy tính tiền qua cloud (gán khi app chạy, xem PrintRelay).
+  /// Dùng khi máy này chưa chọn máy in. Trả về câu báo cho người dùng.
+  static Future<String> Function(String kind, Map<String, dynamic> data)?
+  remote;
+
+  /// Có gửi được lệnh in sang máy tính tiền lúc này không (máy đang nối với quán).
+  static bool Function()? remoteReady;
+  static bool get _remoteOk => remote != null && (remoteReady?.call() ?? true);
+
+  /// Máy này có in được không: có máy in riêng, hoặc gửi được sang máy tính tiền.
+  Future<bool> ready() async {
+    final name = await db.getSetting('printer_name');
+    return (supported && (name?.isNotEmpty ?? false)) || _remoteOk;
+  }
+
+  Future<bool> _viaRemote({bool label = false}) async {
+    if (!_remoteOk) return false;
+    final s = await db.allSettings();
+    final has = (s['printer_name'] ?? '').isNotEmpty ||
+        (label && (s['label_printer_name'] ?? '').isNotEmpty);
+    return !supported || !has;
+  }
+
+  /// Máy tính tiền nhận lệnh in từ máy khác: in bằng máy in của chính nó.
+  Future<void> runJob(String kind, Map<String, dynamic> d) async {
+    switch (kind) {
+      case 'receipt':
+        await _receipt(
+          d['order_id'] as String,
+          provisional: d['provisional'] == true,
+          guests: (d['guests'] as num?)?.toInt(),
+          customer: d['customer'] as String?,
+        );
+      case 'labels':
+        await _labels([
+          for (final l in (d['labels'] as List? ?? const []))
+            CupLabel.fromJson(Map<String, dynamic>.from(l as Map)),
+        ]);
+      case 'closing':
+        final c = await (db.select(
+          db.cashClosings,
+        )..where((t) => t.id.equals(d['closing_id'] as String))).getSingle();
+        await _send(
+          buildShiftClosing(await shopInfo(), c, d['staff'] as String? ?? ''),
+        );
+      case 'test':
+        await _send(buildTestPage(await shopInfo()));
+      default:
+        throw StateError('Lệnh in lạ: $kind (hãy cập nhật app máy tính tiền)');
+    }
+  }
+
   /// Bản web in qua app QuanCafe-In trên máy tính tiền Windows.
   bool get supported => _isWindows || _isAndroid || kIsWeb;
 
@@ -74,7 +126,26 @@ class PrinterService {
   }
 
   /// In phiếu: [provisional] = phiếu tạm tính cho khách xem trước khi trả tiền.
-  Future<void> printReceipt(String orderId, {bool provisional = false}) async {
+  Future<String> printReceipt(String orderId, {bool provisional = false}) async {
+    if (await _viaRemote()) {
+      final ex = await db.orderExtraOf(orderId);
+      return remote!('receipt', {
+        'order_id': orderId,
+        'provisional': provisional,
+        'guests': ex?.guests,
+        'customer': ex?.customer,
+      });
+    }
+    await _receipt(orderId, provisional: provisional);
+    return 'Đã in';
+  }
+
+  Future<void> _receipt(
+    String orderId, {
+    bool provisional = false,
+    int? guests,
+    String? customer,
+  }) async {
     final (order, items) = await db.orderWithItems(orderId);
     final ex = await db.orderExtraOf(orderId);
     final staff = await (db.select(
@@ -87,14 +158,25 @@ class PrinterService {
         items: items.where((i) => !i.deleted).toList(),
         staffName: staff?.name,
         provisional: provisional,
-        guests: ex?.guests,
-        customer: ex?.customer,
+        guests: guests ?? ex?.guests,
+        customer: customer ?? ex?.customer,
       ),
     );
   }
 
   /// In tem dán ly. Máy in tem chọn riêng trong Cài đặt; chưa chọn thì in ra máy in hóa đơn.
-  Future<void> printCupLabels(List<CupLabel> labels) async {
+  Future<String> printCupLabels(List<CupLabel> labels) async {
+    if (labels.isEmpty) return '';
+    if (await _viaRemote(label: true)) {
+      return remote!('labels', {
+        'labels': [for (final l in labels) l.toJson()],
+      });
+    }
+    await _labels(labels);
+    return 'Đã in';
+  }
+
+  Future<void> _labels(List<CupLabel> labels) async {
     if (labels.isEmpty) return;
     final s = await db.allSettings();
     final shop = ShopInfo.fromSettings(s);
@@ -112,7 +194,7 @@ class PrinterService {
     await _send(bytes, printer: useLabelPrinter ? labelPrinter : null);
   }
 
-  Future<void> printTestLabel() async => printCupLabels([
+  Future<String> printTestLabel() async => printCupLabels([
     CupLabel(
       product: 'Cà phê sữa đá',
       table: 'Bàn 1',
@@ -123,8 +205,20 @@ class PrinterService {
     ),
   ]);
 
-  Future<void> printShiftClosing(CashClosing c, String staffName) async =>
-      _send(buildShiftClosing(await shopInfo(), c, staffName));
+  Future<String> printShiftClosing(CashClosing c, String staffName) async {
+    if (await _viaRemote()) {
+      return remote!('closing', {'closing_id': c.id, 'staff': staffName});
+    }
+    await _send(buildShiftClosing(await shopInfo(), c, staffName));
+    return 'Đã in';
+  }
 
+  /// In thử luôn in ở máy này (để kiểm tra máy in đã chọn).
   Future<void> printTest() async => _send(buildTestPage(await shopInfo()));
+
+  /// In thử qua máy tính tiền (máy này chưa có máy in).
+  Future<String> printTestRemote() async {
+    if (remote == null) throw StateError('Máy chưa nối mạng với quán');
+    return remote!('test', const {});
+  }
 }

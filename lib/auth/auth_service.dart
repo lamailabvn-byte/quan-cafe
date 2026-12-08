@@ -204,7 +204,6 @@ class AuthService extends ChangeNotifier {
     },
     _ => const {
       Permission.sell,
-      Permission.cancelOrder,
       Permission.discount,
       Permission.checkIn,
       Permission.pickShift,
@@ -232,7 +231,7 @@ class AuthService extends ChangeNotifier {
 
 enum Permission {
   sell('Bán hàng'),
-  cancelOrder('Hủy hóa đơn'),
+  cancelOrder('Bớt / xóa món đã gọi, hủy hóa đơn'),
   discount('Giảm giá'),
   checkIn('Chấm công'),
   pickShift('Xem / đăng ký lịch làm'),

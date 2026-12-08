@@ -7,6 +7,7 @@ import 'alerts/stock_alert.dart';
 import 'auth/auth_service.dart';
 import 'config.dart';
 import 'data/database.dart';
+import 'sync/print_relay.dart';
 import 'sync/sync_service.dart';
 import 'ui/home_screen.dart';
 import 'ui/account_screen.dart';
@@ -25,6 +26,7 @@ Future<void> main() async {
   final db = AppDatabase();
   final sync = SyncService(db)..start();
   final stockAlert = StockAlert(db)..load();
+  final printRelay = PrintRelay(db, sync);
   runApp(
     MultiProvider(
       providers: [
@@ -32,6 +34,7 @@ Future<void> main() async {
         ChangeNotifierProvider(create: (_) => AuthService(db)..restore()),
         ChangeNotifierProvider.value(value: sync),
         Provider<StockAlert?>.value(value: stockAlert),
+        ChangeNotifierProvider<PrintRelay?>.value(value: printRelay),
       ],
       child: const QuanCafeApp(),
     ),

@@ -22,7 +22,7 @@ import 'package:quan_cafe/ui/cash_book_screen.dart';
 import 'package:quan_cafe/ui/wipe_test_data.dart';
 import 'package:quan_cafe/ui/stock_alert_listener.dart';
 import 'package:quan_cafe/ui/schedule_screen.dart';
-import 'package:quan_cafe/ui/order_actions.dart' show showSizeDialog;
+import 'package:quan_cafe/ui/order_actions.dart' show showAddDialog;
 import 'package:quan_cafe/ui/tables_screen.dart';
 import 'package:quan_cafe/ui/theme.dart';
 
@@ -293,9 +293,13 @@ void main() {
     'l_so_thu_chi_ds': (phone, () => const CashBookScreen(initialTab: 1)),
     'i_xoa_du_lieu_thu': (phone, () => _DialogHost((c) => showWipeDialog(c))),
     'g_mang_ve_size': (tablet, () => OrderScreen(orderId: takeaway2)),
+    'm_them_mon_tai_cho': (
+      phone,
+      () => _DialogHost((c) => showAddDialog(c, traSua, tops, tableLabel: 'Bàn 3')),
+    ),
     'h_chon_size': (
       phone,
-      () => _DialogHost((c) => showSizeDialog(c, traSua, tops)),
+      () => _DialogHost((c) => showAddDialog(c, traSua, tops, takeaway: true)),
     ),
   };
   for (final e in cases.entries) {

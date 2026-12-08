@@ -7,6 +7,7 @@ import '../printing/escpos.dart' show paymentLabels;
 import '../printing/money.dart';
 import '../reports/excel_export.dart';
 import 'common.dart';
+import 'attendance_screen.dart' show staffHoursLine;
 import 'theme.dart';
 
 /// Báo cáo (chỉ chủ quán): tab Quán và tab Nhân viên, mỗi tab xuất được Excel.
@@ -442,8 +443,8 @@ class _StaffTab extends StatelessWidget {
                               ),
                             ),
                             Text(
-                              '${byId[s.id]?.sessions ?? 0} lượt · ${fmtHours(byId[s.id]?.hours ?? 0)}'
-                              ' · thu ${sales[s.id]?.$1 ?? 0} đơn (${formatMoney(sales[s.id]?.$2 ?? 0)}đ)',
+                              '${byId[s.id] == null ? '0 lượt' : staffHoursLine(byId[s.id]!)}'
+                              '\nThu ${sales[s.id]?.$1 ?? 0} đơn (${formatMoney(sales[s.id]?.$2 ?? 0)}đ)',
                               style: TextStyle(
                                 color: Colors.grey.shade700,
                                 fontSize: 13,

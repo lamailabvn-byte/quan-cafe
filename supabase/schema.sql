@@ -218,3 +218,66 @@ end $$;
 
 -- Bản 1.12: ca theo ngày trong tuần, ca riêng 1 ngày.
 alter table shifts add column if not exists days text;
+-- Bản 1.13: nhật ký bớt món, cài đặt chung cả quán, lương theo ca, in qua máy tính tiền.
+alter table staff add column if not exists pay_mode text;
+alter table staff add column if not exists shift_rate bigint not null default 0;
+
+create table if not exists item_voids (
+  id uuid primary key, shop_id uuid not null references shops(id),
+  order_id uuid not null references orders(id),
+  product_name text not null, quantity int not null, unit_price bigint not null default 0,
+  reason text not null, staff_id uuid references staff(id), at timestamptz not null,
+  updated_at timestamptz not null default now(), deleted boolean not null default false,
+  server_updated_at timestamptz not null default now()
+);
+create table if not exists shop_config (
+  id uuid primary key, shop_id uuid not null references shops(id),
+  name text not null, value text not null,
+  updated_at timestamptz not null default now(), deleted boolean not null default false,
+  server_updated_at timestamptz not null default now()
+);
+do $$
+declare t text;
+begin
+  foreach t in array array['item_voids','shop_config'] loop
+    execute format('alter table %I enable row level security', t);
+    execute format('drop policy if exists shop_access on %I', t);
+    execute format('create policy shop_access on %I for all using (is_shop_member(shop_id)) with check (is_shop_member(shop_id))', t);
+    execute format('grant select, insert, update, delete on %I to authenticated', t);
+    execute format('create index if not exists %I on %I (shop_id, server_updated_at)', t || '_sync_idx', t);
+    execute format('drop trigger if exists keep_newer on %I', t);
+    execute format('create trigger keep_newer before update on %I for each row execute function keep_newer()', t);
+    execute format('drop trigger if exists stamp_insert on %I', t);
+    execute format('create trigger stamp_insert before insert on %I for each row execute function stamp_server_time()', t);
+  end loop;
+end $$;
+
+-- Lệnh in gửi từ điện thoại sang máy tính tiền (máy bật "in giúp các máy khác").
+create table if not exists print_jobs (
+  id uuid primary key, shop_id uuid not null references shops(id) on delete cascade,
+  kind text not null, data jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now(),
+  done_at timestamptz, done_by text, error text
+);
+alter table print_jobs enable row level security;
+drop policy if exists shop_access on print_jobs;
+create policy shop_access on print_jobs for all
+  using (is_shop_member(shop_id)) with check (is_shop_member(shop_id));
+grant select, insert, update, delete on print_jobs to authenticated;
+create index if not exists print_jobs_wait_idx on print_jobs (shop_id, created_at);
+-- Tự dọn lệnh in cũ hơn 1 ngày.
+create or replace function prune_print_jobs() returns trigger language plpgsql as $$
+begin
+  delete from print_jobs where shop_id = new.shop_id and created_at < now() - interval '1 day';
+  return new;
+end $$;
+drop trigger if exists prune_old on print_jobs;
+create trigger prune_old after insert on print_jobs for each row execute function prune_print_jobs();
+
+do $$
+begin
+  if not exists (select 1 from pg_publication_tables
+                 where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'print_jobs') then
+    alter publication supabase_realtime add table public.print_jobs;
+  end if;
+end $$;

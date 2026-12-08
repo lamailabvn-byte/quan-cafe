@@ -65,11 +65,10 @@ class _CloseShiftScreenState extends State<CloseShiftScreen> {
     );
     var msg = 'Đã chốt ca';
     final printer = PrinterService(db);
-    final printerName = await db.getSetting('printer_name');
-    if (printer.supported && (printerName?.isNotEmpty ?? false)) {
+    if (await printer.ready()) {
       try {
-        await printer.printShiftClosing(c, me.name);
-        msg += ', đã in phiếu';
+        final r = await printer.printShiftClosing(c, me.name);
+        msg += r == 'Đã in' ? ', đã in phiếu' : '. $r';
       } catch (e) {
         msg += '. Không in được: $e';
       }
