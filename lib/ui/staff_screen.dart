@@ -52,6 +52,7 @@ const _roleColors = {
   'admin': Color(0xFFC62828),
   'owner': Color(0xFFF9A825),
   'staff': Color(0xFF163A96),
+  'pos': Color(0xFF2E7D32),
 };
 
 String _initials(String name) {
@@ -71,6 +72,7 @@ class _StaffList extends StatelessWidget {
       ('Quản trị viên', working.where((s) => s.role == 'admin').toList()),
       ('Chủ quán', working.where((s) => s.role == 'owner').toList()),
       ('Nhân viên', working.where((s) => s.role == 'staff').toList()),
+      ('Máy bán hàng', working.where((s) => s.role == 'pos').toList()),
       ('Đã nghỉ', staff.where((s) => !s.active).toList()),
     ];
     return ListView(
@@ -81,7 +83,7 @@ class _StaffList extends StatelessWidget {
             _Stat('Đang làm', '${working.length}', const Color(0xFF2E7D32)),
             _Stat('Chủ quán', '${groups[1].$2.length}', _roleColors['owner']!),
             _Stat('Nhân viên', '${groups[2].$2.length}', _roleColors['staff']!),
-            _Stat('Đã nghỉ', '${groups[3].$2.length}', Colors.grey),
+            _Stat('Đã nghỉ', '${groups[4].$2.length}', Colors.grey),
           ],
         ),
         for (final (title, list) in groups)
@@ -402,7 +404,7 @@ class StaffDetailScreen extends StatelessWidget {
 bool _canEdit(AuthService me, StaffData s) {
   if (me.isAdmin) return true;
   if (!me.can(Permission.manageStaff)) return false;
-  return s.role == 'staff';
+  return s.role == 'staff' || s.role == 'pos';
 }
 
 class _MonthHours extends StatelessWidget {
@@ -596,49 +598,50 @@ Future<void> showStaffDialog(BuildContext context, {StaffData? staff}) {
                       labelText: 'Số điện thoại',
                     ),
                   ),
-                  const SizedBox(height: 12),
-                  const Text(
-                    'Cách tính lương',
-                    style: TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                  const SizedBox(height: 6),
-                  SegmentedButton<String>(
-                    showSelectedIcon: false,
-                    segments: const [
-                      ButtonSegment(value: 'hour', label: Text('Theo giờ')),
-                      ButtonSegment(value: 'shift', label: Text('Theo ca')),
-                    ],
-                    selected: {payMode},
-                    onSelectionChanged: (v) =>
-                        setState(() => payMode = v.first),
-                  ),
-                  const SizedBox(height: 12),
-                  if (payMode == 'shift') ...[
-                    TextFormField(
-                      controller: shiftRate,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [
-                        FilteringTextInputFormatter.digitsOnly,
+                  if (role != 'pos') ...[
+                    const SizedBox(height: 12),
+                    const Text(
+                      'Cách tính lương',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 6),
+                    SegmentedButton<String>(
+                      showSelectedIcon: false,
+                      segments: const [
+                        ButtonSegment(value: 'hour', label: Text('Theo giờ')),
+                        ButtonSegment(value: 'shift', label: Text('Theo ca')),
                       ],
-                      decoration: const InputDecoration(
-                        labelText: 'Lương 1 ca (đ)',
-                        helperText:
-                            'Đủ ca (kể cả trễ trong mức tròn ca) được trọn lương ca',
-                      ),
+                      selected: {payMode},
+                      onSelectionChanged: (v) =>
+                          setState(() => payMode = v.first),
                     ),
                     const SizedBox(height: 12),
-                  ],
-                  TextFormField(
-                    controller: rate,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                    decoration: InputDecoration(
-                      labelText: 'Lương theo giờ (đ)',
-                      helperText: payMode == 'shift'
-                          ? 'Dùng cho giờ làm ngoài ca, làm thêm'
-                          : null,
+                    if (payMode == 'shift') ...[
+                      TextFormField(
+                        controller: shiftRate,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                        ],
+                        decoration: const InputDecoration(
+                          labelText: 'Lương 1 ca (đ)',
+                          helperText: 'Đủ ca (kể cả trễ trong mức tròn ca) được trọn lương ca',
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                    TextFormField(
+                      controller: rate,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      decoration: InputDecoration(
+                        labelText: 'Lương theo giờ (đ)',
+                        helperText: payMode == 'shift'
+                            ? 'Dùng cho giờ làm ngoài ca, làm thêm'
+                            : null,
+                      ),
                     ),
-                  ),
+                  ],
                   if (!isAdminRow) ...[
                     const SizedBox(height: 16),
                     const Text(
@@ -713,6 +716,10 @@ Future<void> showStaffDialog(BuildContext context, {StaffData? staff}) {
                         const ButtonSegment(
                           value: 'staff',
                           label: Text('Nhân viên'),
+                        ),
+                        const ButtonSegment(
+                          value: 'pos',
+                          label: Text('Máy bán hàng'),
                         ),
                         ButtonSegment(
                           value: 'owner',
@@ -808,7 +815,11 @@ Future<void> showStaffDialog(BuildContext context, {StaffData? staff}) {
                 final created = await auth.createStaff(
                   name: name.text,
                   pin: pin.text,
-                  role: role == 'owner' ? Role.owner : Role.staff,
+                  role: switch (role) {
+                    'owner' => Role.owner,
+                    'pos' => Role.pos,
+                    _ => Role.staff,
+                  },
                   phone: ph,
                   hourlyRate: r,
                   username: u,

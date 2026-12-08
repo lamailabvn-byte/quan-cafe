@@ -281,7 +281,7 @@ Future<bool> canSellNow(BuildContext context) async {
   final auth = context.read<AuthService>();
   final me = auth.current;
   if (me == null) return false;
-  if (me.role != 'staff') return true;
+  if (me.role != 'staff') return true; // Admin, chủ quán, Máy bán hàng
   final db = context.read<AppDatabase>();
   final sync = context.read<SyncService>();
   if (await db.openAttendance(me.id) != null) return true;

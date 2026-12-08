@@ -140,7 +140,9 @@ DELETE FROM shifts WHERE synced = 0
     final payload = [for (final r in data) _toRemote(t, r)];
     final optional = optionalColumns[name] ?? const <String>{};
     bool held(Map<String, dynamic> r) =>
-        name == 'staff' && _serverNoAdmin && r['role'] == 'admin';
+        name == 'staff' &&
+        _serverNoAdmin &&
+        (r['role'] == 'admin' || r['role'] == 'pos');
     final heldIds = <Object?>{};
     for (var i = 0; i < payload.length; i += pageSize) {
       final page = payload.sublist(i, (i + pageSize).clamp(0, payload.length));

@@ -40,7 +40,7 @@ create table if not exists products (
 
 create table if not exists staff (
   id uuid primary key, shop_id uuid not null references shops(id),
-  name text not null, role text not null check (role in ('admin','owner','staff')),
+  name text not null, role text not null check (role in ('admin','owner','staff','pos')),
   permissions text, username text, password_hash text,
   pin_hash text not null, phone text, hourly_rate bigint not null default 0,
   active boolean not null default true,

@@ -13,7 +13,7 @@ alter table orders add column if not exists cancelled_by uuid;
 -- Bản 1.6: vai trò Admin + quyền riêng từng người.
 alter table staff drop constraint if exists staff_role_check;
 alter table staff add constraint staff_role_check
-  check (role in ('admin','owner','staff'));
+  check (role in ('admin','owner','staff','pos'));
 alter table staff add column if not exists permissions text;
 
 -- Bản 1.7: tên đăng nhập + mật khẩu riêng.

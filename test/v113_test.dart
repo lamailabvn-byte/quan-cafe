@@ -19,6 +19,25 @@ void main() {
     );
   });
 
+  test('Máy bán hàng: bán như nhân viên, tự bật in giúp + mã QR', () async {
+    final db = AppDatabase(NativeDatabase.memory());
+    final auth = AuthService(db);
+    await auth.createStaff(
+      name: 'Máy quầy',
+      role: Role.pos,
+      username: 'mayquay',
+      password: '123456',
+    );
+    expect(await auth.loginWithPassword('mayquay', '123456'), isTrue);
+    expect(auth.isPosMachine, isTrue);
+    expect(auth.can(Permission.sell), isTrue);
+    expect(auth.can(Permission.cancelOrder), isFalse);
+    expect(auth.can(Permission.checkIn), isTrue);
+    expect(await db.getSetting('print_host'), '1');
+    expect(await db.isAttendanceDevice(), isTrue);
+    expect(roleLabel('pos'), 'Máy bán hàng');
+  });
+
   test('bớt món có lý do được lưu lại, tổng tiền tính lại', () async {
     final db = AppDatabase(NativeDatabase.memory());
     final chu = await AuthService(db)

@@ -27,11 +27,13 @@ Future<void> main() async {
   final sync = SyncService(db)..start();
   final stockAlert = StockAlert(db)..load();
   final printRelay = PrintRelay(db, sync);
+  final auth = AuthService(db)..restore();
+  auth.addListener(() => printRelay.refresh());
   runApp(
     MultiProvider(
       providers: [
         Provider<AppDatabase>.value(value: db),
-        ChangeNotifierProvider(create: (_) => AuthService(db)..restore()),
+        ChangeNotifierProvider.value(value: auth),
         ChangeNotifierProvider.value(value: sync),
         Provider<StockAlert?>.value(value: stockAlert),
         ChangeNotifierProvider<PrintRelay?>.value(value: printRelay),

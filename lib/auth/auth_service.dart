@@ -6,12 +6,13 @@ import 'package:flutter/foundation.dart';
 
 import '../data/database.dart';
 
-enum Role { admin, owner, staff }
+enum Role { admin, owner, staff, pos }
 
 /// Tên vai trò hiển thị.
 String roleLabel(String role) => switch (role) {
   'admin' => 'Quản trị viên (Admin)',
   'owner' => 'Chủ quán',
+  'pos' => 'Máy bán hàng',
   _ => 'Nhân viên',
 };
 
@@ -134,9 +135,20 @@ class AuthService extends ChangeNotifier {
     }
     _current = s;
     await db.setSetting('session_staff', s.id);
+    await _deviceRole(s);
     notifyListeners();
     return true;
   }
+
+  /// Tài khoản "Máy bán hàng": máy này tự thành máy in giúp + máy hiện mã QR chấm công.
+  Future<void> _deviceRole(StaffData s) async {
+    if (s.role != 'pos') return;
+    await db.setSetting('print_host', '1');
+    await db.setSetting('attendance_device', '1');
+  }
+
+  /// Máy đang đăng nhập bằng tài khoản "Máy bán hàng".
+  bool get isPosMachine => _current?.role == 'pos';
 
   /// Đăng nhập bằng tên đăng nhập + mật khẩu (kiểm tra trên máy, không cần mạng
   /// nếu máy đã có dữ liệu quán).
@@ -146,6 +158,7 @@ class AuthService extends ChangeNotifier {
     if (s.passwordHash != hashPin(s.id, password)) return false;
     _current = s;
     await db.setSetting('session_staff', s.id);
+    await _deviceRole(s);
     notifyListeners();
     return true;
   }
@@ -202,6 +215,7 @@ class AuthService extends ChangeNotifier {
       Permission.viewReports,
       Permission.cashBook,
     },
+    'pos' => const {Permission.sell, Permission.discount, Permission.checkIn},
     _ => const {
       Permission.sell,
       Permission.discount,

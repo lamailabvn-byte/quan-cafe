@@ -45,7 +45,9 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
 
   /// Chủ quán chọn nhân viên + ca + các ngày trong tuần, xếp một lần.
   Future<void> _bulk(BuildContext context, AppDatabase db) async {
-    final staff = await db.activeStaff();
+    final staff = (await db.activeStaff())
+        .where((x) => x.role != 'pos')
+        .toList();
     final shifts = (await db.watchShifts().first)
         .where((s) => !AppDatabase.isOneOff(s))
         .toList();
@@ -422,7 +424,9 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     AppDatabase db,
     DateTime day,
   ) async {
-    final staff = await db.activeStaff();
+    final staff = (await db.activeStaff())
+        .where((x) => x.role != 'pos')
+        .toList();
     if (!context.mounted || staff.isEmpty) return;
     String? who;
     var start = const TimeOfDay(hour: 14, minute: 0);
@@ -525,7 +529,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     Set<String> taken,
   ) async {
     final staff = (await db.activeStaff())
-        .where((x) => !taken.contains(x.id))
+        .where((x) => !taken.contains(x.id) && x.role != 'pos')
         .toList();
     if (!context.mounted) return;
     final picked = await showDialog<StaffData>(
