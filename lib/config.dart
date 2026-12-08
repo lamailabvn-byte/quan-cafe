@@ -13,8 +13,8 @@ bool get supabaseConfigured =>
     supabaseUrl.isNotEmpty && supabaseAnonKey.isNotEmpty;
 
 /// Phiên bản app (khớp với "version:" trong pubspec.yaml). Dùng để kiểm tra bản mới.
-const appVersion = '1.10.3';
-const appBuild = 20;
+const appVersion = '1.11.0';
+const appBuild = 21;
 
 /// Nơi để file update/version.json và file APK mới (cùng chỗ với bản web).
 const defaultUpdateBase = 'https://effervescent-capybara-f13e1b.netlify.app';
@@ -25,7 +25,9 @@ const appName = 'Coffee Yến Lan';
 /// Tên quán: bản cũ lưu sẵn 'Quán Cafe' thì coi như chưa đặt, dùng tên app.
 String shopDisplayName(String? s) {
   final t = (s ?? '').trim();
-  return t.isEmpty || t.toLowerCase() == 'quán cafe' || t.toLowerCase() == 'quan cafe'
+  return t.isEmpty ||
+          t.toLowerCase() == 'quán cafe' ||
+          t.toLowerCase() == 'quan cafe'
       ? appName
       : t;
 }

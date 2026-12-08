@@ -721,6 +721,96 @@ class AppDatabase extends _$AppDatabase {
     );
   }
 
+  // ---------- Xóa dữ liệu bán thử ----------
+  /// Trả lại kho số món đã trừ khi bán (chỉ đơn đã thu, món có theo dõi kho).
+  Future<void> _restoreStockOf(Iterable<String> paidOrderIds) async {
+    final ids = paidOrderIds.toList();
+    if (ids.isEmpty) return;
+    final items = await (select(
+      orderItems,
+    )..where((i) => i.orderId.isIn(ids) & i.deleted.equals(false))).get();
+    final now = DateTime.now();
+    for (final it in items) {
+      await customUpdate(
+        'UPDATE products SET stock_qty = stock_qty + ?, updated_at = ?, synced = 0 '
+        'WHERE id = ? AND track_stock = 1',
+        variables: [
+          Variable.withReal(it.quantity.toDouble()),
+          Variable.withDateTime(now),
+          Variable.withString(it.productId),
+        ],
+        updates: {products},
+      );
+    }
+  }
+
+  /// Xóa hẳn một đơn (đơn thử): mất khỏi doanh thu, lịch sử bán. Đồng bộ lên cloud.
+  Future<void> deleteOrder(String orderId, {bool restoreStock = true}) =>
+      transaction(() async {
+        final o = await (select(
+          orders,
+        )..where((t) => t.id.equals(orderId))).getSingle();
+        if (restoreStock && o.status == 'paid' && !o.deleted) {
+          await _restoreStockOf([orderId]);
+        }
+        final now = DateTime.now();
+        await (update(
+          orderItems,
+        )..where((i) => i.orderId.equals(orderId))).write(
+          OrderItemsCompanion(
+            deleted: const Value(true),
+            updatedAt: Value(now),
+            synced: const Value(false),
+          ),
+        );
+        await (update(orders)..where((t) => t.id.equals(orderId))).write(
+          OrdersCompanion(
+            deleted: const Value(true),
+            updatedAt: Value(now),
+            synced: const Value(false),
+          ),
+        );
+        await customStatement('DELETE FROM order_extras WHERE order_id = ?', [
+          orderId,
+        ]);
+      });
+
+  /// Dọn dữ liệu bán thử trước khi chạy thật. Giữ món, danh mục, bàn, nhân viên.
+  /// Trả về số đơn đã xóa.
+  Future<int> wipeTestData({
+    bool restoreStock = true,
+    bool expensesToo = false,
+    bool closingsToo = false,
+    bool attendanceToo = false,
+    bool stockEntriesToo = false,
+  }) => transaction(() async {
+    final list = await (select(
+      orders,
+    )..where((o) => o.deleted.equals(false))).get();
+    if (restoreStock) {
+      await _restoreStockOf(
+        list.where((o) => o.status == 'paid').map((o) => o.id),
+      );
+    }
+    final now = DateTime.now();
+    Future<void> soft(String table) => customUpdate(
+      'UPDATE $table SET deleted = 1, synced = 0, updated_at = ? WHERE deleted = 0',
+      variables: [Variable.withDateTime(now)],
+      updates: {
+        for (final t in allTables)
+          if (t.actualTableName == table) t,
+      },
+    );
+    await soft('order_items');
+    await soft('orders');
+    await customStatement('DELETE FROM order_extras');
+    if (expensesToo) await soft('expenses');
+    if (closingsToo) await soft('cash_closings');
+    if (attendanceToo) await soft('attendance');
+    if (stockEntriesToo) await soft('stock_entries');
+    return list.length;
+  });
+
   // ---------- Size / topping ----------
   Future<List<Product>> toppings() =>
       (select(products)

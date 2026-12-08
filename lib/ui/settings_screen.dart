@@ -1,3 +1,5 @@
+import 'wipe_test_data.dart';
+
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -455,6 +457,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               const SizedBox(height: 24),
               const _SyncSection(),
+              const SizedBox(height: 24),
+              const WipeTestDataCard(),
               const SizedBox(height: 24),
               FilledButton(
                 onPressed: () async {

@@ -199,3 +199,19 @@ drop trigger if exists keep_newer on expenses;
 create trigger keep_newer before update on expenses for each row execute function keep_newer();
 drop trigger if exists stamp_insert on expenses;
 create trigger stamp_insert before insert on expenses for each row execute function stamp_server_time();
+
+-- Bản 1.11: đồng bộ thời gian thực (máy khác thấy bàn, món mới trong 1-3 giây).
+do $$
+declare t text;
+begin
+  if not exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+    create publication supabase_realtime;
+  end if;
+  foreach t in array array['orders','order_items','products','stock_entries','attendance',
+                           'cash_closings','expenses','staff'] loop
+    if not exists (select 1 from pg_publication_tables
+                   where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t) then
+      execute format('alter publication supabase_realtime add table public.%I', t);
+    end if;
+  end loop;
+end $$;

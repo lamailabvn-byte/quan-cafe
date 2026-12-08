@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:drift/drift.dart' as drift show TableUpdate;
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -21,6 +22,81 @@ class SyncService extends ChangeNotifier {
   String? shopId;
 
   static const interval = Duration(minutes: 1);
+
+  // ---------- Đồng bộ nhanh ----------
+  // Có thay đổi trên máy: đẩy lên sau ~1 giây. Máy khác thay đổi: Supabase báo
+  // qua kênh thời gian thực, kéo về ngay. Vẫn giữ đồng bộ 1 phút/lần để dự phòng.
+  static const fastTables = [
+    'orders',
+    'order_items',
+    'products',
+    'stock_entries',
+    'attendance',
+    'cash_closings',
+    'expenses',
+    'staff',
+  ];
+  StreamSubscription<Set<drift.TableUpdate>>? _localSub;
+  RealtimeChannel? _channel;
+  String? _channelShop;
+  Timer? _kickTimer;
+  bool _again = false;
+
+  void _startFast() {
+    _localSub ??= db.tableUpdates().listen((_) {
+      if (!connected) return;
+      _kick(const Duration(milliseconds: 900), onlyIfUnsynced: true);
+    });
+    final client = _client;
+    final sid = shopId;
+    if (client == null || sid == null || !connected) return;
+    if (_channel != null && _channelShop == sid) return;
+    _stopRealtime();
+    try {
+      var ch = client.channel('shop-$sid');
+      for (final t in fastTables) {
+        ch = ch.onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: t,
+          filter: PostgresChangeFilter(
+            type: PostgresChangeFilterType.eq,
+            column: 'shop_id',
+            value: sid,
+          ),
+          callback: (_) => _kick(const Duration(milliseconds: 400)),
+        );
+      }
+      _channel = ch..subscribe();
+      _channelShop = sid;
+    } catch (e) {
+      debugPrint('Không mở được kênh thời gian thực: $e');
+    }
+  }
+
+  void _stopRealtime() {
+    final ch = _channel;
+    _channel = null;
+    _channelShop = null;
+    if (ch != null) {
+      try {
+        _client?.removeChannel(ch);
+      } catch (_) {}
+    }
+  }
+
+  void _kick(Duration delay, {bool onlyIfUnsynced = false}) {
+    _kickTimer?.cancel();
+    _kickTimer = Timer(delay, () async {
+      if (!connected) return;
+      if (onlyIfUnsynced && await db.unsyncedCount() == 0) return;
+      if (_running) {
+        _again = true;
+      } else {
+        await syncNow();
+      }
+    });
+  }
 
   bool get configured => supabaseConfigured;
   bool get running => _running;
@@ -127,6 +203,7 @@ class SyncService extends ChangeNotifier {
     _timer = Timer.periodic(interval, (_) => syncNow());
     notifyListeners();
     unawaited(syncNow());
+    _startFast();
   }
 
   Future<String?> connect(
@@ -224,6 +301,7 @@ class SyncService extends ChangeNotifier {
   }
 
   Future<void> disconnect() async {
+    _stopRealtime();
     await _client?.auth.signOut();
     notifyListeners();
   }
@@ -235,6 +313,7 @@ class SyncService extends ChangeNotifier {
     try {
       await _client?.auth.signOut();
     } catch (_) {}
+    _stopRealtime();
     shopId = null;
     accountMode = null;
     lastSyncAt = null;
@@ -244,7 +323,12 @@ class SyncService extends ChangeNotifier {
   }
 
   Future<void> syncNow() async {
-    if (_running || !connected) return;
+    if (_running) {
+      _again = true;
+      return;
+    }
+    if (!connected) return;
+    _startFast();
     _running = true;
     notifyListeners();
     try {
@@ -261,12 +345,19 @@ class SyncService extends ChangeNotifier {
     } finally {
       _running = false;
       notifyListeners();
+      if (_again) {
+        _again = false;
+        _kick(const Duration(milliseconds: 300));
+      }
     }
   }
 
   @override
   void dispose() {
     _timer?.cancel();
+    _kickTimer?.cancel();
+    _localSub?.cancel();
+    _stopRealtime();
     super.dispose();
   }
 }

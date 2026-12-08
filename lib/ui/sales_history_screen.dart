@@ -1,3 +1,6 @@
+import 'wipe_test_data.dart';
+import '../auth/auth_service.dart';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -230,7 +233,10 @@ class _SalesHistoryScreenState extends State<SalesHistoryScreen> {
                                         day: dayOnly(r.time),
                                         records: list,
                                       ),
-                                    _SaleTile(record: r),
+                                    _SaleTile(
+                                      record: r,
+                                      onDeleted: () => setState(_reload),
+                                    ),
                                   ],
                                 );
                               },
@@ -345,8 +351,9 @@ class _DayHeader extends StatelessWidget {
 }
 
 class _SaleTile extends StatelessWidget {
-  const _SaleTile({required this.record});
+  const _SaleTile({required this.record, this.onDeleted});
   final SaleRecord record;
+  final VoidCallback? onDeleted;
 
   @override
   Widget build(BuildContext context) {
@@ -358,7 +365,9 @@ class _SaleTile extends StatelessWidget {
       margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
-        onTap: () => showSaleDetail(context, record),
+        onTap: () async {
+          if (await showSaleDetail(context, record) == true) onDeleted?.call();
+        },
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: Row(
@@ -453,9 +462,9 @@ class _SaleTile extends StatelessWidget {
 }
 
 /// Chi tiết một đơn: món, số lượng, đơn giá, thành tiền, giảm giá, cách trả; in lại hoá đơn.
-Future<void> showSaleDetail(BuildContext context, SaleRecord r) {
+Future<bool?> showSaleDetail(BuildContext context, SaleRecord r) {
   final o = r.order;
-  return showModalBottomSheet(
+  return showModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
@@ -592,6 +601,22 @@ Future<void> showSaleDetail(BuildContext context, SaleRecord r) {
                       }
                     },
                   ),
+                if (ctx.read<AuthService?>()?.isOwner ?? false) ...[
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.danger,
+                      side: const BorderSide(color: AppColors.danger),
+                    ),
+                    icon: const Icon(Icons.delete_outline),
+                    label: const Text('Xóa đơn này'),
+                    onPressed: () async {
+                      if (await deleteOrderAction(ctx, o) && ctx.mounted) {
+                        Navigator.pop(ctx, true);
+                      }
+                    },
+                  ),
+                ],
               ],
             ),
           ),
