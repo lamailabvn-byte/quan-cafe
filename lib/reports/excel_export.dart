@@ -237,7 +237,7 @@ class ExcelExport {
         _t(fmtDate(a.checkIn)),
         _t(fmtTime(a.checkIn)),
         _t(a.checkOut == null ? 'chưa ra ca' : fmtTime(a.checkOut!)),
-        _d(a.checkOut == null ? 0 : hoursBetween(a.checkIn, a.checkOut!)),
+        _d(a.checkOut == null ? 0 : workedHours(a, a.checkOut!)),
       ]);
     }
     return Uint8List.fromList(x.encode()!);

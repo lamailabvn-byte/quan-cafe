@@ -72,7 +72,7 @@ create table if not exists shift_registrations (
 create table if not exists attendance (
   id uuid primary key, shop_id uuid not null references shops(id),
   staff_id uuid not null references staff(id), shift_id uuid references shifts(id),
-  check_in timestamptz not null, check_out timestamptz,
+  check_in timestamptz not null, check_out timestamptz, paid_from timestamptz, edit_log text,
   updated_at timestamptz not null default now(), deleted boolean not null default false
 );
 

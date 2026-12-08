@@ -3652,6 +3652,28 @@ class $AttendanceTable extends Attendance
     type: DriftSqlType.dateTime,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _paidFromMeta = const VerificationMeta(
+    'paidFrom',
+  );
+  @override
+  late final GeneratedColumn<DateTime> paidFrom = GeneratedColumn<DateTime>(
+    'paid_from',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _editLogMeta = const VerificationMeta(
+    'editLog',
+  );
+  @override
+  late final GeneratedColumn<String> editLog = GeneratedColumn<String>(
+    'edit_log',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -3662,6 +3684,8 @@ class $AttendanceTable extends Attendance
     shiftId,
     checkIn,
     checkOut,
+    paidFrom,
+    editLog,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -3726,6 +3750,18 @@ class $AttendanceTable extends Attendance
         checkOut.isAcceptableOrUnknown(data['check_out']!, _checkOutMeta),
       );
     }
+    if (data.containsKey('paid_from')) {
+      context.handle(
+        _paidFromMeta,
+        paidFrom.isAcceptableOrUnknown(data['paid_from']!, _paidFromMeta),
+      );
+    }
+    if (data.containsKey('edit_log')) {
+      context.handle(
+        _editLogMeta,
+        editLog.isAcceptableOrUnknown(data['edit_log']!, _editLogMeta),
+      );
+    }
     return context;
   }
 
@@ -3767,6 +3803,14 @@ class $AttendanceTable extends Attendance
         DriftSqlType.dateTime,
         data['${effectivePrefix}check_out'],
       ),
+      paidFrom: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}paid_from'],
+      ),
+      editLog: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}edit_log'],
+      ),
     );
   }
 
@@ -3785,6 +3829,12 @@ class AttendanceData extends DataClass implements Insertable<AttendanceData> {
   final String? shiftId;
   final DateTime checkIn;
   final DateTime? checkOut;
+
+  /// Giờ bắt đầu tính công: vào sớm trước giờ ca thì tính từ giờ ca.
+  final DateTime? paidFrom;
+
+  /// Lịch sử chủ quán sửa giờ (mỗi lần một dòng: lúc sửa, ai sửa, sửa gì, lý do).
+  final String? editLog;
   const AttendanceData({
     required this.id,
     required this.updatedAt,
@@ -3794,6 +3844,8 @@ class AttendanceData extends DataClass implements Insertable<AttendanceData> {
     this.shiftId,
     required this.checkIn,
     this.checkOut,
+    this.paidFrom,
+    this.editLog,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -3809,6 +3861,12 @@ class AttendanceData extends DataClass implements Insertable<AttendanceData> {
     map['check_in'] = Variable<DateTime>(checkIn);
     if (!nullToAbsent || checkOut != null) {
       map['check_out'] = Variable<DateTime>(checkOut);
+    }
+    if (!nullToAbsent || paidFrom != null) {
+      map['paid_from'] = Variable<DateTime>(paidFrom);
+    }
+    if (!nullToAbsent || editLog != null) {
+      map['edit_log'] = Variable<String>(editLog);
     }
     return map;
   }
@@ -3827,6 +3885,12 @@ class AttendanceData extends DataClass implements Insertable<AttendanceData> {
       checkOut: checkOut == null && nullToAbsent
           ? const Value.absent()
           : Value(checkOut),
+      paidFrom: paidFrom == null && nullToAbsent
+          ? const Value.absent()
+          : Value(paidFrom),
+      editLog: editLog == null && nullToAbsent
+          ? const Value.absent()
+          : Value(editLog),
     );
   }
 
@@ -3844,6 +3908,8 @@ class AttendanceData extends DataClass implements Insertable<AttendanceData> {
       shiftId: serializer.fromJson<String?>(json['shiftId']),
       checkIn: serializer.fromJson<DateTime>(json['checkIn']),
       checkOut: serializer.fromJson<DateTime?>(json['checkOut']),
+      paidFrom: serializer.fromJson<DateTime?>(json['paidFrom']),
+      editLog: serializer.fromJson<String?>(json['editLog']),
     );
   }
   @override
@@ -3858,6 +3924,8 @@ class AttendanceData extends DataClass implements Insertable<AttendanceData> {
       'shiftId': serializer.toJson<String?>(shiftId),
       'checkIn': serializer.toJson<DateTime>(checkIn),
       'checkOut': serializer.toJson<DateTime?>(checkOut),
+      'paidFrom': serializer.toJson<DateTime?>(paidFrom),
+      'editLog': serializer.toJson<String?>(editLog),
     };
   }
 
@@ -3870,6 +3938,8 @@ class AttendanceData extends DataClass implements Insertable<AttendanceData> {
     Value<String?> shiftId = const Value.absent(),
     DateTime? checkIn,
     Value<DateTime?> checkOut = const Value.absent(),
+    Value<DateTime?> paidFrom = const Value.absent(),
+    Value<String?> editLog = const Value.absent(),
   }) => AttendanceData(
     id: id ?? this.id,
     updatedAt: updatedAt ?? this.updatedAt,
@@ -3879,6 +3949,8 @@ class AttendanceData extends DataClass implements Insertable<AttendanceData> {
     shiftId: shiftId.present ? shiftId.value : this.shiftId,
     checkIn: checkIn ?? this.checkIn,
     checkOut: checkOut.present ? checkOut.value : this.checkOut,
+    paidFrom: paidFrom.present ? paidFrom.value : this.paidFrom,
+    editLog: editLog.present ? editLog.value : this.editLog,
   );
   AttendanceData copyWithCompanion(AttendanceCompanion data) {
     return AttendanceData(
@@ -3890,6 +3962,8 @@ class AttendanceData extends DataClass implements Insertable<AttendanceData> {
       shiftId: data.shiftId.present ? data.shiftId.value : this.shiftId,
       checkIn: data.checkIn.present ? data.checkIn.value : this.checkIn,
       checkOut: data.checkOut.present ? data.checkOut.value : this.checkOut,
+      paidFrom: data.paidFrom.present ? data.paidFrom.value : this.paidFrom,
+      editLog: data.editLog.present ? data.editLog.value : this.editLog,
     );
   }
 
@@ -3903,7 +3977,9 @@ class AttendanceData extends DataClass implements Insertable<AttendanceData> {
           ..write('staffId: $staffId, ')
           ..write('shiftId: $shiftId, ')
           ..write('checkIn: $checkIn, ')
-          ..write('checkOut: $checkOut')
+          ..write('checkOut: $checkOut, ')
+          ..write('paidFrom: $paidFrom, ')
+          ..write('editLog: $editLog')
           ..write(')'))
         .toString();
   }
@@ -3918,6 +3994,8 @@ class AttendanceData extends DataClass implements Insertable<AttendanceData> {
     shiftId,
     checkIn,
     checkOut,
+    paidFrom,
+    editLog,
   );
   @override
   bool operator ==(Object other) =>
@@ -3930,7 +4008,9 @@ class AttendanceData extends DataClass implements Insertable<AttendanceData> {
           other.staffId == this.staffId &&
           other.shiftId == this.shiftId &&
           other.checkIn == this.checkIn &&
-          other.checkOut == this.checkOut);
+          other.checkOut == this.checkOut &&
+          other.paidFrom == this.paidFrom &&
+          other.editLog == this.editLog);
 }
 
 class AttendanceCompanion extends UpdateCompanion<AttendanceData> {
@@ -3942,6 +4022,8 @@ class AttendanceCompanion extends UpdateCompanion<AttendanceData> {
   final Value<String?> shiftId;
   final Value<DateTime> checkIn;
   final Value<DateTime?> checkOut;
+  final Value<DateTime?> paidFrom;
+  final Value<String?> editLog;
   final Value<int> rowid;
   const AttendanceCompanion({
     this.id = const Value.absent(),
@@ -3952,6 +4034,8 @@ class AttendanceCompanion extends UpdateCompanion<AttendanceData> {
     this.shiftId = const Value.absent(),
     this.checkIn = const Value.absent(),
     this.checkOut = const Value.absent(),
+    this.paidFrom = const Value.absent(),
+    this.editLog = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   AttendanceCompanion.insert({
@@ -3963,6 +4047,8 @@ class AttendanceCompanion extends UpdateCompanion<AttendanceData> {
     this.shiftId = const Value.absent(),
     required DateTime checkIn,
     this.checkOut = const Value.absent(),
+    this.paidFrom = const Value.absent(),
+    this.editLog = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        staffId = Value(staffId),
@@ -3976,6 +4062,8 @@ class AttendanceCompanion extends UpdateCompanion<AttendanceData> {
     Expression<String>? shiftId,
     Expression<DateTime>? checkIn,
     Expression<DateTime>? checkOut,
+    Expression<DateTime>? paidFrom,
+    Expression<String>? editLog,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -3987,6 +4075,8 @@ class AttendanceCompanion extends UpdateCompanion<AttendanceData> {
       if (shiftId != null) 'shift_id': shiftId,
       if (checkIn != null) 'check_in': checkIn,
       if (checkOut != null) 'check_out': checkOut,
+      if (paidFrom != null) 'paid_from': paidFrom,
+      if (editLog != null) 'edit_log': editLog,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -4000,6 +4090,8 @@ class AttendanceCompanion extends UpdateCompanion<AttendanceData> {
     Value<String?>? shiftId,
     Value<DateTime>? checkIn,
     Value<DateTime?>? checkOut,
+    Value<DateTime?>? paidFrom,
+    Value<String?>? editLog,
     Value<int>? rowid,
   }) {
     return AttendanceCompanion(
@@ -4011,6 +4103,8 @@ class AttendanceCompanion extends UpdateCompanion<AttendanceData> {
       shiftId: shiftId ?? this.shiftId,
       checkIn: checkIn ?? this.checkIn,
       checkOut: checkOut ?? this.checkOut,
+      paidFrom: paidFrom ?? this.paidFrom,
+      editLog: editLog ?? this.editLog,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -4042,6 +4136,12 @@ class AttendanceCompanion extends UpdateCompanion<AttendanceData> {
     if (checkOut.present) {
       map['check_out'] = Variable<DateTime>(checkOut.value);
     }
+    if (paidFrom.present) {
+      map['paid_from'] = Variable<DateTime>(paidFrom.value);
+    }
+    if (editLog.present) {
+      map['edit_log'] = Variable<String>(editLog.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -4059,6 +4159,8 @@ class AttendanceCompanion extends UpdateCompanion<AttendanceData> {
           ..write('shiftId: $shiftId, ')
           ..write('checkIn: $checkIn, ')
           ..write('checkOut: $checkOut, ')
+          ..write('paidFrom: $paidFrom, ')
+          ..write('editLog: $editLog, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -9401,6 +9503,8 @@ typedef $$AttendanceTableCreateCompanionBuilder = AttendanceCompanion Function({
   Value<String?> shiftId,
   required DateTime checkIn,
   Value<DateTime?> checkOut,
+  Value<DateTime?> paidFrom,
+  Value<String?> editLog,
   Value<int> rowid,
 });
 typedef $$AttendanceTableUpdateCompanionBuilder = AttendanceCompanion Function({
@@ -9412,6 +9516,8 @@ typedef $$AttendanceTableUpdateCompanionBuilder = AttendanceCompanion Function({
   Value<String?> shiftId,
   Value<DateTime> checkIn,
   Value<DateTime?> checkOut,
+  Value<DateTime?> paidFrom,
+  Value<String?> editLog,
   Value<int> rowid,
 });
 
@@ -9490,6 +9596,16 @@ class $$AttendanceTableFilterComposer
 
   ColumnFilters<DateTime> get checkOut => $composableBuilder(
     column: $table.checkOut,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get paidFrom => $composableBuilder(
+    column: $table.paidFrom,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get editLog => $composableBuilder(
+    column: $table.editLog,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -9579,6 +9695,16 @@ class $$AttendanceTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<DateTime> get paidFrom => $composableBuilder(
+    column: $table.paidFrom,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get editLog => $composableBuilder(
+    column: $table.editLog,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$StaffTableOrderingComposer get staffId {
     final $$StaffTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -9652,6 +9778,12 @@ class $$AttendanceTableAnnotationComposer
 
   GeneratedColumn<DateTime> get checkOut =>
       $composableBuilder(column: $table.checkOut, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get paidFrom =>
+      $composableBuilder(column: $table.paidFrom, builder: (column) => column);
+
+  GeneratedColumn<String> get editLog =>
+      $composableBuilder(column: $table.editLog, builder: (column) => column);
 
   $$StaffTableAnnotationComposer get staffId {
     final $$StaffTableAnnotationComposer composer = $composerBuilder(
@@ -9736,6 +9868,8 @@ class $$AttendanceTableTableManager
                 Value<String?> shiftId = const Value.absent(),
                 Value<DateTime> checkIn = const Value.absent(),
                 Value<DateTime?> checkOut = const Value.absent(),
+                Value<DateTime?> paidFrom = const Value.absent(),
+                Value<String?> editLog = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => AttendanceCompanion(
                 id: id,
@@ -9746,6 +9880,8 @@ class $$AttendanceTableTableManager
                 shiftId: shiftId,
                 checkIn: checkIn,
                 checkOut: checkOut,
+                paidFrom: paidFrom,
+                editLog: editLog,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -9758,6 +9894,8 @@ class $$AttendanceTableTableManager
                 Value<String?> shiftId = const Value.absent(),
                 required DateTime checkIn,
                 Value<DateTime?> checkOut = const Value.absent(),
+                Value<DateTime?> paidFrom = const Value.absent(),
+                Value<String?> editLog = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => AttendanceCompanion.insert(
                 id: id,
@@ -9768,6 +9906,8 @@ class $$AttendanceTableTableManager
                 shiftId: shiftId,
                 checkIn: checkIn,
                 checkOut: checkOut,
+                paidFrom: paidFrom,
+                editLog: editLog,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

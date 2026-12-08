@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../auth/auth_service.dart';
 import '../data/database.dart';
 import '../printing/money.dart';
+import 'attendance_qr.dart';
 import 'common.dart';
 import 'theme.dart';
 
@@ -78,7 +79,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     final db = context.read<AppDatabase>();
     final me = auth.current!;
     final today = dayOnly(_now);
-    final canCheck = auth.isOwner || (_deviceAllowed ?? false);
+    final shopDevice = _deviceAllowed ?? false;
     return StreamBuilder<List<(AttendanceData, StaffData)>>(
       stream: db.watchAttendance(today, today.add(const Duration(days: 1))),
       builder: (context, snap) {
@@ -87,7 +88,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
         final open = mine.where((r) => r.$1.checkOut == null).firstOrNull;
         final todayHours = mine.fold<double>(
           0,
-          (s, r) => s + hoursBetween(r.$1.checkIn, r.$1.checkOut ?? _now),
+          (s, r) => s + workedHours(r.$1, r.$1.checkOut ?? _now),
         );
         final others = auth.isOwner ? rows : mine;
         return ListView(
@@ -159,29 +160,11 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                     style: const TextStyle(color: Colors.white70, fontSize: 16),
                   ),
                   const SizedBox(height: 20),
-                  if (!canCheck)
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: Colors.white24,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: const Row(
-                        children: [
-                          Icon(Icons.lock, color: Colors.white),
-                          SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              'Máy này không dùng để chấm công. Hãy chấm công trên máy của quán.',
-                              style: TextStyle(color: Colors.white),
-                            ),
-                          ),
-                        ],
-                      ),
-                    )
+                  if (shopDevice)
+                    const AttendanceQrPanel()
                   else
                     SizedBox(
-                      width: 220,
+                      width: 260,
                       height: 64,
                       child: FilledButton.icon(
                         style: FilledButton.styleFrom(
@@ -193,23 +176,32 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                               : Colors.white,
                           shape: const StadiumBorder(),
                         ),
-                        icon: Icon(
-                          open == null ? Icons.login : Icons.logout,
-                          size: 28,
-                        ),
+                        icon: const Icon(Icons.qr_code_scanner, size: 28),
                         label: Text(
-                          open == null ? 'Vào ca' : 'Ra ca',
+                          open == null ? 'Quét mã Vào ca' : 'Quét mã Ra ca',
                           style: const TextStyle(
-                            fontSize: 22,
+                            fontSize: 20,
                             fontWeight: FontWeight.bold,
                           ),
                         ),
                         onPressed: () async {
-                          if (open == null) {
-                            await db.checkIn(me.id);
-                          } else {
-                            await db.checkOut(me.id);
-                          }
+                          final m = ScaffoldMessenger.of(context);
+                          final msg = await scanAndCheck(
+                            context,
+                            db,
+                            me,
+                            checkingIn: open == null,
+                          );
+                          if (msg == null) return;
+                          final ok = msg.startsWith('OK:');
+                          m.showSnackBar(
+                            SnackBar(
+                              backgroundColor: ok
+                                  ? AppColors.success
+                                  : AppColors.danger,
+                              content: Text(ok ? msg.substring(3) : msg),
+                            ),
+                          );
                         },
                       ),
                     ),
@@ -284,10 +276,14 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                     style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
                   subtitle: Text(
-                    '${fmtTime(a.checkIn)} - ${a.checkOut == null ? 'đang làm' : fmtTime(a.checkOut!)}',
+                    '${fmtTime(a.checkIn)} - ${a.checkOut == null ? 'đang làm' : fmtTime(a.checkOut!)}'
+                    '${(a.editLog ?? '').isNotEmpty ? ' · đã sửa giờ' : ''}',
                   ),
+                  onTap: auth.isOwner
+                      ? () => editAttendanceDialog(context, a, s)
+                      : null,
                   trailing: Text(
-                    fmtHours(hoursBetween(a.checkIn, a.checkOut ?? _now)),
+                    fmtHours(workedHours(a, a.checkOut ?? _now)),
                     style: const TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
@@ -481,9 +477,7 @@ class _MonthlyHoursViewState extends State<MonthlyHoursView> {
                           trailing: Text(
                             a.checkOut == null
                                 ? '-'
-                                : fmtHours(
-                                    hoursBetween(a.checkIn, a.checkOut!),
-                                  ),
+                                : fmtHours(workedHours(a, a.checkOut!)),
                             style: const TextStyle(fontWeight: FontWeight.bold),
                           ),
                         ),
@@ -514,5 +508,127 @@ class _MonthlyHoursViewState extends State<MonthlyHoursView> {
         ),
       ),
     ],
+  );
+}
+
+/// Chủ quán sửa giờ vào / ra của một lượt chấm công: bắt buộc ghi lý do, có lưu lịch sử.
+Future<void> editAttendanceDialog(
+  BuildContext context,
+  AttendanceData a,
+  StaffData s,
+) async {
+  final db = context.read<AppDatabase>();
+  final editor = context.read<AuthService>().current!.name;
+  var inAt = a.checkIn;
+  var outAt = a.checkOut;
+  final reason = TextEditingController();
+  String? error;
+  await showDialog<void>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setState) {
+        Future<DateTime?> pick(DateTime base) async {
+          final t = await showTimePicker(
+            context: ctx,
+            initialTime: TimeOfDay.fromDateTime(base),
+          );
+          if (t == null) return null;
+          return DateTime(base.year, base.month, base.day, t.hour, t.minute);
+        }
+
+        return AlertDialog(
+          title: Text('Sửa giờ ${s.name} ngày ${fmtDate(a.checkIn)}'),
+          content: SizedBox(
+            width: 400,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.login),
+                    title: const Text('Giờ vào'),
+                    trailing: OutlinedButton(
+                      onPressed: () async {
+                        final d = await pick(inAt);
+                        if (d != null) setState(() => inAt = d);
+                      },
+                      child: Text(fmtTime(inAt)),
+                    ),
+                  ),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.logout),
+                    title: const Text('Giờ ra'),
+                    trailing: OutlinedButton(
+                      onPressed: () async {
+                        final d = await pick(outAt ?? DateTime.now());
+                        if (d != null) setState(() => outAt = d);
+                      },
+                      child: Text(outAt == null ? 'đang làm' : fmtTime(outAt!)),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: reason,
+                    decoration: const InputDecoration(
+                      labelText: 'Lý do sửa (bắt buộc)',
+                      hintText: 'VD: quên chấm ra, điện thoại hết pin',
+                    ),
+                  ),
+                  if ((a.editLog ?? '').isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    const Text(
+                      'Lịch sử sửa',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      a.editLog!,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Colors.grey.shade700,
+                      ),
+                    ),
+                  ],
+                  if (error != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(
+                        error!,
+                        style: const TextStyle(color: AppColors.danger),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Đóng'),
+            ),
+            FilledButton(
+              onPressed: () async {
+                final err = await db.editAttendance(
+                  a.id,
+                  checkIn: inAt,
+                  checkOut: outAt,
+                  reason: reason.text,
+                  editorName: editor,
+                );
+                if (err != null) {
+                  setState(() => error = err);
+                  return;
+                }
+                if (ctx.mounted) Navigator.pop(ctx);
+              },
+              child: const Text('Lưu'),
+            ),
+          ],
+        );
+      },
+    ),
   );
 }

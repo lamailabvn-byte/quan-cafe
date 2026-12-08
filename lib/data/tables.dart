@@ -80,6 +80,12 @@ class Attendance extends Table with SyncColumns {
   TextColumn get shiftId => text().nullable().references(Shifts, #id)();
   DateTimeColumn get checkIn => dateTime()();
   DateTimeColumn get checkOut => dateTime().nullable()();
+
+  /// Giờ bắt đầu tính công: vào sớm trước giờ ca thì tính từ giờ ca.
+  DateTimeColumn get paidFrom => dateTime().nullable()();
+
+  /// Lịch sử chủ quán sửa giờ (mỗi lần một dòng: lúc sửa, ai sửa, sửa gì, lý do).
+  TextColumn get editLog => text().nullable()();
 }
 
 /// Đơn hàng.

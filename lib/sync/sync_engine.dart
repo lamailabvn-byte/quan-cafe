@@ -21,6 +21,7 @@ class SyncEngine {
   static const optionalColumns = {
     'orders': {'cancel_reason', 'cancelled_by'},
     'staff': {'permissions', 'username', 'password_hash'},
+    'attendance': {'paid_from', 'edit_log'},
   };
   static final _serverMissing = <String>{};
 

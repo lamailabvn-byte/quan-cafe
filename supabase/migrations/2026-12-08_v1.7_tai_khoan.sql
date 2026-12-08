@@ -22,6 +22,10 @@ alter table staff add column if not exists password_hash text;
 create unique index if not exists staff_username_uq
   on staff (lower(username)) where username is not null and not deleted;
 
+-- Chấm công: giờ bắt đầu tính công và lịch sử chủ quán sửa giờ.
+alter table attendance add column if not exists paid_from timestamptz;
+alter table attendance add column if not exists edit_log text;
+
 -- Máy vào quán bằng tên đăng nhập: gắn với người đó; người đó bị khóa thì máy mất quyền.
 alter table shop_members add column if not exists staff_id uuid;
 

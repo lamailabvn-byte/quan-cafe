@@ -31,7 +31,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? openConnection());
 
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -50,6 +50,10 @@ class AppDatabase extends _$AppDatabase {
       if (from < 6) {
         await m.addColumn(staff, staff.username);
         await m.addColumn(staff, staff.passwordHash);
+      }
+      if (from < 7) {
+        await m.addColumn(attendance, attendance.paidFrom);
+        await m.addColumn(attendance, attendance.editLog);
       }
     },
     beforeOpen: (details) async {
@@ -1126,27 +1130,38 @@ WHERE track_stock = 1
           .getSingleOrNull();
 
   /// Vào ca. Tự gắn với ca đã đăng ký hôm nay (nếu có). Đang trong ca thì không vào lại.
-  Future<String> checkIn(String staffId, {DateTime? at}) async {
+  /// Vào sớm trước giờ ca thì công tính từ giờ ca.
+  Future<String> checkIn(String staffId, {DateTime? at, Shift? shift}) async {
     final open = await openAttendance(staffId);
     if (open != null) return open.id;
     final now = at ?? DateTime.now();
-    final reg =
-        await (select(shiftRegistrations)
-              ..where(
-                (r) =>
-                    r.staffId.equals(staffId) &
-                    r.workDate.equals(dayOnly(now)) &
-                    r.deleted.equals(false),
-              )
-              ..limit(1))
-            .getSingleOrNull();
+    var shiftId = shift?.id;
+    if (shift == null) {
+      final reg =
+          await (select(shiftRegistrations)
+                ..where(
+                  (r) =>
+                      r.staffId.equals(staffId) &
+                      r.workDate.equals(dayOnly(now)) &
+                      r.deleted.equals(false),
+                )
+                ..limit(1))
+              .getSingleOrNull();
+      shiftId = reg?.shiftId;
+    }
+    DateTime? paidFrom;
+    if (shift != null) {
+      final start = atTime(now, shift.startTime);
+      if (now.isBefore(start)) paidFrom = start;
+    }
     final id = newId();
     await into(attendance).insert(
       AttendanceCompanion.insert(
         id: id,
         staffId: staffId,
         checkIn: now,
-        shiftId: Value(reg?.shiftId),
+        shiftId: Value(shiftId),
+        paidFrom: Value(paidFrom),
       ),
     );
     return id;
@@ -1162,6 +1177,44 @@ WHERE track_stock = 1
         synced: const Value(false),
       ),
     );
+  }
+
+  /// Chủ quán sửa giờ vào / ra. Bắt buộc có lý do; lưu lại ai sửa, sửa gì.
+  Future<String?> editAttendance(
+    String id, {
+    required DateTime checkIn,
+    DateTime? checkOut,
+    required String reason,
+    required String editorName,
+  }) async {
+    if (reason.trim().isEmpty) return 'Phải ghi lý do sửa giờ';
+    if (checkOut != null && !checkOut.isAfter(checkIn)) {
+      return 'Giờ ra phải sau giờ vào';
+    }
+    final a = await (select(
+      attendance,
+    )..where((t) => t.id.equals(id))).getSingle();
+    String two(int v) => v.toString().padLeft(2, '0');
+    String t(DateTime? d) =>
+        d == null ? '--' : '${two(d.hour)}:${two(d.minute)}';
+    final now = DateTime.now();
+    final line =
+        '${two(now.day)}/${two(now.month)} ${t(now)} $editorName sửa: '
+        'vào ${t(a.checkIn)}→${t(checkIn)}, ra ${t(a.checkOut)}→${t(checkOut)}. '
+        'Lý do: ${reason.trim()}';
+    await (update(attendance)..where((t) => t.id.equals(id))).write(
+      AttendanceCompanion(
+        checkIn: Value(checkIn),
+        checkOut: Value(checkOut),
+        paidFrom: const Value(null),
+        editLog: Value(
+          [if ((a.editLog ?? '').isNotEmpty) a.editLog!, line].join('\n'),
+        ),
+        updatedAt: Value(now),
+        synced: const Value(false),
+      ),
+    );
+    return null;
   }
 
   Stream<List<(AttendanceData, StaffData)>> watchAttendance(
@@ -1367,7 +1420,7 @@ WHERE track_stock = 1
     final map = <String, StaffHours>{};
     for (final (a, s) in rows) {
       if (a.checkOut == null) continue;
-      final h = hoursBetween(a.checkIn, a.checkOut!);
+      final h = workedHours(a, a.checkOut!);
       final cur = map[s.id];
       map[s.id] = StaffHours(
         s,
@@ -1381,6 +1434,22 @@ WHERE track_stock = 1
 }
 
 DateTime dayOnly(DateTime d) => DateTime(d.year, d.month, d.day);
+
+/// Giờ công của một lượt chấm (tính từ giờ ca nếu vào sớm).
+double workedHours(AttendanceData a, DateTime end) =>
+    hoursBetween(a.paidFrom ?? a.checkIn, end);
+
+/// Ngày của [day] lúc giờ 'HH:mm'.
+DateTime atTime(DateTime day, String hhmm) {
+  final p = hhmm.split(':');
+  return DateTime(
+    day.year,
+    day.month,
+    day.day,
+    int.tryParse(p[0]) ?? 0,
+    p.length > 1 ? int.tryParse(p[1]) ?? 0 : 0,
+  );
+}
 
 double hoursBetween(DateTime a, DateTime b) =>
     b.isBefore(a) ? 0 : b.difference(a).inMinutes / 60.0;
