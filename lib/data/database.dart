@@ -52,6 +52,55 @@ class AppDatabase extends _$AppDatabase {
     },
   );
 
+  /// Số dòng trên máy chưa đẩy lên server.
+  Future<int> unsyncedCount() async {
+    var n = 0;
+    for (final t in const [
+      'categories',
+      'products',
+      'stock_entries',
+      'staff',
+      'shifts',
+      'shift_registrations',
+      'attendance',
+      'orders',
+      'order_items',
+    ]) {
+      n += await customSelect('SELECT COUNT(*) AS c FROM $t WHERE synced = 0')
+          .map((r) => r.read<int>('c'))
+          .getSingle();
+    }
+    return n;
+  }
+
+  /// Xóa toàn bộ dữ liệu quán trên máy (dùng khi đổi sang tài khoản quán khác).
+  /// Giữ cài đặt riêng của máy như máy in, khổ giấy.
+  Future<void> resetLocalShopData() => transaction(() async {
+    for (final t in const [
+      'order_extras',
+      'order_items',
+      'orders',
+      'attendance',
+      'shift_registrations',
+      'stock_entries',
+      'products',
+      'staff',
+      'shifts',
+    ]) {
+      await customStatement('DELETE FROM $t');
+    }
+    // Danh mục có cha-con: xóa con trước.
+    await customStatement('PRAGMA defer_foreign_keys = ON');
+    await customStatement('DELETE FROM categories');
+    await customStatement(
+      "DELETE FROM app_settings WHERE key LIKE 'sync_%' OR key IN "
+      "('remote_shop_id','shop_name','shop_address','shop_phone','session_staff',"
+      "'account_mode','attendance_device')",
+    );
+    await _seed();
+    markTablesUpdated(allTables);
+  });
+
   /// Dữ liệu mặc định: 3 mục Cha và 3 ca làm việc. Chủ quán sửa/thêm được sau.
   Future<void> _seed() async {
     const parents = ['Đồ uống', 'Cơm', 'Đồ ăn vặt'];

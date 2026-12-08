@@ -145,6 +145,21 @@ class SyncService extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Đổi tài khoản quán: đẩy nốt dữ liệu lên, thoát tài khoản, xóa dữ liệu quán cũ trên máy
+  /// để không bị trộn sang quán mới. Sau đó app hiện màn Đăng nhập / Đăng ký tài khoản quán.
+  Future<void> switchShopAccount() async {
+    await syncNow();
+    try {
+      await _client?.auth.signOut();
+    } catch (_) {}
+    shopId = null;
+    accountMode = null;
+    lastSyncAt = null;
+    lastError = null;
+    await db.resetLocalShopData();
+    notifyListeners();
+  }
+
   Future<void> syncNow() async {
     if (_running || !connected) return;
     _running = true;

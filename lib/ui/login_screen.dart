@@ -3,6 +3,8 @@ import 'package:provider/provider.dart';
 
 import '../auth/auth_service.dart';
 import '../data/database.dart';
+import '../sync/sync_service.dart';
+import 'account_screen.dart';
 
 /// Đăng nhập: chọn người (ảnh đại diện chữ cái) rồi bấm mã PIN trên bàn phím số
 /// ngay trên màn hình. Đăng nhập xong app nhớ phiên tới khi bấm Đăng xuất.
@@ -120,6 +122,10 @@ class _LoginScreenState extends State<LoginScreen>
                               ? _pickPerson(staff)
                               : _pinCard(staff),
                         ),
+                        if (_selected == null) ...[
+                          const SizedBox(height: 18),
+                          _shopAccount(),
+                        ],
                       ],
                     ),
                   ),
@@ -130,6 +136,89 @@ class _LoginScreenState extends State<LoginScreen>
         ),
       ),
     );
+  }
+
+  /// Tài khoản quán (email) đang dùng trên máy + nút đổi tài khoản / đăng ký mới.
+  Widget _shopAccount() {
+    final sync = context.watch<SyncService>();
+    if (!sync.configured) return const SizedBox.shrink();
+    final email = sync.connected ? sync.accountEmail : null;
+    return Column(
+      children: [
+        Text(
+          email != null
+              ? 'Tài khoản quán: $email'
+              : 'Máy này chưa đăng nhập tài khoản quán',
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: Colors.white70),
+        ),
+        const SizedBox(height: 6),
+        OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(
+            foregroundColor: Colors.white,
+            side: const BorderSide(color: Colors.white54),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(24),
+            ),
+          ),
+          icon: const Icon(Icons.swap_horiz),
+          label: Text(
+            email != null
+                ? 'Đăng xuất / đổi tài khoản quán'
+                : 'Đăng nhập / đăng ký tài khoản quán',
+          ),
+          onPressed: () => _switchAccount(sync, email != null),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _switchAccount(SyncService sync, bool connected) async {
+    if (!connected) {
+      // Chưa có tài khoản: đăng ký / đăng nhập, dữ liệu trên máy được đưa lên tài khoản đó.
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => const AccountScreen(allowSkip: false),
+        ),
+      );
+      return;
+    }
+    final db = context.read<AppDatabase>();
+    final pending = await db.unsyncedCount();
+    if (!mounted) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        icon: const Icon(Icons.logout, size: 36),
+        title: Text(
+          connected
+              ? 'Đăng xuất tài khoản quán?'
+              : 'Chuyển sang tài khoản quán?',
+        ),
+        content: Text(
+          connected
+              ? 'Dữ liệu quán đã lưu trên server, đăng nhập lại là có lại. '
+                    'Máy này sẽ xóa dữ liệu quán hiện tại rồi về màn Đăng nhập / Đăng ký.'
+                    '${pending > 0 ? '\n\nCòn $pending thay đổi chưa đồng bộ, app sẽ thử đẩy lên trước. Nếu đang mất mạng, các thay đổi này sẽ mất.' : ''}'
+              : 'Máy này đang dùng không có tài khoản: dữ liệu chỉ nằm trên máy. '
+                    'Đăng nhập tài khoản quán khác sẽ XÓA dữ liệu hiện tại trên máy.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Thôi'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red.shade700),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(connected ? 'Đăng xuất' : 'Xóa và tiếp tục'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await sync.switchShopAccount();
   }
 
   Widget _brand(String shop) => Column(

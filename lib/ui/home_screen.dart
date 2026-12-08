@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../auth/auth_service.dart';
-import '../printing/money.dart';
 import '../update/update_service.dart';
 import 'common.dart';
 import '../sync/sync_service.dart';
@@ -16,6 +15,7 @@ import 'schedule_screen.dart';
 import 'staff_screen.dart';
 import 'stock_screen.dart';
 import 'tables_screen.dart';
+import 'today_screen.dart';
 import 'settings_screen.dart';
 
 /// Trang chính: hiện các chức năng theo quyền.
@@ -64,6 +64,12 @@ class HomeScreen extends StatelessWidget {
       ),
       (
         Permission.viewReports,
+        Icons.insights,
+        'Doanh thu hôm nay',
+        () => const TodayScreen(),
+      ),
+      (
+        Permission.viewReports,
         Icons.receipt_long,
         'Lịch sử bán',
         () => const SalesHistoryScreen(),
@@ -97,11 +103,7 @@ class HomeScreen extends StatelessWidget {
       backgroundColor: const Color(0xFFE8EEF6),
       body: Column(
         children: [
-          _Header(
-            name: auth.current!.name,
-            onLogout: auth.logout,
-            showStats: auth.can(Permission.viewReports),
-          ),
+          _Header(name: auth.current!.name, onLogout: auth.logout),
           UpdateCheck(db: context.read<AppDatabase>()),
           if (auth.can(Permission.manageSettings)) const _AccountBanner(),
           if (auth.can(Permission.manageStock)) const _LowStockBanner(),
@@ -175,20 +177,13 @@ class HomeScreen extends StatelessWidget {
 
 /// Đầu trang: lời chào, ngày, và số liệu hôm nay (doanh thu, tiền mặt, chuyển khoản, bàn có khách).
 class _Header extends StatelessWidget {
-  const _Header({
-    required this.name,
-    required this.onLogout,
-    required this.showStats,
-  });
+  const _Header({required this.name, required this.onLogout});
   final String name;
   final VoidCallback onLogout;
-  final bool showStats;
 
   @override
   Widget build(BuildContext context) {
-    final db = context.read<AppDatabase>();
     final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
     return Container(
       width: double.infinity,
       decoration: const BoxDecoration(
@@ -239,99 +234,12 @@ class _Header extends StatelessWidget {
                   ),
                 ],
               ),
-              if (showStats) ...[
-                const SizedBox(height: 14),
-                StreamBuilder<List<Order>>(
-                  stream: db.watchOpenOrders(),
-                  builder: (context, open) => FutureBuilder<List<CashRow>>(
-                    future: db.revenueByPeriod(
-                      today,
-                      today.add(const Duration(days: 1)),
-                    ),
-                    builder: (context, snap) {
-                      final r = snap.data?.firstOrNull;
-                      final busy = (open.data ?? [])
-                          .where((o) => (o.tableLabel ?? '').startsWith('Bàn'))
-                          .length;
-                      return Wrap(
-                        spacing: 10,
-                        runSpacing: 10,
-                        children: [
-                          _stat(
-                            'Doanh thu hôm nay',
-                            formatMoney(r?.total ?? 0),
-                            Icons.trending_up,
-                          ),
-                          _stat(
-                            'Tiền mặt',
-                            formatMoney(r?.cash ?? 0),
-                            Icons.payments_outlined,
-                          ),
-                          _stat(
-                            'Chuyển khoản',
-                            formatMoney((r?.transfer ?? 0) + (r?.other ?? 0)),
-                            Icons.qr_code_2,
-                          ),
-                          _stat(
-                            'Số đơn',
-                            '${r?.count ?? 0}',
-                            Icons.receipt_long,
-                          ),
-                          _stat(
-                            'Bàn có khách',
-                            '$busy',
-                            Icons.table_restaurant,
-                          ),
-                        ],
-                      );
-                    },
-                  ),
-                ),
-              ],
             ],
           ),
         ),
       ),
     );
   }
-
-  Widget _stat(String label, String value, IconData icon) => Container(
-    width: 168,
-    padding: const EdgeInsets.all(12),
-    decoration: BoxDecoration(
-      color: Colors.white.withValues(alpha: 0.12),
-      borderRadius: BorderRadius.circular(14),
-      border: Border.all(color: Colors.white24),
-    ),
-    child: Row(
-      children: [
-        Icon(icon, color: Colors.white70),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                label,
-                style: const TextStyle(color: Colors.white70, fontSize: 12),
-              ),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  value,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    ),
-  );
 }
 
 /// Cảnh báo hết hàng ngay trên trang chính cho chủ quán.

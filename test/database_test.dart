@@ -87,4 +87,18 @@ void main() {
     expect(p.stockQty, 22);
     expect(p.synced, isFalse);
   });
+
+  test('đổi tài khoản quán: xóa dữ liệu quán, giữ cài đặt máy in, có lại danh mục mặc định', () async {
+    final db = AppDatabase(NativeDatabase.memory());
+    final roots = await db.rootCategories();
+    await db.addCategory('Cà phê', parentId: roots.first.id);
+    await db.setSetting('printer_name', 'XP-80');
+    await db.setSetting('shop_name', 'Quán cũ');
+    await db.resetLocalShopData();
+    expect(await db.getSetting('printer_name'), 'XP-80');
+    expect(await db.getSetting('shop_name'), isNull);
+    expect((await db.rootCategories()).length, 3);
+    expect(await db.hasOwner(), isFalse);
+    await db.close();
+  });
 }
