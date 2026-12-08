@@ -240,7 +240,16 @@ class ExcelExport {
       ]);
     }
 
-    final s2 = x['Chi tiết chấm công'];
+    await _attendanceDetail(x['Chi tiết chấm công'], from, to);
+    return Uint8List.fromList(x.encode()!);
+  }
+
+  Future<void> _attendanceDetail(
+    Sheet s2,
+    DateTime from,
+    DateTime to, {
+    String? staffId,
+  }) async {
     _header(s2, [
       'Nhân viên',
       'Ngày',
@@ -255,6 +264,7 @@ class ExcelExport {
     final rows = await db.watchAttendance(from, to).first;
     final evals = await db.sessionEvals(from, to);
     for (final (a, st) in rows.reversed) {
+      if (staffId != null && st.id != staffId) continue;
       final e = evals[a.id];
       s2.appendRow([
         _t(st.name),
@@ -268,6 +278,75 @@ class ExcelExport {
         _d(e?.hours ?? 0),
       ]);
     }
+  }
+
+  /// Bảng lương tháng: mỗi nhân viên một dòng + dòng tổng, kèm chi tiết chấm công.
+  /// [staffId]: chỉ một người (nhân viên tự xem lương của mình).
+  Future<Uint8List> payroll(
+    DateTime from,
+    DateTime to, {
+    String? staffId,
+  }) async {
+    final list = [
+      for (final h in await db.staffHours(from, to))
+        if (staffId == null || h.staff.id == staffId) h,
+    ];
+    final x = _newBook('Bảng lương');
+    final s = x['Bảng lương'];
+    s.appendRow([_t('BẢNG LƯƠNG'), _t(period(from, to))]);
+    s.appendRow([]);
+    _header(s, [
+      'Nhân viên',
+      'Tính theo',
+      'Số lượt',
+      'Giờ công',
+      'Số ca',
+      'Lương/giờ',
+      'Lương/ca',
+      'Đi trễ (lần)',
+      'Trễ (phút)',
+      'Về sớm (lần)',
+      'Về sớm (phút)',
+      'Thành tiền',
+    ]);
+    var total = 0;
+    for (final h in list) {
+      total += h.pay;
+      s.appendRow([
+        _t(h.staff.name),
+        _t(h.byShift ? 'Ca' : 'Giờ'),
+        _i(h.sessions),
+        _d(h.hours),
+        _d(h.shiftUnits),
+        _i(h.staff.hourlyRate),
+        _i(h.staff.shiftRate),
+        _i(h.lateCount),
+        _i(h.lateMinutes),
+        _i(h.earlyCount),
+        _i(h.earlyMinutes),
+        _i(h.pay),
+      ]);
+    }
+    s.appendRow([
+      _t('TỔNG'),
+      _t(''),
+      _i(list.fold(0, (a, h) => a + h.sessions)),
+      _d(list.fold(0.0, (a, h) => a + h.hours)),
+      _d(list.fold(0.0, (a, h) => a + h.shiftUnits)),
+      _t(''),
+      _t(''),
+      _i(list.fold(0, (a, h) => a + h.lateCount)),
+      _i(list.fold(0, (a, h) => a + h.lateMinutes)),
+      _i(list.fold(0, (a, h) => a + h.earlyCount)),
+      _i(list.fold(0, (a, h) => a + h.earlyMinutes)),
+      _i(total),
+    ]);
+    await _attendanceDetail(
+      x['Chi tiết chấm công'],
+      from,
+      to,
+      staffId: staffId,
+    );
     return Uint8List.fromList(x.encode()!);
   }
 

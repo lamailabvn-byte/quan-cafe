@@ -342,7 +342,8 @@ class CupLabel {
     table: j['table'] as String? ?? '',
     index: (j['index'] as num?)?.toInt() ?? 1,
     count: (j['count'] as num?)?.toInt() ?? 1,
-    time: DateTime.tryParse(j['time'] as String? ?? '')?.toLocal() ??
+    time:
+        DateTime.tryParse(j['time'] as String? ?? '')?.toLocal() ??
         DateTime.now(),
     note: j['note'] as String?,
   );

@@ -471,9 +471,7 @@ Future<void> printProvisionalAction(BuildContext context, Order order) async {
     }
     final r = await printer.printReceipt(order.id, provisional: true);
     messenger.showSnackBar(
-      SnackBar(
-        content: Text(r == 'Đã in' ? 'Đã in phiếu tạm tính' : r),
-      ),
+      SnackBar(content: Text(r == 'Đã in' ? 'Đã in phiếu tạm tính' : r)),
     );
   } catch (e) {
     messenger.showSnackBar(SnackBar(content: Text('Không in được: $e')));
@@ -873,9 +871,7 @@ Future<AddPick?> showAddDialog(
         ];
         return AlertDialog(
           title: Text(
-            takeaway
-                ? 'Mang về: ${p.name}'
-                : 'Thêm vào ${tableLabel ?? 'bàn'}',
+            takeaway ? 'Mang về: ${p.name}' : 'Thêm vào ${tableLabel ?? 'bàn'}',
           ),
           content: SizedBox(
             width: 460,
@@ -1118,7 +1114,9 @@ class _VoidDialogState extends State<_VoidDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('Đang có ${it.quantity} món. Người bớt và lý do được lưu lại.'),
+              Text(
+                'Đang có ${it.quantity} món. Người bớt và lý do được lưu lại.',
+              ),
               const SizedBox(height: 12),
               Row(
                 children: [

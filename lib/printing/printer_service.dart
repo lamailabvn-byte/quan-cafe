@@ -41,7 +41,8 @@ class PrinterService {
   Future<bool> _viaRemote({bool label = false}) async {
     if (!_remoteOk) return false;
     final s = await db.allSettings();
-    final has = (s['printer_name'] ?? '').isNotEmpty ||
+    final has =
+        (s['printer_name'] ?? '').isNotEmpty ||
         (label && (s['label_printer_name'] ?? '').isNotEmpty);
     return !supported || !has;
   }
@@ -126,7 +127,10 @@ class PrinterService {
   }
 
   /// In phiếu: [provisional] = phiếu tạm tính cho khách xem trước khi trả tiền.
-  Future<String> printReceipt(String orderId, {bool provisional = false}) async {
+  Future<String> printReceipt(
+    String orderId, {
+    bool provisional = false,
+  }) async {
     if (await _viaRemote()) {
       final ex = await db.orderExtraOf(orderId);
       return remote!('receipt', {

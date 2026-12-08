@@ -68,6 +68,7 @@ void main() {
   late AuthService auth;
   late String order7;
   late String anId;
+  late String binhId;
   late String takeaway2;
   late Product traSua;
   late List<Product> tops;
@@ -99,6 +100,7 @@ void main() {
         role: Role.staff,
         hourlyRate: 23000,
       );
+      binhId = binh.id;
       final roots = await db.rootCategories();
       final cf = await db.addCategory('Cà phê', parentId: roots[0].id);
       final tra = await db.addCategory('Trà', parentId: roots[0].id);
@@ -296,6 +298,14 @@ void main() {
     'm_them_mon_tai_cho': (
       phone,
       () => _DialogHost((c) => showAddDialog(c, traSua, tops, tableLabel: 'Bàn 3')),
+    ),
+    'n_bang_luong': (
+      const Size(1024, 768),
+      () => const Scaffold(body: MonthlyHoursView()),
+    ),
+    'n2_phieu_luong': (
+      phone,
+      () => Scaffold(body: MonthlyHoursView(staffId: binhId)),
     ),
     'h_chon_size': (
       phone,

@@ -166,7 +166,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   String _relayStatus() {
     final r = context.watch<PrintRelay?>();
     if (r == null || !_printHost) return '';
-    if (r.lastError != null) return '\nLần in giúp gần nhất bị lỗi: ${r.lastError}';
+    if (r.lastError != null)
+      return '\nLần in giúp gần nhất bị lỗi: ${r.lastError}';
     if (r.printed > 0) return '\nĐã in giúp ${r.printed} lệnh từ lúc mở app.';
     return '';
   }

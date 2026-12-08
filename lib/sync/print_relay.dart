@@ -162,7 +162,8 @@ class PrintRelay extends ChangeNotifier {
         'không gửi lệnh in sang máy tính tiền được',
       );
     }
-    await sync.syncAndWait(); // đẩy đơn mới nhất lên trước để máy tính tiền thấy
+    await sync
+        .syncAndWait(); // đẩy đơn mới nhất lên trước để máy tính tiền thấy
     final id = newId();
     await c.from(table).insert({
       'id': id,

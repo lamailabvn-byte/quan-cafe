@@ -758,58 +758,57 @@ class AppDatabase extends _$AppDatabase {
   }
 
   /// Xóa hẳn một đơn (đơn thử): mất khỏi doanh thu, lịch sử bán. Đồng bộ lên cloud.
-  Future<void> deleteOrder(String orderId, {bool restoreStock = true}) =>
-      transaction(() async {
-        final o = await (select(
-          orders,
-        )..where((t) => t.id.equals(orderId))).getSingle();
-        if (restoreStock && o.status == 'paid' && !o.deleted) {
-          await _restoreStockOf([orderId]);
-        }
-        final now = DateTime.now();
-        await (update(
-          itemVoids,
-        )..where((v) => v.orderId.equals(orderId))).write(
-          ItemVoidsCompanion(
-            deleted: const Value(true),
-            updatedAt: Value(now),
-            synced: const Value(false),
-          ),
-        );
-        await (update(
-          orderItems,
-        )..where((i) => i.orderId.equals(orderId))).write(
-          OrderItemsCompanion(
-            deleted: const Value(true),
-            updatedAt: Value(now),
-            synced: const Value(false),
-          ),
-        );
-        await (update(orders)..where((t) => t.id.equals(orderId))).write(
-          OrdersCompanion(
-            deleted: const Value(true),
-            updatedAt: Value(now),
-            synced: const Value(false),
-          ),
-        );
-        await customStatement('DELETE FROM order_extras WHERE order_id = ?', [
-          orderId,
-        ]);
-      });
+  Future<void> deleteOrder(
+    String orderId, {
+    bool restoreStock = true,
+  }) => transaction(() async {
+    final o = await (select(
+      orders,
+    )..where((t) => t.id.equals(orderId))).getSingle();
+    if (restoreStock && o.status == 'paid' && !o.deleted) {
+      await _restoreStockOf([orderId]);
+    }
+    final now = DateTime.now();
+    await (update(itemVoids)..where((v) => v.orderId.equals(orderId))).write(
+      ItemVoidsCompanion(
+        deleted: const Value(true),
+        updatedAt: Value(now),
+        synced: const Value(false),
+      ),
+    );
+    await (update(orderItems)..where((i) => i.orderId.equals(orderId))).write(
+      OrderItemsCompanion(
+        deleted: const Value(true),
+        updatedAt: Value(now),
+        synced: const Value(false),
+      ),
+    );
+    await (update(orders)..where((t) => t.id.equals(orderId))).write(
+      OrdersCompanion(
+        deleted: const Value(true),
+        updatedAt: Value(now),
+        synced: const Value(false),
+      ),
+    );
+    await customStatement('DELETE FROM order_extras WHERE order_id = ?', [
+      orderId,
+    ]);
+  });
 
   /// Dọn dữ liệu bán thử trước khi chạy thật. Giữ món, danh mục, bàn, nhân viên.
   /// Trả về số đơn đã xóa.
   Future<int> wipeTestData({
+    bool ordersToo = true,
     bool restoreStock = true,
     bool expensesToo = false,
     bool closingsToo = false,
     bool attendanceToo = false,
     bool stockEntriesToo = false,
   }) => transaction(() async {
-    final list = await (select(
-      orders,
-    )..where((o) => o.deleted.equals(false))).get();
-    if (restoreStock) {
+    final list = ordersToo
+        ? await (select(orders)..where((o) => o.deleted.equals(false))).get()
+        : <Order>[];
+    if (ordersToo && restoreStock) {
       await _restoreStockOf(
         list.where((o) => o.status == 'paid').map((o) => o.id),
       );
@@ -823,10 +822,12 @@ class AppDatabase extends _$AppDatabase {
           if (t.actualTableName == table) t,
       },
     );
-    await soft('item_voids');
-    await soft('order_items');
-    await soft('orders');
-    await customStatement('DELETE FROM order_extras');
+    if (ordersToo) {
+      await soft('item_voids');
+      await soft('order_items');
+      await soft('orders');
+      await customStatement('DELETE FROM order_extras');
+    }
     if (expensesToo) await soft('expenses');
     if (closingsToo) await soft('cash_closings');
     if (attendanceToo) await soft('attendance');
@@ -1027,9 +1028,9 @@ class AppDatabase extends _$AppDatabase {
     final out = <String, int>{};
     for (var i = 0; i < ids.length; i += 500) {
       final part = ids.sublist(i, (i + 500).clamp(0, ids.length));
-      final rows = await (select(itemVoids)
-            ..where((v) => v.orderId.isIn(part) & v.deleted.equals(false)))
-          .get();
+      final rows = await (select(
+        itemVoids,
+      )..where((v) => v.orderId.isIn(part) & v.deleted.equals(false))).get();
       for (final v in rows) {
         out[v.orderId] = (out[v.orderId] ?? 0) + v.quantity;
       }

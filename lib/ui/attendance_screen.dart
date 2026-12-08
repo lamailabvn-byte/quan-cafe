@@ -1,11 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:provider/provider.dart';
 
 import '../auth/auth_service.dart';
 import '../data/database.dart';
 import '../printing/money.dart';
+import '../reports/excel_export.dart';
 import 'attendance_qr.dart';
 import 'common.dart';
 import 'theme.dart';
@@ -61,7 +63,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
           bottom: const TabBar(
             tabs: [
               Tab(text: 'Hôm nay'),
-              Tab(text: 'Giờ công tháng'),
+              Tab(text: 'Bảng lương'),
             ],
           ),
         ),
@@ -339,28 +341,56 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
   ][d.weekday - 1];
 }
 
-/// Giờ công theo tháng. staffId = null: chủ quán xem cả quán.
+/// Bảng lương tháng. staffId = null: Admin / chủ quán xem cả quán;
+/// có staffId: chỉ lương và chi tiết từng ngày của người đó.
 class MonthlyHoursView extends StatefulWidget {
-  const MonthlyHoursView({super.key, this.staffId});
+  const MonthlyHoursView({super.key, this.staffId, this.month});
   final String? staffId;
+  final DateTime? month;
 
   @override
   State<MonthlyHoursView> createState() => _MonthlyHoursViewState();
 }
 
 class _MonthlyHoursViewState extends State<MonthlyHoursView> {
-  DateTime _month = monthStart(DateTime.now());
+  late DateTime _month = monthStart(widget.month ?? DateTime.now());
+  bool _exporting = false;
+
+  Future<void> _export() async {
+    final db = context.read<AppDatabase>();
+    final m = ScaffoldMessenger.of(context);
+    setState(() => _exporting = true);
+    try {
+      final bytes = await ExcelExport(db)
+          .payroll(_month, nextMonth(_month), staffId: widget.staffId);
+      final name = 'BangLuong_${_month.year}-${two(_month.month)}.xlsx';
+      final uri = await FilePicker.saveFile(
+        fileName: name,
+        bytes: bytes,
+        mimeType:
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        dialogTitle: 'Lưu bảng lương',
+      );
+      if (uri != null) m.showSnackBar(SnackBar(content: Text('Đã lưu $name')));
+    } catch (e) {
+      m.showSnackBar(SnackBar(content: Text('Không xuất được Excel: $e')));
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final db = context.read<AppDatabase>();
+    final from = _month, to = nextMonth(_month);
     return Column(
       children: [
         Padding(
           padding: const EdgeInsets.all(8),
           child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
             children: [
+              const SizedBox(width: 40),
+              const Spacer(),
               IconButton(
                 icon: const Icon(Icons.chevron_left),
                 onPressed: () => setState(
@@ -368,7 +398,7 @@ class _MonthlyHoursViewState extends State<MonthlyHoursView> {
                 ),
               ),
               Text(
-                'Tháng ${_month.month}/${_month.year}',
+                'Bảng lương ${_month.month}/${_month.year}',
                 style: const TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
@@ -380,131 +410,148 @@ class _MonthlyHoursViewState extends State<MonthlyHoursView> {
                   () => _month = DateTime(_month.year, _month.month + 1),
                 ),
               ),
+              const Spacer(),
+              IconButton(
+                tooltip: 'Xuất Excel bảng lương',
+                onPressed: _exporting ? null : _export,
+                icon: _exporting
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.download, color: AppColors.primary),
+              ),
             ],
           ),
         ),
         Expanded(
-          child: FutureBuilder<
-            (
-              List<StaffHours>,
-              List<(AttendanceData, StaffData)>,
-              Map<String, SessionEval>,
-            )
-          >(
-            future: () async {
-              final h = await db.staffHours(_month, nextMonth(_month));
-              final rows = await db
-                  .watchAttendance(_month, nextMonth(_month))
-                  .first;
-              final ev = await db.sessionEvals(_month, nextMonth(_month));
-              return (h, rows, ev);
-            }(),
-            builder: (context, snap) {
-              if (!snap.hasData)
-                return const Center(child: CircularProgressIndicator());
-              var (hours, rows, _) = snap.data!;
-              if (widget.staffId != null) {
-                hours = hours
-                    .where((h) => h.staff.id == widget.staffId)
-                    .toList();
-                rows = rows.where((r) => r.$2.id == widget.staffId).toList();
-              }
-              final totalPay = hours.fold<int>(0, (s, h) => s + h.pay);
-              final totalHours = hours.fold<double>(0, (s, h) => s + h.hours);
-              final evals = snap.data!.$3;
-              return ListView(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      gradient: AppColors.headerGradient,
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: _big('Tổng giờ công', fmtHours(totalHours)),
+          child:
+              FutureBuilder<
+                (
+                  List<StaffHours>,
+                  List<(AttendanceData, StaffData)>,
+                  Map<String, SessionEval>,
+                )
+              >(
+                future: (() async => (
+                  await db.staffHours(from, to),
+                  await db.watchAttendance(from, to).first,
+                  await db.sessionEvals(from, to),
+                ))(),
+                builder: (context, snap) {
+                  if (!snap.hasData) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
+                  var (hours, rows, evals) = snap.data!;
+                  final one = widget.staffId;
+                  if (one != null) {
+                    hours = hours.where((h) => h.staff.id == one).toList();
+                    rows = rows.where((r) => r.$2.id == one).toList();
+                  }
+                  final totalPay = hours.fold<int>(0, (s, h) => s + h.pay);
+                  return ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          gradient: AppColors.headerGradient,
+                          borderRadius: BorderRadius.circular(16),
                         ),
-                        Expanded(
-                          child: _big(
-                            'Tổng lương',
-                            '${formatMoney(totalPay)}đ',
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: _big(
+                                one == null ? 'Số nhân viên' : 'Số lượt',
+                                one == null
+                                    ? '${hours.length}'
+                                    : '${hours.firstOrNull?.sessions ?? 0}',
+                              ),
+                            ),
+                            Expanded(
+                              child: _big(
+                                one == null ? 'Tổng lương' : 'Lương tháng',
+                                '${formatMoney(totalPay)}đ',
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      if (hours.isEmpty)
+                        const Card(
+                          child: ListTile(
+                            title: Text('Tháng này chưa có giờ công'),
+                          ),
+                        )
+                      else if (one == null)
+                        _PayrollTable(
+                          hours: hours,
+                          onOpen: (h) => Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => Scaffold(
+                                appBar: AppBar(
+                                  title: Text('Lương ${h.staff.name}'),
+                                ),
+                                body: MonthlyHoursView(
+                                  staffId: h.staff.id,
+                                  month: _month,
+                                ),
+                              ),
+                            ),
+                          ),
+                        )
+                      else
+                        _PaySlip(h: hours.first),
+                      if (one != null) ...[
+                        const SizedBox(height: 16),
+                        const Text(
+                          'Chi tiết từng ngày',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 16,
                           ),
                         ),
+                        const SizedBox(height: 6),
+                        if (rows.isEmpty)
+                          const Card(
+                            child: ListTile(
+                              title: Text('Chưa có lượt chấm công'),
+                            ),
+                          ),
+                        for (final (a, _) in rows) _sessionCard(a, evals[a.id]),
                       ],
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  if (widget.staffId == null) ...[
-                    if (hours.isEmpty)
-                      const Card(
-                        child: ListTile(title: Text('Chưa có giờ công')),
-                      ),
-                    for (final h in hours)
-                      Card(
-                        child: ListTile(
-                          leading: CircleAvatar(
-                            child: Text(
-                              h.staff.name.characters.first.toUpperCase(),
-                            ),
-                          ),
-                          title: Text(
-                            h.staff.name,
-                            style: const TextStyle(fontWeight: FontWeight.w600),
-                          ),
-                          subtitle: Text(staffHoursLine(h)),
-                          isThreeLine: h.lateCount > 0 || h.earlyCount > 0,
-                          trailing: Text(
-                            '${formatMoney(h.pay)}đ',
-                            style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-                              color: AppColors.primary,
-                            ),
-                          ),
-                        ),
-                      ),
-                  ] else ...[
-                    if (rows.isEmpty)
-                      const Card(
-                        child: ListTile(title: Text('Chưa có lượt chấm công')),
-                      ),
-                    for (final (a, _) in rows)
-                      Card(
-                        child: ListTile(
-                          leading: const Icon(
-                            Icons.event_available,
-                            color: AppColors.secondary,
-                          ),
-                          title: Text(fmtDate(a.checkIn)),
-                          subtitle: Text(
-                            '${fmtTime(a.checkIn)} - ${a.checkOut == null ? 'chưa ra ca' : fmtTime(a.checkOut!)}'
-                            '${sessionNote(evals[a.id])}',
-                            style: TextStyle(
-                              color: (evals[a.id]?.late ?? false) ||
-                                      (evals[a.id]?.early ?? false)
-                                  ? AppColors.danger
-                                  : null,
-                            ),
-                          ),
-                          trailing: Text(
-                            a.checkOut == null
-                                ? '-'
-                                : fmtHours(
-                                    evals[a.id]?.hours ??
-                                        workedHours(a, a.checkOut!),
-                                  ),
-                            style: const TextStyle(fontWeight: FontWeight.bold),
-                          ),
-                        ),
-                      ),
-                  ],
-                ],
-              );
-            },
-          ),
+                    ],
+                  );
+                },
+              ),
         ),
       ],
+    );
+  }
+
+  Widget _sessionCard(AttendanceData a, SessionEval? e) {
+    final bad = (e?.late ?? false) || (e?.early ?? false);
+    return Card(
+      child: ListTile(
+        leading: Icon(
+          bad ? Icons.warning_amber : Icons.event_available,
+          color: bad ? AppColors.danger : AppColors.secondary,
+        ),
+        title: Text(fmtDate(a.checkIn)),
+        subtitle: Text(
+          '${fmtTime(a.checkIn)} - ${a.checkOut == null ? 'chưa ra ca' : fmtTime(a.checkOut!)}'
+          '${sessionNote(e)}',
+          style: TextStyle(color: bad ? AppColors.danger : null),
+        ),
+        trailing: Text(
+          a.checkOut == null
+              ? '-'
+              : fmtHours(e?.hours ?? workedHours(a, a.checkOut!)),
+          style: const TextStyle(fontWeight: FontWeight.bold),
+        ),
+      ),
     );
   }
 
@@ -525,6 +572,183 @@ class _MonthlyHoursViewState extends State<MonthlyHoursView> {
       ),
     ],
   );
+}
+
+/// Bảng lương cả quán: mỗi người một dòng, cuối bảng là dòng tổng. Bấm dòng để xem chi tiết.
+class _PayrollTable extends StatelessWidget {
+  const _PayrollTable({required this.hours, required this.onOpen});
+  final List<StaffHours> hours;
+  final void Function(StaffHours) onOpen;
+
+  static String _unit(StaffHours h) => h.byShift
+      ? '${formatMoney(h.staff.shiftRate)}/ca'
+      : '${formatMoney(h.staff.hourlyRate)}/giờ';
+
+  static String _late(int n, int m) => n == 0 ? '-' : '$n lần\n$m phút';
+
+  @override
+  Widget build(BuildContext context) {
+    const head = TextStyle(fontWeight: FontWeight.bold, color: Colors.white);
+    const bold = TextStyle(fontWeight: FontWeight.bold);
+    DataCell c(String t, {TextStyle? st, Color? color}) => DataCell(
+      Text(t, style: (st ?? const TextStyle()).copyWith(color: color)),
+    );
+    final total = hours.fold<int>(0, (s, h) => s + h.pay);
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFF0F2C78), width: 2),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: DataTable(
+          showCheckboxColumn: false,
+          headingRowColor: const WidgetStatePropertyAll(Color(0xFF163A96)),
+          dataRowMinHeight: 52,
+          dataRowMaxHeight: 64,
+          columnSpacing: 18,
+          border: const TableBorder(
+            horizontalInside: BorderSide(color: Color(0xFFC9D6F2)),
+          ),
+          columns: const [
+            DataColumn(label: Text('Nhân viên', style: head)),
+            DataColumn(label: Text('Tính theo', style: head)),
+            DataColumn(label: Text('Lượt', style: head), numeric: true),
+            DataColumn(label: Text('Giờ công', style: head), numeric: true),
+            DataColumn(label: Text('Số ca', style: head), numeric: true),
+            DataColumn(label: Text('Đơn giá', style: head), numeric: true),
+            DataColumn(label: Text('Đi trễ', style: head)),
+            DataColumn(label: Text('Về sớm', style: head)),
+            DataColumn(label: Text('Thành tiền', style: head), numeric: true),
+          ],
+          rows: [
+            for (final h in hours)
+              DataRow(
+                onSelectChanged: (_) => onOpen(h),
+                cells: [
+                  c(h.staff.name, st: bold),
+                  c(h.byShift ? 'Ca' : 'Giờ'),
+                  c('${h.sessions}'),
+                  c(fmtHours(h.hours)),
+                  c(h.byShift ? fmtShifts(h.shiftUnits) : '-'),
+                  c(_unit(h)),
+                  c(
+                    _late(h.lateCount, h.lateMinutes),
+                    color: h.lateCount > 0 ? AppColors.danger : null,
+                  ),
+                  c(
+                    _late(h.earlyCount, h.earlyMinutes),
+                    color: h.earlyCount > 0 ? AppColors.danger : null,
+                  ),
+                  c(
+                    '${formatMoney(h.pay)}đ',
+                    st: bold,
+                    color: AppColors.primary,
+                  ),
+                ],
+              ),
+            DataRow(
+              color: const WidgetStatePropertyAll(Color(0xFFEAF0FC)),
+              cells: [
+                c('TỔNG', st: bold),
+                c(''),
+                c('${hours.fold<int>(0, (s, h) => s + h.sessions)}', st: bold),
+                c(
+                  fmtHours(hours.fold<double>(0, (s, h) => s + h.hours)),
+                  st: bold,
+                ),
+                c(''),
+                c(''),
+                c(
+                  '${hours.fold<int>(0, (s, h) => s + h.lateCount)} lần',
+                  st: bold,
+                ),
+                c(
+                  '${hours.fold<int>(0, (s, h) => s + h.earlyCount)} lần',
+                  st: bold,
+                ),
+                c('${formatMoney(total)}đ', st: bold, color: AppColors.primary),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Phiếu lương của một người (nhân viên tự xem).
+class _PaySlip extends StatelessWidget {
+  const _PaySlip({required this.h});
+  final StaffHours h;
+
+  @override
+  Widget build(BuildContext context) {
+    final st = h.staff;
+    Widget line(String a, String b, {bool strong = false, Color? color}) =>
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 5),
+          child: Row(
+            children: [
+              Text(a, style: TextStyle(fontSize: strong ? 17 : 15)),
+              const Spacer(),
+              Text(
+                b,
+                style: TextStyle(
+                  fontSize: strong ? 19 : 15,
+                  fontWeight: FontWeight.bold,
+                  color: color,
+                ),
+              ),
+            ],
+          ),
+        );
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          children: [
+            line('Tính lương theo', h.byShift ? 'Ca' : 'Giờ'),
+            line('Số lượt chấm công', '${h.sessions}'),
+            line('Giờ công', fmtHours(h.hours)),
+            if (h.byShift) ...[
+              line('Số ca', fmtShifts(h.shiftUnits)),
+              line('Lương 1 ca', '${formatMoney(st.shiftRate)}đ'),
+              if (h.extraHours > 0.01)
+                line(
+                  'Giờ ngoài ca',
+                  '${fmtHours(h.extraHours)} × ${formatMoney(st.hourlyRate)}đ',
+                ),
+            ] else
+              line('Lương 1 giờ', '${formatMoney(st.hourlyRate)}đ'),
+            line(
+              'Đi trễ',
+              h.lateCount == 0
+                  ? 'Không'
+                  : '${h.lateCount} lần (${h.lateMinutes} phút)',
+              color: h.lateCount > 0 ? AppColors.danger : null,
+            ),
+            line(
+              'Về sớm',
+              h.earlyCount == 0
+                  ? 'Không'
+                  : '${h.earlyCount} lần (${h.earlyMinutes} phút)',
+              color: h.earlyCount > 0 ? AppColors.danger : null,
+            ),
+            const Divider(height: 20),
+            line(
+              'Thành tiền',
+              '${formatMoney(h.pay)}đ',
+              strong: true,
+              color: AppColors.primary,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 /// Chủ quán sửa giờ vào / ra của một lượt chấm công: bắt buộc ghi lý do, có lưu lịch sử.

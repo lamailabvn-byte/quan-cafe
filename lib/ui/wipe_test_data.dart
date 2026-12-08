@@ -30,8 +30,8 @@ class WipeTestDataCard extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             const Text(
-              'Dùng khi test xong, trước khi bán thật: xóa hết đơn bán, '
-              'doanh thu, lịch sử bán. Món, bàn, nhân viên được giữ nguyên.',
+              'Dùng khi test xong, trước khi bán thật: xóa đơn bán, chấm công, '
+              'thu chi... làm thử. Món, bàn, nhân viên được giữ nguyên.',
             ),
             const SizedBox(height: 10),
             FilledButton.icon(
@@ -57,7 +57,11 @@ Future<void> showWipeDialog(BuildContext context) async {
   );
   if (n == null) return;
   m.showSnackBar(
-    SnackBar(content: Text('Đã xóa $n đơn bán thử. Đang đồng bộ lên cloud...')),
+    SnackBar(
+      content: Text(
+        '${n > 0 ? 'Đã xóa $n đơn bán thử' : 'Đã xóa'}. Đang đồng bộ lên cloud...',
+      ),
+    ),
   );
   await sync.syncNow();
 }
@@ -70,6 +74,7 @@ class _WipeDialog extends StatefulWidget {
 }
 
 class _WipeDialogState extends State<_WipeDialog> {
+  bool _orders = true;
   bool _restore = true;
   bool _expenses = false;
   bool _closings = false;
@@ -80,7 +85,8 @@ class _WipeDialogState extends State<_WipeDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final ok = _confirm.text.trim().toUpperCase() == 'XOA' && !_busy;
+    final any = _orders || _expenses || _closings || _attendance || _stock;
+    final ok = _confirm.text.trim().toUpperCase() == 'XOA' && !_busy && any;
     Widget tick(String t, bool v, void Function(bool) f, {String? sub}) =>
         CheckboxListTile(
           contentPadding: EdgeInsets.zero,
@@ -100,21 +106,25 @@ class _WipeDialogState extends State<_WipeDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
-                'Sẽ xóa: tất cả đơn đã thanh toán, đơn đã hủy và các bàn đang mở. '
-                'Doanh thu, Lịch sử bán, Báo cáo về 0. Xóa trên mọi máy của quán.',
-              ),
+              const Text('Chọn những gì cần xóa. Xóa trên mọi máy của quán.'),
               const SizedBox(height: 8),
               tick(
-                'Trả lại số tồn kho đã trừ khi bán thử',
-                _restore,
-                (v) => _restore = v,
+                'Đơn bán thử',
+                _orders,
+                (v) => _orders = v,
+                sub:
+                    'Tất cả đơn đã thu, đã hủy, bàn đang mở. '
+                    'Doanh thu, Lịch sử bán, Báo cáo về 0',
               ),
-              const Divider(),
-              const Text(
-                'Xóa thêm (nếu muốn):',
-                style: TextStyle(fontWeight: FontWeight.w600),
-              ),
+              if (_orders)
+                Padding(
+                  padding: const EdgeInsets.only(left: 24),
+                  child: tick(
+                    'Trả lại số tồn kho đã trừ khi bán thử',
+                    _restore,
+                    (v) => _restore = v,
+                  ),
+                ),
               tick('Sổ thu chi', _expenses, (v) => _expenses = v),
               tick('Chốt ca', _closings, (v) => _closings = v),
               tick('Chấm công', _attendance, (v) => _attendance = v),
@@ -148,6 +158,7 @@ class _WipeDialogState extends State<_WipeDialog> {
               : () async {
                   setState(() => _busy = true);
                   final n = await widget.db.wipeTestData(
+                    ordersToo: _orders,
                     restoreStock: _restore,
                     expensesToo: _expenses,
                     closingsToo: _closings,

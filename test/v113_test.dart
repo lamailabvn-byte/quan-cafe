@@ -79,6 +79,28 @@ void main() {
     expect(hist.single.voided, 2);
   });
 
+  test('xóa dữ liệu thử: chỉ chấm công, giữ đơn bán', () async {
+    final db = AppDatabase(NativeDatabase.memory());
+    final an = await AuthService(db)
+        .createStaff(name: 'An', pin: '1111', role: Role.staff);
+    final o = await db.openOrderFor('Bàn 1', an.id);
+    final now = DateTime.now();
+    await db.checkIn(an.id, at: now.subtract(const Duration(hours: 2)));
+    await db.checkOut(an.id, at: now);
+    final n = await db.wipeTestData(ordersToo: false, attendanceToo: true);
+    expect(n, 0);
+    expect((await db.watchOrder(o).first)!.deleted, isFalse);
+    expect(
+      await db
+          .watchAttendance(
+            now.subtract(const Duration(days: 1)),
+            now.add(const Duration(days: 1)),
+          )
+          .first,
+      isEmpty,
+    );
+  });
+
   test('cài đặt chung cả quán: bản sửa sau cùng thắng', () async {
     final db = AppDatabase(NativeDatabase.memory());
     expect(await db.configInt('late_minutes', 5), 5);
@@ -191,8 +213,10 @@ void main() {
       await db.checkIn(an.id, at: atTime(day, '06:10'));
       await db.checkOut(an.id, at: atTime(day, '12:00'));
       await db.setConfig('round_minutes', '5'); // trễ 10 > 5: không tròn ca
-      var h = (await db.staffHours(day, day.add(const Duration(days: 1))))
-          .single;
+      var h = (await db.staffHours(
+        day,
+        day.add(const Duration(days: 1)),
+      )).single;
       expect(h.lateCount, 1);
       expect(h.lateMinutes, 10);
       expect(h.shiftUnits, closeTo(350 / 360, 0.001));
