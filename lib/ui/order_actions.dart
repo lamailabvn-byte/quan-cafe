@@ -629,3 +629,83 @@ Future<bool> confirmLowStock(
 
 String _fmt(double v) =>
     v % 1 == 0 ? v.toInt().toString() : v.toStringAsFixed(1);
+
+/// Ghi chú nhanh cho món đang gọi.
+const quickNotes = [
+  'Ít đường',
+  'Không đường',
+  'Nhiều đường',
+  'Ít đá',
+  'Không đá',
+  'Đá riêng',
+  'Nhiều sữa',
+  'Ít sữa',
+  'Nóng',
+  'Mang về',
+];
+
+Future<void> itemNoteAction(BuildContext context, OrderItem it) async {
+  final db = context.read<AppDatabase>();
+  final ctrl = TextEditingController(text: it.note ?? '');
+  final result = await showDialog<String>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setState) {
+        final parts = ctrl.text
+            .split(',')
+            .map((e) => e.trim())
+            .where((e) => e.isNotEmpty)
+            .toList();
+        return AlertDialog(
+          title: Text('Ghi chú: ${it.productName}'),
+          content: SizedBox(
+            width: 420,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final n in quickNotes)
+                      FilterChip(
+                        label: Text(n),
+                        selected: parts.contains(n),
+                        onSelected: (on) => setState(() {
+                          final next = [...parts]..remove(n);
+                          if (on) next.add(n);
+                          ctrl.text = next.join(', ');
+                        }),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: ctrl,
+                  onChanged: (_) => setState(() {}),
+                  decoration: const InputDecoration(
+                    labelText: 'Ghi chú khác',
+                    hintText: 'VD: 1 ly ít đường, 1 ly bình thường',
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, ''),
+              child: const Text('Xóa ghi chú'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, ctrl.text),
+              child: const Text('Lưu'),
+            ),
+          ],
+        );
+      },
+    ),
+  );
+  if (result == null) return;
+  await db.setItemNote(it.id, result);
+}

@@ -25,13 +25,14 @@ String newId() => _uuid.v4();
     OrderItems,
     AppSettings,
     OrderExtras,
+    CashClosings,
   ],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? openConnection());
 
   @override
-  int get schemaVersion => 7;
+  int get schemaVersion => 8;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -51,6 +52,7 @@ class AppDatabase extends _$AppDatabase {
         await m.addColumn(staff, staff.username);
         await m.addColumn(staff, staff.passwordHash);
       }
+      if (from < 8) await m.createTable(cashClosings);
       if (from < 7) {
         await m.addColumn(attendance, attendance.paidFrom);
         await m.addColumn(attendance, attendance.editLog);
@@ -74,6 +76,7 @@ class AppDatabase extends _$AppDatabase {
       'attendance',
       'orders',
       'order_items',
+      'cash_closings',
     ]) {
       n += await customSelect('SELECT COUNT(*) AS c FROM $t WHERE synced = 0')
           .map((r) => r.read<int>('c'))
@@ -86,6 +89,7 @@ class AppDatabase extends _$AppDatabase {
   /// Giữ cài đặt riêng của máy như máy in, khổ giấy.
   Future<void> resetLocalShopData() => transaction(() async {
     for (final t in const [
+      'cash_closings',
       'order_extras',
       'order_items',
       'orders',
@@ -614,6 +618,97 @@ class AppDatabase extends _$AppDatabase {
     }
     await _recalcOrder(orderId);
   });
+
+  // ---------- Chốt ca ----------
+  Future<CashClosing?> lastClosing() =>
+      (select(cashClosings)
+            ..where((c) => c.deleted.equals(false))
+            ..orderBy([(c) => OrderingTerm.desc(c.closedAt)])
+            ..limit(1))
+          .getSingleOrNull();
+
+  /// Tiền bán được từ lần chốt ca trước (hoặc từ đầu ngày) tới [now].
+  Future<ShiftCash> currentShiftCash({DateTime? now}) async {
+    final t = now ?? DateTime.now();
+    final last = await lastClosing();
+    // Lần chốt trước đã tính tới hết giây chốt, ca này tính từ giây kế tiếp.
+    final from =
+        last?.closedAt.add(const Duration(seconds: 1)) ??
+        DateTime(t.year, t.month, t.day);
+    var cash = 0, transfer = 0, count = 0;
+    for (final (o, _) in await paidOrders(
+      from,
+      t.add(const Duration(seconds: 1)),
+    )) {
+      count++;
+      if ((o.paymentMethod ?? 'cash') == 'cash') {
+        cash += o.total;
+      } else {
+        transfer += o.total;
+      }
+    }
+    return ShiftCash(
+      from: from,
+      openingCash: last == null ? 0 : last.counted - last.withdrawn,
+      cash: cash,
+      transfer: transfer,
+      count: count,
+    );
+  }
+
+  Future<CashClosing> closeShift({
+    required String staffId,
+    required ShiftCash data,
+    required int openingCash,
+    required int counted,
+    required int withdrawn,
+    String? note,
+    DateTime? now,
+  }) async {
+    final id = newId();
+    await into(cashClosings).insert(
+      CashClosingsCompanion.insert(
+        id: id,
+        staffId: staffId,
+        fromTime: data.from,
+        closedAt: now ?? DateTime.now(),
+        openingCash: Value(openingCash),
+        cashSales: Value(data.cash),
+        transferSales: Value(data.transfer),
+        orderCount: Value(data.count),
+        counted: Value(counted),
+        withdrawn: Value(withdrawn),
+        note: Value(note == null || note.trim().isEmpty ? null : note.trim()),
+      ),
+    );
+    return (select(cashClosings)..where((c) => c.id.equals(id))).getSingle();
+  }
+
+  Stream<List<(CashClosing, String)>> watchClosings({int limit = 60}) {
+    final q =
+        select(cashClosings)
+            .join([innerJoin(staff, staff.id.equalsExp(cashClosings.staffId))])
+          ..where(cashClosings.deleted.equals(false))
+          ..orderBy([OrderingTerm.desc(cashClosings.closedAt)])
+          ..limit(limit);
+    return q.watch().map(
+      (rows) => [
+        for (final r in rows)
+          (r.readTable(cashClosings), r.readTable(staff).name),
+      ],
+    );
+  }
+
+  /// Ghi chú cho một món trong đơn (VD: ít đường, ít đá). Rỗng = bỏ ghi chú.
+  Future<void> setItemNote(String itemId, String note) async {
+    await (update(orderItems)..where((i) => i.id.equals(itemId))).write(
+      OrderItemsCompanion(
+        note: Value(note.trim().isEmpty ? null : note.trim()),
+        updatedAt: Value(DateTime.now()),
+        synced: const Value(false),
+      ),
+    );
+  }
 
   Future<void> addItem(String orderId, Product p) async {
     final item =
@@ -1493,6 +1588,23 @@ class CheckoutLine {
 }
 
 /// Một đơn trong lịch sử bán hàng.
+/// Số liệu để chốt ca: từ lần chốt trước tới giờ.
+class ShiftCash {
+  ShiftCash({
+    required this.from,
+    required this.openingCash,
+    required this.cash,
+    required this.transfer,
+    required this.count,
+  });
+  final DateTime from;
+  final int openingCash;
+  final int cash;
+  final int transfer;
+  final int count;
+  int get expected => openingCash + cash;
+}
+
 class CashRow {
   CashRow(this.period);
   final DateTime period; // ngày (hoặc tháng)

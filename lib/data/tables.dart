@@ -135,3 +135,19 @@ class OrderExtras extends Table {
   @override
   Set<Column> get primaryKey => {orderId};
 }
+
+/// Chốt ca: đếm tiền trong két cuối ca, so với tiền mặt bán được.
+class CashClosings extends Table with SyncColumns {
+  TextColumn get staffId => text().references(Staff, #id)();
+  DateTimeColumn get fromTime => dateTime()();
+  DateTimeColumn get closedAt => dateTime()();
+  IntColumn get openingCash => integer().withDefault(const Constant(0))();
+  IntColumn get cashSales => integer().withDefault(const Constant(0))();
+  IntColumn get transferSales => integer().withDefault(const Constant(0))();
+  IntColumn get orderCount => integer().withDefault(const Constant(0))();
+  IntColumn get counted => integer().withDefault(const Constant(0))();
+
+  /// Tiền rút ra nộp chủ quán; còn lại để trong két làm tiền đầu ca sau.
+  IntColumn get withdrawn => integer().withDefault(const Constant(0))();
+  TextColumn get note => text().nullable()();
+}

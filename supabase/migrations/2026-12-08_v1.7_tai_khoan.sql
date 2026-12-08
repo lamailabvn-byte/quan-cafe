@@ -74,3 +74,25 @@ returns boolean language sql stable security definer set search_path = public as
                  and not deleted and id <> p_staff_id);
 $$;
 grant execute on function username_taken(text, uuid) to authenticated;
+
+-- Chốt ca / két tiền.
+create table if not exists cash_closings (
+  id uuid primary key, shop_id uuid not null references shops(id),
+  staff_id uuid not null references staff(id),
+  from_time timestamptz not null, closed_at timestamptz not null,
+  opening_cash bigint not null default 0, cash_sales bigint not null default 0,
+  transfer_sales bigint not null default 0, order_count int not null default 0,
+  counted bigint not null default 0, withdrawn bigint not null default 0, note text,
+  updated_at timestamptz not null default now(), deleted boolean not null default false,
+  server_updated_at timestamptz not null default now()
+);
+alter table cash_closings enable row level security;
+drop policy if exists shop_access on cash_closings;
+create policy shop_access on cash_closings for all
+  using (is_shop_member(shop_id)) with check (is_shop_member(shop_id));
+grant select, insert, update, delete on cash_closings to authenticated;
+create index if not exists cash_closings_sync_idx on cash_closings (shop_id, server_updated_at);
+drop trigger if exists keep_newer on cash_closings;
+create trigger keep_newer before update on cash_closings for each row execute function keep_newer();
+drop trigger if exists stamp_insert on cash_closings;
+create trigger stamp_insert before insert on cash_closings for each row execute function stamp_server_time();

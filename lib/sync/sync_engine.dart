@@ -40,26 +40,56 @@ class SyncEngine {
     db.attendance,
     db.orders,
     db.orderItems,
+    db.cashClosings,
   ];
+
+  /// Bảng mới thêm sau: server chưa chạy file nâng cấp thì tạm bỏ qua, không làm dừng đồng bộ.
+  static const optionalTables = {'cash_closings'};
+  static final _serverMissingTables = <String>{};
+
+  static bool _isMissingTable(Object e, String name) {
+    final m = e.toString();
+    return m.contains(name) &&
+        (m.contains('does not exist') ||
+            m.contains('PGRST205') ||
+            m.contains('schema cache'));
+  }
 
   Future<SyncResult> run() async {
     var pushed = 0, pulled = 0;
     // Lần đầu nối máy vào quán: kéo dữ liệu quán về trước, bỏ danh mục/ca mặc định bị trùng.
     if (await db.getSetting('sync_shop_id') != shopId) {
       for (final t in tables) {
-        pulled += await _pull(t);
+        pulled += await _optional(t, () => _pull(t));
       }
       await _dropDuplicateDefaults();
       await db.setSetting('sync_shop_id', shopId);
     }
     for (final t in tables) {
-      pushed += await _push(t);
+      pushed += await _optional(t, () => _push(t));
     }
     for (final t in tables) {
-      pulled += await _pull(t);
+      pulled += await _optional(t, () => _pull(t));
     }
     await db.recomputeStock();
     return SyncResult(pushed, pulled);
+  }
+
+  Future<int> _optional(
+    TableInfo<Table, dynamic> t,
+    Future<int> Function() run,
+  ) async {
+    final name = t.actualTableName;
+    if (_serverMissingTables.contains(name)) return 0;
+    try {
+      return await run();
+    } catch (e) {
+      if (optionalTables.contains(name) && _isMissingTable(e, name)) {
+        _serverMissingTables.add(name);
+        return 0;
+      }
+      rethrow;
+    }
   }
 
   /// Máy mới tự tạo sẵn 3 mục Cha và 3 ca. Nếu quán trên server đã có mục/ca cùng tên

@@ -123,5 +123,8 @@ class PrinterService {
     ),
   ]);
 
+  Future<void> printShiftClosing(CashClosing c, String staffName) async =>
+      _send(buildShiftClosing(await shopInfo(), c, staffName));
+
   Future<void> printTest() async => _send(buildTestPage(await shopInfo()));
 }

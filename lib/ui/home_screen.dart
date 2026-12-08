@@ -4,11 +4,13 @@ import 'package:provider/provider.dart';
 import '../auth/auth_service.dart';
 import '../update/update_service.dart';
 import 'blink.dart';
+import 'logo.dart';
 import 'common.dart';
 import '../sync/sync_service.dart';
 import 'account_screen.dart';
 import '../data/database.dart';
 import 'attendance_screen.dart';
+import 'close_shift_screen.dart';
 import 'menu_screen.dart';
 import 'report_screen.dart';
 import 'sales_history_screen.dart';
@@ -32,6 +34,12 @@ class HomeScreen extends StatelessWidget {
         Icons.point_of_sale,
         'Bán hàng',
         () => const TablesScreen(),
+      ),
+      (
+        Permission.sell,
+        Icons.lock_clock,
+        'Chốt ca',
+        () => const CloseShiftScreen(),
       ),
       (
         Permission.checkIn,
@@ -127,7 +135,7 @@ class HomeScreen extends StatelessWidget {
                         Positioned.fill(
                           child: InkWell(
                             onTap: () async {
-                              if (i.$1 == Permission.sell &&
+                              if (i.$3 == 'Bán hàng' &&
                                   !await canSellNow(context)) {
                                 return;
                               }
@@ -145,7 +153,7 @@ class HomeScreen extends StatelessWidget {
                                   width: 64,
                                   height: 64,
                                   decoration: BoxDecoration(
-                                    color: i.$1 == Permission.sell
+                                    color: i.$3 == 'Bán hàng'
                                         ? accents[n % accents.length]
                                         : accents[n % accents.length]
                                               .withValues(alpha: 0.12),
@@ -154,7 +162,7 @@ class HomeScreen extends StatelessWidget {
                                   child: Icon(
                                     i.$2,
                                     size: 34,
-                                    color: i.$1 == Permission.sell
+                                    color: i.$3 == 'Bán hàng'
                                         ? Colors.white
                                         : accents[n % accents.length],
                                   ),
@@ -218,11 +226,7 @@ class _Header extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  const CircleAvatar(
-                    radius: 22,
-                    backgroundColor: Colors.white24,
-                    child: Icon(Icons.local_cafe, color: Colors.white),
-                  ),
+                  const AppLogo(size: 52),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(

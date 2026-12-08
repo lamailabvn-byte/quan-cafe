@@ -6,6 +6,7 @@ import '../data/database.dart';
 import '../sync/sync_service.dart';
 import 'account_screen.dart';
 import 'credential_login.dart';
+import 'logo.dart';
 
 /// Đăng nhập: Tên đăng nhập + Mật khẩu của từng người. Trên máy của quán có thể
 /// đổi người nhanh: chọn người (ảnh đại diện) rồi bấm mã PIN.
@@ -254,18 +255,7 @@ class _LoginScreenState extends State<LoginScreen>
 
   Widget _brand(String shop) => Column(
     children: [
-      Container(
-        width: 76,
-        height: 76,
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(22),
-          boxShadow: const [
-            BoxShadow(color: Color(0x33000000), blurRadius: 16),
-          ],
-        ),
-        child: const Icon(Icons.local_cafe, size: 42, color: _bgBottom),
-      ),
+      const AppLogo(size: 120),
       const SizedBox(height: 14),
       Text(
         shop.isEmpty ? 'Quán Cafe' : shop,

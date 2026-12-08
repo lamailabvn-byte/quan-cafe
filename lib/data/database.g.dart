@@ -6211,6 +6211,806 @@ class OrderExtrasCompanion extends UpdateCompanion<OrderExtra> {
   }
 }
 
+class $CashClosingsTable extends CashClosings
+    with TableInfo<$CashClosingsTable, CashClosing> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CashClosingsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  static const VerificationMeta _deletedMeta = const VerificationMeta(
+    'deleted',
+  );
+  @override
+  late final GeneratedColumn<bool> deleted = GeneratedColumn<bool>(
+    'deleted',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("deleted" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _syncedMeta = const VerificationMeta('synced');
+  @override
+  late final GeneratedColumn<bool> synced = GeneratedColumn<bool>(
+    'synced',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("synced" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _staffIdMeta = const VerificationMeta(
+    'staffId',
+  );
+  @override
+  late final GeneratedColumn<String> staffId = GeneratedColumn<String>(
+    'staff_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES staff (id)',
+    ),
+  );
+  static const VerificationMeta _fromTimeMeta = const VerificationMeta(
+    'fromTime',
+  );
+  @override
+  late final GeneratedColumn<DateTime> fromTime = GeneratedColumn<DateTime>(
+    'from_time',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _closedAtMeta = const VerificationMeta(
+    'closedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> closedAt = GeneratedColumn<DateTime>(
+    'closed_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _openingCashMeta = const VerificationMeta(
+    'openingCash',
+  );
+  @override
+  late final GeneratedColumn<int> openingCash = GeneratedColumn<int>(
+    'opening_cash',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _cashSalesMeta = const VerificationMeta(
+    'cashSales',
+  );
+  @override
+  late final GeneratedColumn<int> cashSales = GeneratedColumn<int>(
+    'cash_sales',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _transferSalesMeta = const VerificationMeta(
+    'transferSales',
+  );
+  @override
+  late final GeneratedColumn<int> transferSales = GeneratedColumn<int>(
+    'transfer_sales',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _orderCountMeta = const VerificationMeta(
+    'orderCount',
+  );
+  @override
+  late final GeneratedColumn<int> orderCount = GeneratedColumn<int>(
+    'order_count',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _countedMeta = const VerificationMeta(
+    'counted',
+  );
+  @override
+  late final GeneratedColumn<int> counted = GeneratedColumn<int>(
+    'counted',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _withdrawnMeta = const VerificationMeta(
+    'withdrawn',
+  );
+  @override
+  late final GeneratedColumn<int> withdrawn = GeneratedColumn<int>(
+    'withdrawn',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _noteMeta = const VerificationMeta('note');
+  @override
+  late final GeneratedColumn<String> note = GeneratedColumn<String>(
+    'note',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    updatedAt,
+    deleted,
+    synced,
+    staffId,
+    fromTime,
+    closedAt,
+    openingCash,
+    cashSales,
+    transferSales,
+    orderCount,
+    counted,
+    withdrawn,
+    note,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'cash_closings';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<CashClosing> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    if (data.containsKey('deleted')) {
+      context.handle(
+        _deletedMeta,
+        deleted.isAcceptableOrUnknown(data['deleted']!, _deletedMeta),
+      );
+    }
+    if (data.containsKey('synced')) {
+      context.handle(
+        _syncedMeta,
+        synced.isAcceptableOrUnknown(data['synced']!, _syncedMeta),
+      );
+    }
+    if (data.containsKey('staff_id')) {
+      context.handle(
+        _staffIdMeta,
+        staffId.isAcceptableOrUnknown(data['staff_id']!, _staffIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_staffIdMeta);
+    }
+    if (data.containsKey('from_time')) {
+      context.handle(
+        _fromTimeMeta,
+        fromTime.isAcceptableOrUnknown(data['from_time']!, _fromTimeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_fromTimeMeta);
+    }
+    if (data.containsKey('closed_at')) {
+      context.handle(
+        _closedAtMeta,
+        closedAt.isAcceptableOrUnknown(data['closed_at']!, _closedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_closedAtMeta);
+    }
+    if (data.containsKey('opening_cash')) {
+      context.handle(
+        _openingCashMeta,
+        openingCash.isAcceptableOrUnknown(
+          data['opening_cash']!,
+          _openingCashMeta,
+        ),
+      );
+    }
+    if (data.containsKey('cash_sales')) {
+      context.handle(
+        _cashSalesMeta,
+        cashSales.isAcceptableOrUnknown(data['cash_sales']!, _cashSalesMeta),
+      );
+    }
+    if (data.containsKey('transfer_sales')) {
+      context.handle(
+        _transferSalesMeta,
+        transferSales.isAcceptableOrUnknown(
+          data['transfer_sales']!,
+          _transferSalesMeta,
+        ),
+      );
+    }
+    if (data.containsKey('order_count')) {
+      context.handle(
+        _orderCountMeta,
+        orderCount.isAcceptableOrUnknown(data['order_count']!, _orderCountMeta),
+      );
+    }
+    if (data.containsKey('counted')) {
+      context.handle(
+        _countedMeta,
+        counted.isAcceptableOrUnknown(data['counted']!, _countedMeta),
+      );
+    }
+    if (data.containsKey('withdrawn')) {
+      context.handle(
+        _withdrawnMeta,
+        withdrawn.isAcceptableOrUnknown(data['withdrawn']!, _withdrawnMeta),
+      );
+    }
+    if (data.containsKey('note')) {
+      context.handle(
+        _noteMeta,
+        note.isAcceptableOrUnknown(data['note']!, _noteMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  CashClosing map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return CashClosing(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+      deleted: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}deleted'],
+      )!,
+      synced: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}synced'],
+      )!,
+      staffId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}staff_id'],
+      )!,
+      fromTime: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}from_time'],
+      )!,
+      closedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}closed_at'],
+      )!,
+      openingCash: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}opening_cash'],
+      )!,
+      cashSales: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}cash_sales'],
+      )!,
+      transferSales: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}transfer_sales'],
+      )!,
+      orderCount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}order_count'],
+      )!,
+      counted: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}counted'],
+      )!,
+      withdrawn: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}withdrawn'],
+      )!,
+      note: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}note'],
+      ),
+    );
+  }
+
+  @override
+  $CashClosingsTable createAlias(String alias) {
+    return $CashClosingsTable(attachedDatabase, alias);
+  }
+}
+
+class CashClosing extends DataClass implements Insertable<CashClosing> {
+  final String id;
+  final DateTime updatedAt;
+  final bool deleted;
+  final bool synced;
+  final String staffId;
+  final DateTime fromTime;
+  final DateTime closedAt;
+  final int openingCash;
+  final int cashSales;
+  final int transferSales;
+  final int orderCount;
+  final int counted;
+
+  /// Tiền rút ra nộp chủ quán; còn lại để trong két làm tiền đầu ca sau.
+  final int withdrawn;
+  final String? note;
+  const CashClosing({
+    required this.id,
+    required this.updatedAt,
+    required this.deleted,
+    required this.synced,
+    required this.staffId,
+    required this.fromTime,
+    required this.closedAt,
+    required this.openingCash,
+    required this.cashSales,
+    required this.transferSales,
+    required this.orderCount,
+    required this.counted,
+    required this.withdrawn,
+    this.note,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    map['deleted'] = Variable<bool>(deleted);
+    map['synced'] = Variable<bool>(synced);
+    map['staff_id'] = Variable<String>(staffId);
+    map['from_time'] = Variable<DateTime>(fromTime);
+    map['closed_at'] = Variable<DateTime>(closedAt);
+    map['opening_cash'] = Variable<int>(openingCash);
+    map['cash_sales'] = Variable<int>(cashSales);
+    map['transfer_sales'] = Variable<int>(transferSales);
+    map['order_count'] = Variable<int>(orderCount);
+    map['counted'] = Variable<int>(counted);
+    map['withdrawn'] = Variable<int>(withdrawn);
+    if (!nullToAbsent || note != null) {
+      map['note'] = Variable<String>(note);
+    }
+    return map;
+  }
+
+  CashClosingsCompanion toCompanion(bool nullToAbsent) {
+    return CashClosingsCompanion(
+      id: Value(id),
+      updatedAt: Value(updatedAt),
+      deleted: Value(deleted),
+      synced: Value(synced),
+      staffId: Value(staffId),
+      fromTime: Value(fromTime),
+      closedAt: Value(closedAt),
+      openingCash: Value(openingCash),
+      cashSales: Value(cashSales),
+      transferSales: Value(transferSales),
+      orderCount: Value(orderCount),
+      counted: Value(counted),
+      withdrawn: Value(withdrawn),
+      note: note == null && nullToAbsent ? const Value.absent() : Value(note),
+    );
+  }
+
+  factory CashClosing.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return CashClosing(
+      id: serializer.fromJson<String>(json['id']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+      deleted: serializer.fromJson<bool>(json['deleted']),
+      synced: serializer.fromJson<bool>(json['synced']),
+      staffId: serializer.fromJson<String>(json['staffId']),
+      fromTime: serializer.fromJson<DateTime>(json['fromTime']),
+      closedAt: serializer.fromJson<DateTime>(json['closedAt']),
+      openingCash: serializer.fromJson<int>(json['openingCash']),
+      cashSales: serializer.fromJson<int>(json['cashSales']),
+      transferSales: serializer.fromJson<int>(json['transferSales']),
+      orderCount: serializer.fromJson<int>(json['orderCount']),
+      counted: serializer.fromJson<int>(json['counted']),
+      withdrawn: serializer.fromJson<int>(json['withdrawn']),
+      note: serializer.fromJson<String?>(json['note']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+      'deleted': serializer.toJson<bool>(deleted),
+      'synced': serializer.toJson<bool>(synced),
+      'staffId': serializer.toJson<String>(staffId),
+      'fromTime': serializer.toJson<DateTime>(fromTime),
+      'closedAt': serializer.toJson<DateTime>(closedAt),
+      'openingCash': serializer.toJson<int>(openingCash),
+      'cashSales': serializer.toJson<int>(cashSales),
+      'transferSales': serializer.toJson<int>(transferSales),
+      'orderCount': serializer.toJson<int>(orderCount),
+      'counted': serializer.toJson<int>(counted),
+      'withdrawn': serializer.toJson<int>(withdrawn),
+      'note': serializer.toJson<String?>(note),
+    };
+  }
+
+  CashClosing copyWith({
+    String? id,
+    DateTime? updatedAt,
+    bool? deleted,
+    bool? synced,
+    String? staffId,
+    DateTime? fromTime,
+    DateTime? closedAt,
+    int? openingCash,
+    int? cashSales,
+    int? transferSales,
+    int? orderCount,
+    int? counted,
+    int? withdrawn,
+    Value<String?> note = const Value.absent(),
+  }) => CashClosing(
+    id: id ?? this.id,
+    updatedAt: updatedAt ?? this.updatedAt,
+    deleted: deleted ?? this.deleted,
+    synced: synced ?? this.synced,
+    staffId: staffId ?? this.staffId,
+    fromTime: fromTime ?? this.fromTime,
+    closedAt: closedAt ?? this.closedAt,
+    openingCash: openingCash ?? this.openingCash,
+    cashSales: cashSales ?? this.cashSales,
+    transferSales: transferSales ?? this.transferSales,
+    orderCount: orderCount ?? this.orderCount,
+    counted: counted ?? this.counted,
+    withdrawn: withdrawn ?? this.withdrawn,
+    note: note.present ? note.value : this.note,
+  );
+  CashClosing copyWithCompanion(CashClosingsCompanion data) {
+    return CashClosing(
+      id: data.id.present ? data.id.value : this.id,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      deleted: data.deleted.present ? data.deleted.value : this.deleted,
+      synced: data.synced.present ? data.synced.value : this.synced,
+      staffId: data.staffId.present ? data.staffId.value : this.staffId,
+      fromTime: data.fromTime.present ? data.fromTime.value : this.fromTime,
+      closedAt: data.closedAt.present ? data.closedAt.value : this.closedAt,
+      openingCash: data.openingCash.present
+          ? data.openingCash.value
+          : this.openingCash,
+      cashSales: data.cashSales.present ? data.cashSales.value : this.cashSales,
+      transferSales: data.transferSales.present
+          ? data.transferSales.value
+          : this.transferSales,
+      orderCount: data.orderCount.present
+          ? data.orderCount.value
+          : this.orderCount,
+      counted: data.counted.present ? data.counted.value : this.counted,
+      withdrawn: data.withdrawn.present ? data.withdrawn.value : this.withdrawn,
+      note: data.note.present ? data.note.value : this.note,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CashClosing(')
+          ..write('id: $id, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deleted: $deleted, ')
+          ..write('synced: $synced, ')
+          ..write('staffId: $staffId, ')
+          ..write('fromTime: $fromTime, ')
+          ..write('closedAt: $closedAt, ')
+          ..write('openingCash: $openingCash, ')
+          ..write('cashSales: $cashSales, ')
+          ..write('transferSales: $transferSales, ')
+          ..write('orderCount: $orderCount, ')
+          ..write('counted: $counted, ')
+          ..write('withdrawn: $withdrawn, ')
+          ..write('note: $note')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    updatedAt,
+    deleted,
+    synced,
+    staffId,
+    fromTime,
+    closedAt,
+    openingCash,
+    cashSales,
+    transferSales,
+    orderCount,
+    counted,
+    withdrawn,
+    note,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is CashClosing &&
+          other.id == this.id &&
+          other.updatedAt == this.updatedAt &&
+          other.deleted == this.deleted &&
+          other.synced == this.synced &&
+          other.staffId == this.staffId &&
+          other.fromTime == this.fromTime &&
+          other.closedAt == this.closedAt &&
+          other.openingCash == this.openingCash &&
+          other.cashSales == this.cashSales &&
+          other.transferSales == this.transferSales &&
+          other.orderCount == this.orderCount &&
+          other.counted == this.counted &&
+          other.withdrawn == this.withdrawn &&
+          other.note == this.note);
+}
+
+class CashClosingsCompanion extends UpdateCompanion<CashClosing> {
+  final Value<String> id;
+  final Value<DateTime> updatedAt;
+  final Value<bool> deleted;
+  final Value<bool> synced;
+  final Value<String> staffId;
+  final Value<DateTime> fromTime;
+  final Value<DateTime> closedAt;
+  final Value<int> openingCash;
+  final Value<int> cashSales;
+  final Value<int> transferSales;
+  final Value<int> orderCount;
+  final Value<int> counted;
+  final Value<int> withdrawn;
+  final Value<String?> note;
+  final Value<int> rowid;
+  const CashClosingsCompanion({
+    this.id = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.deleted = const Value.absent(),
+    this.synced = const Value.absent(),
+    this.staffId = const Value.absent(),
+    this.fromTime = const Value.absent(),
+    this.closedAt = const Value.absent(),
+    this.openingCash = const Value.absent(),
+    this.cashSales = const Value.absent(),
+    this.transferSales = const Value.absent(),
+    this.orderCount = const Value.absent(),
+    this.counted = const Value.absent(),
+    this.withdrawn = const Value.absent(),
+    this.note = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  CashClosingsCompanion.insert({
+    required String id,
+    this.updatedAt = const Value.absent(),
+    this.deleted = const Value.absent(),
+    this.synced = const Value.absent(),
+    required String staffId,
+    required DateTime fromTime,
+    required DateTime closedAt,
+    this.openingCash = const Value.absent(),
+    this.cashSales = const Value.absent(),
+    this.transferSales = const Value.absent(),
+    this.orderCount = const Value.absent(),
+    this.counted = const Value.absent(),
+    this.withdrawn = const Value.absent(),
+    this.note = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       staffId = Value(staffId),
+       fromTime = Value(fromTime),
+       closedAt = Value(closedAt);
+  static Insertable<CashClosing> custom({
+    Expression<String>? id,
+    Expression<DateTime>? updatedAt,
+    Expression<bool>? deleted,
+    Expression<bool>? synced,
+    Expression<String>? staffId,
+    Expression<DateTime>? fromTime,
+    Expression<DateTime>? closedAt,
+    Expression<int>? openingCash,
+    Expression<int>? cashSales,
+    Expression<int>? transferSales,
+    Expression<int>? orderCount,
+    Expression<int>? counted,
+    Expression<int>? withdrawn,
+    Expression<String>? note,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (deleted != null) 'deleted': deleted,
+      if (synced != null) 'synced': synced,
+      if (staffId != null) 'staff_id': staffId,
+      if (fromTime != null) 'from_time': fromTime,
+      if (closedAt != null) 'closed_at': closedAt,
+      if (openingCash != null) 'opening_cash': openingCash,
+      if (cashSales != null) 'cash_sales': cashSales,
+      if (transferSales != null) 'transfer_sales': transferSales,
+      if (orderCount != null) 'order_count': orderCount,
+      if (counted != null) 'counted': counted,
+      if (withdrawn != null) 'withdrawn': withdrawn,
+      if (note != null) 'note': note,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  CashClosingsCompanion copyWith({
+    Value<String>? id,
+    Value<DateTime>? updatedAt,
+    Value<bool>? deleted,
+    Value<bool>? synced,
+    Value<String>? staffId,
+    Value<DateTime>? fromTime,
+    Value<DateTime>? closedAt,
+    Value<int>? openingCash,
+    Value<int>? cashSales,
+    Value<int>? transferSales,
+    Value<int>? orderCount,
+    Value<int>? counted,
+    Value<int>? withdrawn,
+    Value<String?>? note,
+    Value<int>? rowid,
+  }) {
+    return CashClosingsCompanion(
+      id: id ?? this.id,
+      updatedAt: updatedAt ?? this.updatedAt,
+      deleted: deleted ?? this.deleted,
+      synced: synced ?? this.synced,
+      staffId: staffId ?? this.staffId,
+      fromTime: fromTime ?? this.fromTime,
+      closedAt: closedAt ?? this.closedAt,
+      openingCash: openingCash ?? this.openingCash,
+      cashSales: cashSales ?? this.cashSales,
+      transferSales: transferSales ?? this.transferSales,
+      orderCount: orderCount ?? this.orderCount,
+      counted: counted ?? this.counted,
+      withdrawn: withdrawn ?? this.withdrawn,
+      note: note ?? this.note,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (deleted.present) {
+      map['deleted'] = Variable<bool>(deleted.value);
+    }
+    if (synced.present) {
+      map['synced'] = Variable<bool>(synced.value);
+    }
+    if (staffId.present) {
+      map['staff_id'] = Variable<String>(staffId.value);
+    }
+    if (fromTime.present) {
+      map['from_time'] = Variable<DateTime>(fromTime.value);
+    }
+    if (closedAt.present) {
+      map['closed_at'] = Variable<DateTime>(closedAt.value);
+    }
+    if (openingCash.present) {
+      map['opening_cash'] = Variable<int>(openingCash.value);
+    }
+    if (cashSales.present) {
+      map['cash_sales'] = Variable<int>(cashSales.value);
+    }
+    if (transferSales.present) {
+      map['transfer_sales'] = Variable<int>(transferSales.value);
+    }
+    if (orderCount.present) {
+      map['order_count'] = Variable<int>(orderCount.value);
+    }
+    if (counted.present) {
+      map['counted'] = Variable<int>(counted.value);
+    }
+    if (withdrawn.present) {
+      map['withdrawn'] = Variable<int>(withdrawn.value);
+    }
+    if (note.present) {
+      map['note'] = Variable<String>(note.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CashClosingsCompanion(')
+          ..write('id: $id, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deleted: $deleted, ')
+          ..write('synced: $synced, ')
+          ..write('staffId: $staffId, ')
+          ..write('fromTime: $fromTime, ')
+          ..write('closedAt: $closedAt, ')
+          ..write('openingCash: $openingCash, ')
+          ..write('cashSales: $cashSales, ')
+          ..write('transferSales: $transferSales, ')
+          ..write('orderCount: $orderCount, ')
+          ..write('counted: $counted, ')
+          ..write('withdrawn: $withdrawn, ')
+          ..write('note: $note, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -6226,6 +7026,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $OrderItemsTable orderItems = $OrderItemsTable(this);
   late final $AppSettingsTable appSettings = $AppSettingsTable(this);
   late final $OrderExtrasTable orderExtras = $OrderExtrasTable(this);
+  late final $CashClosingsTable cashClosings = $CashClosingsTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -6242,6 +7043,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     orderItems,
     appSettings,
     orderExtras,
+    cashClosings,
   ];
 }
 
@@ -7460,6 +8262,24 @@ final class $$StaffTableReferences
       manager.$state.copyWith(prefetchedData: cache),
     );
   }
+
+  static MultiTypedResultKey<$CashClosingsTable, List<CashClosing>>
+  _cashClosingsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.cashClosings,
+    aliasName: 'staff__id__cash_closings__staff_id',
+  );
+
+  $$CashClosingsTableProcessedTableManager get cashClosingsRefs {
+    final manager = $$CashClosingsTableTableManager(
+      $_db,
+      $_db.cashClosings,
+    ).filter((f) => f.staffId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_cashClosingsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
 }
 
 class $$StaffTableFilterComposer extends Composer<_$AppDatabase, $StaffTable> {
@@ -7626,6 +8446,31 @@ class $$StaffTableFilterComposer extends Composer<_$AppDatabase, $StaffTable> {
           }) => $$OrdersTableFilterComposer(
             $db: $db,
             $table: $db.orders,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> cashClosingsRefs(
+    Expression<bool> Function($$CashClosingsTableFilterComposer f) f,
+  ) {
+    final $$CashClosingsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.cashClosings,
+      getReferencedColumn: (t) => t.staffId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CashClosingsTableFilterComposer(
+            $db: $db,
+            $table: $db.cashClosings,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -7865,6 +8710,31 @@ class $$StaffTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> cashClosingsRefs<T extends Object>(
+    Expression<T> Function($$CashClosingsTableAnnotationComposer a) f,
+  ) {
+    final $$CashClosingsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.cashClosings,
+      getReferencedColumn: (t) => t.staffId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CashClosingsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.cashClosings,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$StaffTableTableManager
@@ -7885,6 +8755,7 @@ class $$StaffTableTableManager
             bool shiftRegistrationsRefs,
             bool attendanceRefs,
             bool ordersRefs,
+            bool cashClosingsRefs,
           })
         > {
   $$StaffTableTableManager(_$AppDatabase db, $StaffTable table)
@@ -7976,6 +8847,7 @@ class $$StaffTableTableManager
                 shiftRegistrationsRefs = false,
                 attendanceRefs = false,
                 ordersRefs = false,
+                cashClosingsRefs = false,
               }) {
                 return PrefetchHooks(
                   db: db,
@@ -7984,6 +8856,7 @@ class $$StaffTableTableManager
                     if (shiftRegistrationsRefs) db.shiftRegistrations,
                     if (attendanceRefs) db.attendance,
                     if (ordersRefs) db.orders,
+                    if (cashClosingsRefs) db.cashClosings,
                   ],
                   addJoins: null,
                   getPrefetchedDataCallback: (items) async {
@@ -8064,6 +8937,26 @@ class $$StaffTableTableManager
                           referencedColumn: 'staff_id',
                           typedResults: items,
                         ),
+                      if (cashClosingsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          StaffData,
+                          $StaffTable,
+                          CashClosing,
+                          $CashClosingsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$StaffTableReferences
+                              ._cashClosingsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$StaffTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).cashClosingsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'staff_id',
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -8089,6 +8982,7 @@ typedef $$StaffTableProcessedTableManager =
         bool shiftRegistrationsRefs,
         bool attendanceRefs,
         bool ordersRefs,
+        bool cashClosingsRefs,
       })
     >;
 typedef $$StockEntriesTableCreateCompanionBuilder =
@@ -11435,6 +12329,498 @@ typedef $$OrderExtrasTableProcessedTableManager =
       OrderExtra,
       PrefetchHooks Function()
     >;
+typedef $$CashClosingsTableCreateCompanionBuilder =
+    CashClosingsCompanion Function({
+      required String id,
+      Value<DateTime> updatedAt,
+      Value<bool> deleted,
+      Value<bool> synced,
+      required String staffId,
+      required DateTime fromTime,
+      required DateTime closedAt,
+      Value<int> openingCash,
+      Value<int> cashSales,
+      Value<int> transferSales,
+      Value<int> orderCount,
+      Value<int> counted,
+      Value<int> withdrawn,
+      Value<String?> note,
+      Value<int> rowid,
+    });
+typedef $$CashClosingsTableUpdateCompanionBuilder =
+    CashClosingsCompanion Function({
+      Value<String> id,
+      Value<DateTime> updatedAt,
+      Value<bool> deleted,
+      Value<bool> synced,
+      Value<String> staffId,
+      Value<DateTime> fromTime,
+      Value<DateTime> closedAt,
+      Value<int> openingCash,
+      Value<int> cashSales,
+      Value<int> transferSales,
+      Value<int> orderCount,
+      Value<int> counted,
+      Value<int> withdrawn,
+      Value<String?> note,
+      Value<int> rowid,
+    });
+
+final class $$CashClosingsTableReferences
+    extends BaseReferences<_$AppDatabase, $CashClosingsTable, CashClosing> {
+  $$CashClosingsTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $StaffTable _staffIdTable(_$AppDatabase db) =>
+      db.staff.createAlias('cash_closings__staff_id__staff__id');
+
+  $$StaffTableProcessedTableManager get staffId {
+    final $_column = $_itemColumn<String>('staff_id')!;
+
+    final manager = $$StaffTableTableManager(
+      $_db,
+      $_db.staff,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_staffIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$CashClosingsTableFilterComposer
+    extends Composer<_$AppDatabase, $CashClosingsTable> {
+  $$CashClosingsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get deleted => $composableBuilder(
+    column: $table.deleted,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get synced => $composableBuilder(
+    column: $table.synced,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get fromTime => $composableBuilder(
+    column: $table.fromTime,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get closedAt => $composableBuilder(
+    column: $table.closedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get openingCash => $composableBuilder(
+    column: $table.openingCash,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get cashSales => $composableBuilder(
+    column: $table.cashSales,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get transferSales => $composableBuilder(
+    column: $table.transferSales,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get orderCount => $composableBuilder(
+    column: $table.orderCount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get counted => $composableBuilder(
+    column: $table.counted,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get withdrawn => $composableBuilder(
+    column: $table.withdrawn,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get note => $composableBuilder(
+    column: $table.note,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$StaffTableFilterComposer get staffId {
+    final $$StaffTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.staffId,
+      referencedTable: $db.staff,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StaffTableFilterComposer(
+            $db: $db,
+            $table: $db.staff,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$CashClosingsTableOrderingComposer
+    extends Composer<_$AppDatabase, $CashClosingsTable> {
+  $$CashClosingsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get deleted => $composableBuilder(
+    column: $table.deleted,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get synced => $composableBuilder(
+    column: $table.synced,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get fromTime => $composableBuilder(
+    column: $table.fromTime,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get closedAt => $composableBuilder(
+    column: $table.closedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get openingCash => $composableBuilder(
+    column: $table.openingCash,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get cashSales => $composableBuilder(
+    column: $table.cashSales,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get transferSales => $composableBuilder(
+    column: $table.transferSales,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get orderCount => $composableBuilder(
+    column: $table.orderCount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get counted => $composableBuilder(
+    column: $table.counted,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get withdrawn => $composableBuilder(
+    column: $table.withdrawn,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get note => $composableBuilder(
+    column: $table.note,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$StaffTableOrderingComposer get staffId {
+    final $$StaffTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.staffId,
+      referencedTable: $db.staff,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StaffTableOrderingComposer(
+            $db: $db,
+            $table: $db.staff,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$CashClosingsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $CashClosingsTable> {
+  $$CashClosingsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<bool> get deleted =>
+      $composableBuilder(column: $table.deleted, builder: (column) => column);
+
+  GeneratedColumn<bool> get synced =>
+      $composableBuilder(column: $table.synced, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get fromTime =>
+      $composableBuilder(column: $table.fromTime, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get closedAt =>
+      $composableBuilder(column: $table.closedAt, builder: (column) => column);
+
+  GeneratedColumn<int> get openingCash => $composableBuilder(
+    column: $table.openingCash,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get cashSales =>
+      $composableBuilder(column: $table.cashSales, builder: (column) => column);
+
+  GeneratedColumn<int> get transferSales => $composableBuilder(
+    column: $table.transferSales,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get orderCount => $composableBuilder(
+    column: $table.orderCount,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get counted =>
+      $composableBuilder(column: $table.counted, builder: (column) => column);
+
+  GeneratedColumn<int> get withdrawn =>
+      $composableBuilder(column: $table.withdrawn, builder: (column) => column);
+
+  GeneratedColumn<String> get note =>
+      $composableBuilder(column: $table.note, builder: (column) => column);
+
+  $$StaffTableAnnotationComposer get staffId {
+    final $$StaffTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.staffId,
+      referencedTable: $db.staff,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StaffTableAnnotationComposer(
+            $db: $db,
+            $table: $db.staff,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$CashClosingsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $CashClosingsTable,
+          CashClosing,
+          $$CashClosingsTableFilterComposer,
+          $$CashClosingsTableOrderingComposer,
+          $$CashClosingsTableAnnotationComposer,
+          $$CashClosingsTableCreateCompanionBuilder,
+          $$CashClosingsTableUpdateCompanionBuilder,
+          (CashClosing, $$CashClosingsTableReferences),
+          CashClosing,
+          PrefetchHooks Function({bool staffId})
+        > {
+  $$CashClosingsTableTableManager(_$AppDatabase db, $CashClosingsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$CashClosingsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$CashClosingsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$CashClosingsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<bool> deleted = const Value.absent(),
+                Value<bool> synced = const Value.absent(),
+                Value<String> staffId = const Value.absent(),
+                Value<DateTime> fromTime = const Value.absent(),
+                Value<DateTime> closedAt = const Value.absent(),
+                Value<int> openingCash = const Value.absent(),
+                Value<int> cashSales = const Value.absent(),
+                Value<int> transferSales = const Value.absent(),
+                Value<int> orderCount = const Value.absent(),
+                Value<int> counted = const Value.absent(),
+                Value<int> withdrawn = const Value.absent(),
+                Value<String?> note = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CashClosingsCompanion(
+                id: id,
+                updatedAt: updatedAt,
+                deleted: deleted,
+                synced: synced,
+                staffId: staffId,
+                fromTime: fromTime,
+                closedAt: closedAt,
+                openingCash: openingCash,
+                cashSales: cashSales,
+                transferSales: transferSales,
+                orderCount: orderCount,
+                counted: counted,
+                withdrawn: withdrawn,
+                note: note,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<bool> deleted = const Value.absent(),
+                Value<bool> synced = const Value.absent(),
+                required String staffId,
+                required DateTime fromTime,
+                required DateTime closedAt,
+                Value<int> openingCash = const Value.absent(),
+                Value<int> cashSales = const Value.absent(),
+                Value<int> transferSales = const Value.absent(),
+                Value<int> orderCount = const Value.absent(),
+                Value<int> counted = const Value.absent(),
+                Value<int> withdrawn = const Value.absent(),
+                Value<String?> note = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CashClosingsCompanion.insert(
+                id: id,
+                updatedAt: updatedAt,
+                deleted: deleted,
+                synced: synced,
+                staffId: staffId,
+                fromTime: fromTime,
+                closedAt: closedAt,
+                openingCash: openingCash,
+                cashSales: cashSales,
+                transferSales: transferSales,
+                orderCount: orderCount,
+                counted: counted,
+                withdrawn: withdrawn,
+                note: note,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$CashClosingsTable, CashClosing>(table),
+                  $$CashClosingsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({staffId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (staffId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.staffId,
+                        referencedTable: $$CashClosingsTableReferences
+                            ._staffIdTable(db),
+                        referencedColumn: $$CashClosingsTableReferences
+                            ._staffIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$CashClosingsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $CashClosingsTable,
+      CashClosing,
+      $$CashClosingsTableFilterComposer,
+      $$CashClosingsTableOrderingComposer,
+      $$CashClosingsTableAnnotationComposer,
+      $$CashClosingsTableCreateCompanionBuilder,
+      $$CashClosingsTableUpdateCompanionBuilder,
+      (CashClosing, $$CashClosingsTableReferences),
+      CashClosing,
+      PrefetchHooks Function({bool staffId})
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -11461,4 +12847,6 @@ class $AppDatabaseManager {
       $$AppSettingsTableTableManager(_db, _db.appSettings);
   $$OrderExtrasTableTableManager get orderExtras =>
       $$OrderExtrasTableTableManager(_db, _db.orderExtras);
+  $$CashClosingsTableTableManager get cashClosings =>
+      $$CashClosingsTableTableManager(_db, _db.cashClosings);
 }

@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../payment/vietqr.dart';
+
 import '../alerts/stock_alert.dart';
 import '../config.dart';
 import '../data/database.dart';
@@ -24,6 +26,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final _phone = TextEditingController();
   final _footer = TextEditingController();
   final _tables = TextEditingController();
+  final _bankAccount = TextEditingController();
+  final _bankHolder = TextEditingController();
+  String _bankBin = '';
   final _updateUrl = TextEditingController();
   bool _voice = true;
   bool? _viVoice;
@@ -55,6 +60,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _address.text = s['shop_address'] ?? '';
       _phone.text = s['shop_phone'] ?? '';
       _footer.text = s['receipt_footer'] ?? 'Cảm ơn quý khách, hẹn gặp lại!';
+      _bankBin = s['bank_bin'] ?? '';
+      _bankAccount.text = s['bank_account'] ?? '';
+      _bankHolder.text = s['bank_holder'] ?? '';
       _printer = s['printer_name'];
       _paper = s['paper_width'] ?? '58';
       _drawer = s['open_drawer'] == '1';
@@ -77,6 +85,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
     await db.setSetting('shop_address', _address.text.trim());
     await db.setSetting('shop_phone', _phone.text.trim());
     await db.setSetting('receipt_footer', _footer.text.trim());
+    await db.setSetting('bank_bin', _bankBin);
+    await db.setSetting(
+      'bank_account',
+      _bankAccount.text.replaceAll(RegExp(r'\s'), ''),
+    );
+    await db.setSetting('bank_holder', _bankHolder.text.trim());
     await db.setSetting('printer_name', _printer ?? '');
     await db.setSetting('paper_width', _paper);
     await db.setSetting('open_drawer', _drawer ? '1' : '0');
@@ -181,6 +195,43 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 controller: _footer,
                 decoration: const InputDecoration(
                   labelText: 'Lời chào cuối phiếu',
+                ),
+              ),
+              const SizedBox(height: 24),
+              Text(
+                'Tài khoản ngân hàng (mã QR chuyển khoản)',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Khách chọn chuyển khoản thì hiện mã QR có sẵn số tiền; phiếu tạm tính in kèm mã. '
+                'Nhập trên từng máy dùng để tính tiền.',
+                style: TextStyle(color: Colors.grey.shade700, fontSize: 13),
+              ),
+              const SizedBox(height: 8),
+              DropdownButtonFormField<String>(
+                initialValue: _bankBin,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Ngân hàng'),
+                items: [
+                  const DropdownMenuItem(value: '', child: Text('Chưa chọn')),
+                  for (final (bin, name) in VietQr.banks)
+                    DropdownMenuItem(value: bin, child: Text(name)),
+                ],
+                onChanged: (v) => setState(() => _bankBin = v ?? ''),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _bankAccount,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'Số tài khoản'),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _bankHolder,
+                textCapitalization: TextCapitalization.characters,
+                decoration: const InputDecoration(
+                  labelText: 'Tên chủ tài khoản (không bắt buộc)',
                 ),
               ),
               const SizedBox(height: 24),

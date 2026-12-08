@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../data/database.dart';
+import '../payment/vietqr.dart';
 import 'money.dart';
 
 /// Bỏ dấu tiếng Việt vì đa số máy in nhiệt không có bảng mã tiếng Việt.
@@ -87,6 +88,18 @@ class EscPos {
     _raw([0x1D, 0x56, 0x42, 0x00]);
   }
 
+  /// In mã QR (lệnh GS ( k, máy in bill ESC/POS đời mới đều hỗ trợ).
+  void qr(String data, {int size = 6}) {
+    final d = latin1.encode(data);
+    final n = d.length + 3;
+    _raw([0x1D, 0x28, 0x6B, 4, 0, 0x31, 0x41, 0x32, 0x00]); // model 2
+    _raw([0x1D, 0x28, 0x6B, 3, 0, 0x31, 0x43, size]); // cỡ ô
+    _raw([0x1D, 0x28, 0x6B, 3, 0, 0x31, 0x45, 0x31]); // sửa lỗi mức M
+    _raw([0x1D, 0x28, 0x6B, n & 0xFF, n >> 8, 0x31, 0x50, 0x30, ...d]);
+    _raw([0x1D, 0x28, 0x6B, 3, 0, 0x31, 0x51, 0x30]); // in
+    _raw([0x0A]);
+  }
+
   /// Mở ngăn kéo đựng tiền nối với máy in.
   void openDrawer() => _raw([0x1B, 0x70, 0x00, 0x19, 0xFA]);
 }
@@ -99,7 +112,16 @@ class ShopInfo {
     this.footer = 'Cảm ơn quý khách, hẹn gặp lại!',
     this.columns = 32,
     this.openDrawer = false,
+    this.bankBin = '',
+    this.bankAccount = '',
+    this.bankHolder = '',
   });
+
+  /// Tài khoản nhận chuyển khoản (in mã VietQR trên phiếu tạm tính).
+  final String bankBin;
+  final String bankAccount;
+  final String bankHolder;
+  bool get hasBank => bankBin.isNotEmpty && bankAccount.isNotEmpty;
 
   final String name;
   final String address;
@@ -115,6 +137,9 @@ class ShopInfo {
     footer: s['receipt_footer'] ?? 'Cảm ơn quý khách, hẹn gặp lại!',
     columns: s['paper_width'] == '80' ? 48 : 32,
     openDrawer: s['open_drawer'] == '1',
+    bankBin: s['bank_bin'] ?? '',
+    bankAccount: s['bank_account'] ?? '',
+    bankHolder: s['bank_holder'] ?? '',
   );
 }
 
@@ -179,11 +204,67 @@ List<int> buildReceipt({
   }
   p.line();
   p.align('center');
+  if (provisional && shop.hasBank && order.total > 0) {
+    p.text('Quét mã để chuyển khoản');
+    p.qr(
+      VietQr.build(
+        bin: shop.bankBin,
+        account: shop.bankAccount,
+        amount: order.total,
+        info: removeDiacritics('${order.tableLabel ?? ''} ${order.code}'),
+      ),
+      size: shop.columns >= 48 ? 7 : 5,
+    );
+    p.text('${VietQr.bankName(shop.bankBin)} ${shop.bankAccount}');
+    if (shop.bankHolder.isNotEmpty) p.text(shop.bankHolder.toUpperCase());
+    p.line();
+  }
   if (shop.footer.isNotEmpty) p.text(shop.footer);
   p.cut();
   if (!provisional && shop.openDrawer && order.paymentMethod == 'cash') {
     p.openDrawer();
   }
+  return p.bytes;
+}
+
+/// Phiếu chốt ca: tiền mặt bán được, tiền đếm trong két, thừa / thiếu.
+List<int> buildShiftClosing(ShopInfo shop, CashClosing c, String staffName) {
+  final p = EscPos(columns: shop.columns);
+  String two(int v) => v.toString().padLeft(2, '0');
+  String dt(DateTime t) =>
+      '${two(t.day)}/${two(t.month)} ${two(t.hour)}:${two(t.minute)}';
+  final expected = c.openingCash + c.cashSales;
+  final diff = c.counted - expected;
+  p.align('center');
+  p.bold(true);
+  p.text(shop.name);
+  p.text('PHIẾU CHỐT CA');
+  p.bold(false);
+  p.align('left');
+  p.text('Từ: ${dt(c.fromTime)}  Đến: ${dt(c.closedAt)}');
+  p.text('Người chốt: $staffName');
+  p.line();
+  p.row('Số đơn', '${c.orderCount}');
+  p.row('Tiền đầu ca', formatMoney(c.openingCash));
+  p.row('Bán tiền mặt', formatMoney(c.cashSales));
+  p.row('Chuyển khoản', formatMoney(c.transferSales));
+  p.row('Tổng doanh thu', formatMoney(c.cashSales + c.transferSales));
+  p.line();
+  p.row('Két phải có', formatMoney(expected));
+  p.row('Đếm được', formatMoney(c.counted));
+  p.bold(true);
+  p.row(
+    diff == 0 ? 'Khớp' : (diff > 0 ? 'Dư' : 'Thiếu'),
+    formatMoney(diff.abs()),
+  );
+  p.bold(false);
+  p.row('Rút nộp chủ quán', formatMoney(c.withdrawn));
+  p.row('Để lại két', formatMoney(c.counted - c.withdrawn));
+  if ((c.note ?? '').isNotEmpty) p.text('Ghi chú: ${c.note}');
+  p.line();
+  p.text('Ký tên:');
+  p.feed(2);
+  p.cut();
   return p.bytes;
 }
 

@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:qr_flutter/qr_flutter.dart';
+
+import '../payment/vietqr.dart';
+import '../printing/escpos.dart' show removeDiacritics;
 
 import '../data/database.dart';
 import '../printing/money.dart';
@@ -275,6 +279,7 @@ class _BillPanel extends StatelessWidget {
                   '${formatMoney(it.unitPrice)}đ',
                   style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
                 ),
+                _NoteLine(it),
               ],
             ),
           ),
@@ -688,14 +693,20 @@ class _PaymentDialogState extends State<_PaymentDialog> {
                       ],
                     ),
                   ),
-              ] else
+              ] else ...[
+                const SizedBox(height: 12),
+                TransferQr(
+                  amount: _total,
+                  info: '${widget.order.tableLabel ?? ''} ${widget.order.code}',
+                ),
                 Padding(
-                  padding: const EdgeInsets.only(top: 12),
+                  padding: const EdgeInsets.only(top: 8),
                   child: Text(
                     'Kiểm tra tiền đã vào tài khoản rồi mới bấm Thanh toán.',
                     style: TextStyle(color: Colors.grey.shade700),
                   ),
                 ),
+              ],
             ],
           ),
         ),
@@ -747,4 +758,106 @@ class _PaymentDialogState extends State<_PaymentDialog> {
       children: [Text(label), const Spacer(), Text('${formatMoney(v)}đ')],
     ),
   );
+}
+
+/// Mã QR chuyển khoản (VietQR) có sẵn số tiền. Chưa cài tài khoản ngân hàng thì nhắc vào Cài đặt.
+class TransferQr extends StatelessWidget {
+  const TransferQr({super.key, required this.amount, this.info});
+  final int amount;
+  final String? info;
+
+  @override
+  Widget build(BuildContext context) {
+    final db = context.read<AppDatabase>();
+    return FutureBuilder<Map<String, String>>(
+      future: db.allSettings(),
+      builder: (context, snap) {
+        if (!snap.hasData) return const SizedBox(height: 40);
+        final s = snap.data!;
+        final bin = s['bank_bin'] ?? '';
+        final acc = s['bank_account'] ?? '';
+        if (bin.isEmpty || acc.isEmpty) {
+          return Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFFF3E0),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: const Text(
+              'Muốn hiện mã QR chuyển khoản có sẵn số tiền: vào Cài đặt > '
+              'Tài khoản ngân hàng, nhập ngân hàng và số tài khoản.',
+            ),
+          );
+        }
+        final data = VietQr.build(
+          bin: bin,
+          account: acc,
+          amount: amount,
+          info: removeDiacritics(info ?? ''),
+        );
+        return Center(
+          child: Column(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  border: Border.all(color: const Color(0xFFDDE3EA)),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: QrImageView(data: data, size: 200),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                '${VietQr.bankName(bin)} · $acc',
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+              if ((s['bank_holder'] ?? '').isNotEmpty)
+                Text(s['bank_holder']!.toUpperCase()),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Dòng ghi chú dưới tên món: bấm để thêm / sửa ghi chú.
+class _NoteLine extends StatelessWidget {
+  const _NoteLine(this.it);
+  final OrderItem it;
+
+  @override
+  Widget build(BuildContext context) {
+    final has = (it.note ?? '').isNotEmpty;
+    return InkWell(
+      onTap: () => itemNoteAction(context, it),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 3),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              has ? Icons.sticky_note_2 : Icons.edit_note,
+              size: 16,
+              color: has ? const Color(0xFFE65100) : Colors.grey,
+            ),
+            const SizedBox(width: 4),
+            Flexible(
+              child: Text(
+                has ? it.note! : 'Ghi chú',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: has ? FontWeight.w600 : FontWeight.normal,
+                  color: has ? const Color(0xFFE65100) : Colors.grey,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'credential_login.dart';
+import 'logo.dart';
 import 'theme.dart';
 
 /// Máy chưa vào quán: đăng nhập bằng Tên đăng nhập + Mật khẩu (Admin tạo cho từng người),
@@ -31,7 +32,7 @@ class AccountScreen extends StatelessWidget {
                         onPressed: () => Navigator.maybePop(context),
                       ),
                     ),
-                  const Icon(Icons.local_cafe, size: 64, color: Colors.white),
+                  const AppLogo(size: 120),
                   const SizedBox(height: 8),
                   const Text(
                     'Quán Cafe',
