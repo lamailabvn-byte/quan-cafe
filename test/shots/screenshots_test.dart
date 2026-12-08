@@ -192,6 +192,11 @@ void main() {
     '7_dang_ky_tai_khoan': (phone, () => const AccountScreen()),
     '8_lich_su_ban': (tablet, () => const SalesHistoryScreen()),
     '9_lich_su_ban_dien_thoai': (phone, () => const SalesHistoryScreen()),
+    '2c_so_do_ban_1900': (const Size(1900, 930), () => const TablesScreen()),
+    '3c_goi_mon_1900': (
+      const Size(1900, 930),
+      () => OrderScreen(orderId: order7),
+    ),
     'a_nhan_su': (phone, () => const StaffScreen()),
     'b_ho_so_nhan_vien': (phone, () => StaffDetailScreen(staffId: anId)),
     'c_nhap_kho': (phone, () => const StockScreen()),

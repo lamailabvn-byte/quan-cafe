@@ -181,7 +181,7 @@ class _TablesScreenState extends State<TablesScreen> {
                     ),
                   ),
                   Container(
-                    width: 180,
+                    width: 250,
                     color: PosColors.rail,
                     padding: const EdgeInsets.all(10),
                     child: Column(
@@ -220,53 +220,53 @@ class _TablesScreenState extends State<TablesScreen> {
                             open.values.fold<int>(0, (s, o) => s + o.total),
                           ),
                         ),
-                        const Spacer(),
-                        for (final b in [
-                          PosButton(
-                            icon: Icons.takeout_dining,
-                            label: 'MANG VỀ',
-                            color: const Color(0xFFE07B39),
-                            onTap: () async =>
-                                _open(await db.nextTakeawayLabel()),
-                          ),
-                          PosButton(
-                            icon: _onlyBusy ? Icons.grid_view : Icons.search,
-                            label: _onlyBusy ? 'TẤT CẢ BÀN' : 'ĐANG MỞ',
-                            color: const Color(0xFF6B7F3A),
-                            onTap: () => setState(() => _onlyBusy = !_onlyBusy),
-                          ),
-                          if (auth.can(Permission.viewReports))
+                        const SizedBox(height: 4),
+                        Expanded(
+                          child: _railButtons([
                             PosButton(
-                              icon: Icons.assignment,
-                              label: 'THỐNG KÊ',
-                              color: const Color(0xFF3B3F8F),
-                              onTap: () => Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => const ReportScreen(),
+                              icon: Icons.home,
+                              label: 'TRANG CHÍNH',
+                              color: const Color(0xFF1565C0),
+                              onTap: () =>
+                                  Navigator.popUntil(context, (r) => r.isFirst),
+                            ),
+                            PosButton(
+                              icon: Icons.takeout_dining,
+                              label: 'MANG VỀ',
+                              color: const Color(0xFFE07B39),
+                              onTap: () async =>
+                                  _open(await db.nextTakeawayLabel()),
+                            ),
+                            PosButton(
+                              icon: _onlyBusy ? Icons.grid_view : Icons.search,
+                              label: _onlyBusy ? 'TẤT CẢ BÀN' : 'ĐANG MỞ',
+                              color: const Color(0xFF6B7F3A),
+                              onTap: () =>
+                                  setState(() => _onlyBusy = !_onlyBusy),
+                            ),
+                            if (auth.can(Permission.viewReports))
+                              PosButton(
+                                icon: Icons.assignment,
+                                label: 'THỐNG KÊ',
+                                color: const Color(0xFF3B3F8F),
+                                onTap: () => Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => const ReportScreen(),
+                                  ),
                                 ),
                               ),
+                            PosButton(
+                              icon: Icons.lock,
+                              label: 'ĐĂNG XUẤT',
+                              color: const Color(0xFF2E7D5B),
+                              onTap: () {
+                                Navigator.popUntil(context, (r) => r.isFirst);
+                                auth.logout();
+                              },
                             ),
-                          PosButton(
-                            icon: Icons.info_outline,
-                            label: 'ĐÓNG',
-                            color: const Color(0xFF6D3B4F),
-                            onTap: () => Navigator.pop(context),
-                          ),
-                          PosButton(
-                            icon: Icons.lock,
-                            label: 'ĐĂNG XUẤT',
-                            color: const Color(0xFF2E7D5B),
-                            onTap: () {
-                              Navigator.popUntil(context, (r) => r.isFirst);
-                              auth.logout();
-                            },
-                          ),
-                        ])
-                          Padding(
-                            padding: const EdgeInsets.only(top: 8),
-                            child: SizedBox(height: 84, child: b),
-                          ),
+                          ]),
+                        ),
                       ],
                     ),
                   ),
@@ -279,18 +279,42 @@ class _TablesScreenState extends State<TablesScreen> {
     );
   }
 
+  /// Các nút to ở thanh bên phải: chia đều chiều cao còn lại, mỗi nút cao tối đa 120.
+  Widget _railButtons(List<Widget> buttons) => LayoutBuilder(
+    builder: (context, c) {
+      const gap = 10.0;
+      final h = ((c.maxHeight - gap * buttons.length) / buttons.length).clamp(
+        48.0,
+        120.0,
+      );
+      return Column(
+        mainAxisAlignment: MainAxisAlignment.end,
+        children: [
+          for (final b in buttons)
+            Padding(
+              padding: const EdgeInsets.only(top: gap),
+              child: SizedBox(height: h, child: b),
+            ),
+        ],
+      );
+    },
+  );
+
   Widget _posStat(String label, String value) => Padding(
     padding: const EdgeInsets.only(bottom: 6),
     child: Row(
       children: [
-        Text(label, style: const TextStyle(color: Colors.white60)),
+        Text(
+          label,
+          style: const TextStyle(color: Colors.white70, fontSize: 16),
+        ),
         const Spacer(),
         Text(
           value,
           style: const TextStyle(
             color: Colors.white,
             fontWeight: FontWeight.bold,
-            fontSize: 16,
+            fontSize: 20,
           ),
         ),
       ],

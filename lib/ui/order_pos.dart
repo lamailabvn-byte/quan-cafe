@@ -80,15 +80,15 @@ class PosButton extends StatelessWidget {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(icon, color: Colors.white, size: 30),
-                    const SizedBox(height: 4),
+                    Icon(icon, color: Colors.white, size: 36),
+                    const SizedBox(height: 6),
                     Text(
                       label,
                       textAlign: TextAlign.center,
                       style: const TextStyle(
                         color: Colors.white,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 16,
                         letterSpacing: 0.2,
                       ),
                     ),
@@ -157,7 +157,7 @@ class PosOrderLayout extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Container(
-                  width: 108,
+                  width: 140,
                   color: PosColors.rail,
                   padding: const EdgeInsets.all(8),
                   child: _actions(context),
@@ -233,14 +233,20 @@ class PosOrderLayout extends StatelessWidget {
       ),
       PosButton(
         icon: Icons.arrow_back,
-        label: 'Đóng cửa sổ',
+        label: 'Về sơ đồ bàn',
         color: const Color(0xFFE07B39),
         onTap: () => Navigator.pop(context),
+      ),
+      PosButton(
+        icon: Icons.home,
+        label: 'Trang chính',
+        color: const Color(0xFF1565C0),
+        onTap: () => Navigator.popUntil(context, (r) => r.isFirst),
       ),
     ];
     return LayoutBuilder(
       builder: (context, c) {
-        final h = ((c.maxHeight - 60) / 7).clamp(56.0, 92.0);
+        final h = ((c.maxHeight - 80) / buttons.length).clamp(52.0, 100.0);
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
