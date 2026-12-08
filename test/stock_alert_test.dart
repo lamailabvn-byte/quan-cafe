@@ -42,4 +42,11 @@ void main() {
     expect(await alert.checkNow(), ['Coca đã hết hàng']);
     await db.close();
   });
+
+  test('link đọc giọng Việt qua mạng', () {
+    final u = StockAlert.onlineVoiceUrl('Chú ý. Coca đã hết hàng.');
+    expect(u, startsWith('https://translate.googleapis.com/translate_tts'));
+    expect(u, contains('tl=vi'));
+    expect(Uri.parse(u).queryParameters['q'], 'Chú ý. Coca đã hết hàng.');
+  });
 }

@@ -494,7 +494,31 @@ Future<void> showPayment(BuildContext context, Order order) async {
   final o = await db.watchOrder(order.id).first;
   msg = 'Đã thu ${formatMoney(o?.total ?? 0)}đ - ${order.tableLabel ?? ''}$msg';
   messenger.showSnackBar(SnackBar(content: Text(msg)));
-  await alert?.checkNow();
+  final low = await alert?.checkNow() ?? const [];
+  if (low.isNotEmpty) {
+    messenger.showSnackBar(
+      SnackBar(
+        backgroundColor: const Color(0xFFC62828),
+        duration: const Duration(seconds: 8),
+        content: Row(
+          children: [
+            const Icon(Icons.warning_amber, color: Colors.white, size: 32),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                low.join('\n'),
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _PaymentDialog extends StatefulWidget {

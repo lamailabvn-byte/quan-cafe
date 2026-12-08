@@ -439,7 +439,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   label: const Text('Thử loa'),
                 ),
               ),
-              if (_viVoice == false)
+              if (_viVoice == false && kIsWeb)
+                const Padding(
+                  padding: EdgeInsets.only(top: 8),
+                  child: Text(
+                    'Máy này không có sẵn giọng tiếng Việt nên app đọc bằng giọng Việt '
+                    'của Google qua mạng. Mất mạng thì phát câu báo ghi âm sẵn.',
+                  ),
+                ),
+              if (_viVoice == false && !kIsWeb)
                 Container(
                   margin: const EdgeInsets.only(top: 8),
                   padding: const EdgeInsets.all(12),

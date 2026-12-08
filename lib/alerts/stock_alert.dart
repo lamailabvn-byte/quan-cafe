@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 
 import '../data/database.dart';
 import '../ui/common.dart';
+import 'web_audio_stub.dart' if (dart.library.js_interop) 'web_audio.dart';
 
 /// Cảnh báo hết hàng bằng âm thanh: tiếng bíp rồi đọc to tên món bằng giọng tiếng Việt.
 /// Mỗi món chỉ báo 1 lần, nhập thêm hàng rồi sắp hết lại thì báo lại.
@@ -43,12 +46,45 @@ class StockAlert {
     if (fresh.isEmpty) return const [];
     _announced.addAll(fresh.map((p) => p.id));
     final lines = [for (final p in fresh) phrase(p)];
-    if (enabled) await _say(lines);
+    if (enabled) {
+      // Không chờ đọc xong để màn hình không bị đứng.
+      unawaited(_say(lines, out: fresh.any((p) => p.stockQty <= 0)));
+    }
     return lines;
   }
 
   Future<void> test() =>
       _say(['Thử loa cảnh báo. Cà phê sữa sắp hết hàng, còn 3 ly']);
+
+  /// Link đọc giọng Việt của Google (bản web, máy không có giọng Việt).
+  static String onlineVoiceUrl(String text) {
+    final t = text.length > 190 ? text.substring(0, 190) : text;
+    return 'https://translate.googleapis.com/translate_tts?client=gtx&ie=UTF-8'
+        '&tl=vi&q=${Uri.encodeQueryComponent(t)}';
+  }
+
+  /// Bản web: máy không có giọng Việt thì đọc qua mạng, lỗi thì phát file ghi âm sẵn.
+  /// Trả về true nếu đã phát xong (không cần dùng giọng của máy).
+  Future<bool> _sayWeb(List<String> lines, bool out) async {
+    if (!kIsWeb) return false;
+    if (hasVietnamese == null) await checkVietnamese();
+    if (hasVietnamese == true) return false;
+    await playAudioUrl('assets/assets/sounds/ting.mp3');
+    var ok = true;
+    for (final l in lines) {
+      ok = await playAudioUrl(onlineVoiceUrl('Chú ý. $l.'), rate: 0.9);
+      if (!ok) break;
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    }
+    if (!ok) {
+      await playAudioUrl(
+        out
+            ? 'assets/assets/sounds/het_hang.mp3'
+            : 'assets/assets/sounds/sap_hang.mp3',
+      );
+    }
+    return true;
+  }
 
   /// Máy có giọng đọc tiếng Việt không (null = chưa kiểm tra được).
   bool? hasVietnamese;
@@ -97,8 +133,11 @@ class StockAlert {
           'locale': '${vi['locale']}',
         });
       }
-      hasVietnamese =
-          vi != null || await tts.isLanguageAvailable('vi-VN') == true;
+      // Trình duyệt hay báo "có" tiếng Việt dù không có giọng Việt thật:
+      // bản web chỉ tin khi thấy đúng một giọng vi-VN.
+      hasVietnamese = kIsWeb
+          ? vi != null
+          : vi != null || await tts.isLanguageAvailable('vi-VN') == true;
       await tts.setSpeechRate(slowRate);
       await tts.setPitch(1.0);
       await tts.setVolume(1.0);
@@ -116,8 +155,9 @@ class StockAlert {
     return hasVietnamese;
   }
 
-  Future<void> _say(List<String> lines) async {
+  Future<void> _say(List<String> lines, {bool out = false}) async {
     try {
+      if (await _sayWeb(lines, out)) return;
       await SystemSound.play(SystemSoundType.alert);
       final tts = _tts ??= FlutterTts();
       await _prepare(tts);

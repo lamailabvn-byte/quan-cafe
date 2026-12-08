@@ -270,10 +270,7 @@ void main() {
     'd_trang_chinh_dt': (phone, () => const HomeScreen()),
     'e_dang_nhap_tk': (phone, () => const AccountScreen()),
     'f_so_thu_chi': (phone, () => const CashBookScreen()),
-    'i_xoa_du_lieu_thu': (
-      phone,
-      () => _DialogHost((c) => showWipeDialog(c)),
-    ),
+    'i_xoa_du_lieu_thu': (phone, () => _DialogHost((c) => showWipeDialog(c))),
     'g_mang_ve_size': (tablet, () => OrderScreen(orderId: takeaway2)),
     'h_chon_size': (
       phone,
