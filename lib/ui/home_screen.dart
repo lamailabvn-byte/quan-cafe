@@ -126,7 +126,12 @@ class HomeScreen extends StatelessWidget {
                       children: [
                         Positioned.fill(
                           child: InkWell(
-                            onTap: () {
+                            onTap: () async {
+                              if (i.$1 == Permission.sell &&
+                                  !await canSellNow(context)) {
+                                return;
+                              }
+                              if (!context.mounted) return;
                               final screen = i.$4();
                               Navigator.push(
                                 context,
@@ -251,6 +256,51 @@ class _Header extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Nhân viên chỉ vào Bán hàng khi đang trong ca (đã vào ca, chưa ra ca).
+/// Admin và chủ quán vào lúc nào cũng được.
+Future<bool> canSellNow(BuildContext context) async {
+  final auth = context.read<AuthService>();
+  final me = auth.current;
+  if (me == null) return false;
+  if (me.role != 'staff') return true;
+  final db = context.read<AppDatabase>();
+  final sync = context.read<SyncService>();
+  if (await db.openAttendance(me.id) != null) return true;
+  // Có thể vừa vào ca trên điện thoại khác: tải dữ liệu mới rồi xem lại.
+  await sync.syncNow();
+  if (await db.openAttendance(me.id) != null) return true;
+  if (!context.mounted) return false;
+  final go = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      icon: const Icon(Icons.lock_clock, size: 40, color: Color(0xFFC62828)),
+      title: const Text('Chưa vào ca'),
+      content: Text(
+        '${me.name} đang ngoài ca nên chưa vào Bán hàng được. '
+        'Quét mã Vào ca trong mục Chấm công trước nha.',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, false),
+          child: const Text('Đóng'),
+        ),
+        FilledButton.icon(
+          icon: const Icon(Icons.fingerprint),
+          onPressed: () => Navigator.pop(ctx, true),
+          label: const Text('Đi chấm công'),
+        ),
+      ],
+    ),
+  );
+  if (go == true && context.mounted) {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const AttendanceScreen()),
+    );
+  }
+  return false;
 }
 
 /// Số món hết/sắp hết hiện trên ô Nhập kho, nhấp nháy đỏ khi có món đã hết.
