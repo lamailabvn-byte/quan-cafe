@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../auth/auth_service.dart';
 import '../printing/money.dart';
+import '../update/update_service.dart';
 import 'common.dart';
 import '../sync/sync_service.dart';
 import 'account_screen.dart';
@@ -101,6 +102,7 @@ class HomeScreen extends StatelessWidget {
             onLogout: auth.logout,
             showStats: auth.can(Permission.viewReports),
           ),
+          UpdateCheck(db: context.read<AppDatabase>()),
           if (auth.can(Permission.manageSettings)) const _AccountBanner(),
           if (auth.can(Permission.manageStock)) const _LowStockBanner(),
           Expanded(

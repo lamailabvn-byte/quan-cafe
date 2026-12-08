@@ -11,3 +11,10 @@ const supabaseAnonKey = String.fromEnvironment(
 
 bool get supabaseConfigured =>
     supabaseUrl.isNotEmpty && supabaseAnonKey.isNotEmpty;
+
+/// Phiên bản app (khớp với "version:" trong pubspec.yaml). Dùng để kiểm tra bản mới.
+const appVersion = '1.5.0';
+const appBuild = 7;
+
+/// Nơi để file update/version.json và file APK mới (cùng chỗ với bản web).
+const defaultUpdateBase = 'https://effervescent-capybara-f13e1b.netlify.app';

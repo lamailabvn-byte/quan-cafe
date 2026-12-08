@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../data/database.dart';
 import 'android_usb_printer.dart';
+import 'bridge_printer.dart';
 import 'escpos.dart';
 import 'windows_printer_stub.dart' if (dart.library.ffi) 'windows_printer.dart';
 
@@ -22,10 +23,14 @@ class PrinterService {
   PrinterService(this.db);
   final AppDatabase db;
 
-  bool get supported => _isWindows || _isAndroid;
+  /// Bản web in qua app QuanCafe-In trên máy tính tiền Windows.
+  bool get supported => _isWindows || _isAndroid || kIsWeb;
 
   String get hint => _isAndroid
       ? 'Cắm máy in vào máy bằng cáp OTG, bật nguồn máy in rồi bấm làm mới.'
+      : kIsWeb
+      ? 'Không thấy máy in. Trên máy tính tiền hãy mở app QuanCafe-In.exe '
+            '(cài 1 lần bằng CaiDat.bat) rồi bấm làm mới.'
       : 'Không thấy máy in nào. Hãy cài driver máy in USB trên Windows trước.';
 
   Future<List<PrinterChoice>> listPrinters() async {
@@ -34,6 +39,9 @@ class PrinterService {
         for (final n in WindowsPrinter.instance.listPrinters())
           PrinterChoice(n, n),
       ];
+    }
+    if (kIsWeb) {
+      return [for (final n in await BridgePrinter.list()) PrinterChoice(n, n)];
     }
     if (_isAndroid) {
       final list = await AndroidUsbPrinter.list();
@@ -56,7 +64,9 @@ class PrinterService {
     if (name == null || name.isEmpty) {
       throw StateError('Chưa chọn máy in trong Cài đặt');
     }
-    if (_isAndroid) {
+    if (kIsWeb) {
+      await BridgePrinter.printRaw(name, bytes);
+    } else if (_isAndroid) {
       await AndroidUsbPrinter.printRaw(name, bytes);
     } else {
       WindowsPrinter.instance.printRaw(name, bytes);

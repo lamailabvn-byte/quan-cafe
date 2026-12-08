@@ -1,8 +1,11 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../alerts/stock_alert.dart';
+import '../config.dart';
 import '../data/database.dart';
+import '../update/update_service.dart';
 import '../printing/printer_service.dart';
 import '../sync/sync_service.dart';
 import 'common.dart';
@@ -21,6 +24,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final _phone = TextEditingController();
   final _footer = TextEditingController();
   final _tables = TextEditingController();
+  final _updateUrl = TextEditingController();
   bool _voice = true;
   bool _attendanceDevice = false;
   String? _printer;
@@ -57,6 +61,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _labelMode = s['label_mode'] ?? 'tspl';
       _labelSize = '${s['label_width'] ?? '40'}x${s['label_height'] ?? '30'}';
       _tables.text = s['table_count'] ?? '40';
+      _updateUrl.text = s['update_url'] ?? defaultUpdateBase;
       _voice = s['stock_voice'] != '0';
       _attendanceDevice = s['attendance_device'] == '1';
       _printers = printers;
@@ -84,6 +89,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
       await db.setSetting('table_count', '$n');
     await alert?.setEnabled(_voice);
     await db.setSetting('attendance_device', _attendanceDevice ? '1' : '0');
+    await db.setSetting('update_url', _updateUrl.text.trim());
+  }
+
+  Future<void> _checkUpdate() async {
+    final m = ScaffoldMessenger.of(context);
+    await _save();
+    if (!mounted) return;
+    final up = UpdateService(context.read<AppDatabase>());
+    try {
+      final info = await up.check();
+      if (!mounted) return;
+      if (info == null) {
+        m.showSnackBar(const SnackBar(content: Text('Đang dùng bản mới nhất')));
+      } else {
+        await up.prompt(context, info);
+      }
+    } catch (e) {
+      m.showSnackBar(SnackBar(content: Text('Không kiểm tra được: $e')));
+    }
   }
 
   Future<void> _testPrint() async {
@@ -159,7 +183,42 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ),
               const SizedBox(height: 24),
+              Text(
+                'Phiên bản & cập nhật',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(child: Text('Đang dùng bản $appVersion')),
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.system_update),
+                    label: const Text('Kiểm tra bản mới'),
+                    onPressed: _checkUpdate,
+                  ),
+                ],
+              ),
+              if (!kIsWeb) ...[
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _updateUrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Địa chỉ lấy bản mới (trang web của quán)',
+                    isDense: true,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 24),
               Text('Máy in', style: Theme.of(context).textTheme.titleMedium),
+              if (kIsWeb)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 8),
+                  child: Text(
+                    'Bản web in qua app QuanCafe-In trên máy tính tiền Windows '
+                    '(chạy được cả Win 7). Tải về: <địa chỉ trang web>/tools/QuanCafe-In.zip, '
+                    'giải nén rồi chạy CaiDat.bat 1 lần.',
+                  ),
+                ),
               if (!_ps.supported)
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 8),
