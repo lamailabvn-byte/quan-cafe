@@ -227,6 +227,84 @@ void main() {
     });
   });
 
+  test('thưởng / phạt / ứng lương → thực lãnh', () async {
+    final db = AppDatabase(NativeDatabase.memory());
+    final an = await AuthService(
+      db,
+    ).createStaff(name: 'An', pin: '1111', role: Role.staff, hourlyRate: 20000);
+    final m = DateTime(2026, 12);
+    await db.checkIn(an.id, at: DateTime(2026, 12, 5, 13));
+    await db.checkOut(an.id, at: DateTime(2026, 12, 5, 15));
+    await db.addAdjustment(
+      staffId: an.id,
+      month: m,
+      kind: 'thuong',
+      amount: 50000,
+    );
+    await db.addAdjustment(
+      staffId: an.id,
+      month: m,
+      kind: 'phat',
+      amount: 10000,
+    );
+    await db.addAdjustment(
+      staffId: an.id,
+      month: m,
+      kind: 'ung',
+      amount: 20000,
+    );
+    await db.addAdjustment(
+      staffId: an.id,
+      month: DateTime(2026, 11),
+      kind: 'thuong',
+      amount: 99000,
+    ); // tháng khác: không tính
+    final h = (await db.staffHours(m, DateTime(2027))).single;
+    expect(h.pay, 40000);
+    expect(h.bonus, 50000);
+    expect(h.net, 40000 + 50000 - 10000 - 20000);
+    await db.deleteAdjustment(h.items.first.id);
+    expect((await db.staffHours(m, DateTime(2027))).single.bonus, 0);
+  });
+
+  test('mức tròn ca riêng cho vào trễ và ra sớm', () {
+    final day = DateTime(2026, 12, 9);
+    final ca = Shift(
+      id: 'c',
+      name: 'Ca sáng',
+      startTime: '06:00',
+      endTime: '12:00',
+      updatedAt: day,
+      deleted: false,
+      synced: true,
+    );
+    final a = AttendanceData(
+      id: 'a',
+      staffId: 's',
+      checkIn: atTime(day, '06:10'),
+      checkOut: atTime(day, '11:50'),
+      updatedAt: day,
+      deleted: false,
+      synced: true,
+    );
+    var e = AppDatabase.evaluateSession(
+      a,
+      registered: [ca],
+      dayShifts: const [],
+      roundLateMinutes: 15,
+      roundEarlyMinutes: 5,
+    );
+    expect(e.rounded, isFalse); // ra sớm 10 > 5
+    e = AppDatabase.evaluateSession(
+      a,
+      registered: [ca],
+      dayShifts: const [],
+      roundLateMinutes: 15,
+      roundEarlyMinutes: 10,
+    );
+    expect(e.hours, 6);
+  });
+
   test('in đậm: ESC E 1 + ESC G 1, tổng tiền chữ to', () {
     final p = EscPos(columns: 48, dark: true);
     expect(p.bytes.sublist(0, 8), [0x1B, 0x40, 0x1B, 0x45, 1, 0x1B, 0x47, 1]);

@@ -559,42 +559,83 @@ class ShiftsScreen extends StatelessWidget {
   const ShiftsScreen({super.key});
 
   @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Quản lý ca')),
+    body: const ShiftsPanel(),
+  );
+}
+
+/// Tab "Lên lịch" (Admin, chủ quán): quy định chấm công, danh sách ca, xếp lịch tuần.
+class ShiftsPanel extends StatelessWidget {
+  const ShiftsPanel({super.key, this.showSchedule = false});
+  final bool showSchedule;
+
+  @override
   Widget build(BuildContext context) {
     final db = context.read<AppDatabase>();
-    return Scaffold(
-      appBar: AppBar(title: const Text('Quản lý ca')),
-      floatingActionButton: FloatingActionButton.extended(
-        icon: const Icon(Icons.add),
-        label: const Text('Thêm ca'),
-        onPressed: () => _edit(context, db),
-      ),
-      body: StreamBuilder<List<Shift>>(
-        stream: db.watchShifts(),
-        builder: (context, snap) => ListView(
-          padding: const EdgeInsets.only(bottom: 96),
-          children: [
-            const AttendanceRulesCard(),
-            for (final s in (snap.data ?? <Shift>[]).where(
-              (s) => !AppDatabase.isOneOff(s),
-            ))
-              ListTile(
-                title: Text(s.name),
+    return StreamBuilder<List<Shift>>(
+      stream: db.watchShifts(),
+      builder: (context, snap) => ListView(
+        padding: const EdgeInsets.only(bottom: 32),
+        children: [
+          const AttendanceRulesCard(),
+          if (showSchedule)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+              child: FilledButton.icon(
+                icon: const Icon(Icons.calendar_month),
+                label: const Text('Xếp lịch làm việc theo tuần'),
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const ScheduleScreen()),
+                ),
+              ),
+            ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 8, 0),
+            child: Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Các ca làm việc',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                  ),
+                ),
+                TextButton.icon(
+                  icon: const Icon(Icons.add),
+                  label: const Text('Thêm ca'),
+                  onPressed: () => editShiftDialog(context, db),
+                ),
+              ],
+            ),
+          ),
+          for (final s in (snap.data ?? <Shift>[]).where(
+            (s) => !AppDatabase.isOneOff(s),
+          ))
+            Card(
+              margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              child: ListTile(
+                title: Text(
+                  s.name,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
                 subtitle: Text(
                   '${s.startTime} - ${s.endTime} · ${daysLabel(s.days)}',
                 ),
-                onTap: () => _edit(context, db, s),
+                onTap: () => editShiftDialog(context, db, s),
                 trailing: IconButton(
                   icon: const Icon(Icons.delete_outline),
                   onPressed: () => db.deleteShift(s.id),
                 ),
               ),
-          ],
-        ),
+            ),
+        ],
       ),
     );
   }
+}
 
-  Future<void> _edit(BuildContext context, AppDatabase db, [Shift? s]) {
+class _ShiftEdit {
+  static Future<void> edit(BuildContext context, AppDatabase db, [Shift? s]) {
     final name = TextEditingController(text: s?.name);
     var start = _parse(s?.startTime ?? '06:00');
     var end = _parse(s?.endTime ?? '12:00');
@@ -694,6 +735,13 @@ class ShiftsScreen extends StatelessWidget {
 }
 
 /// '6,7' -> 'T7, CN'; trống -> 'Mọi ngày'.
+/// Thêm / sửa một ca làm việc.
+Future<void> editShiftDialog(
+  BuildContext context,
+  AppDatabase db, [
+  Shift? s,
+]) => _ShiftEdit.edit(context, db, s);
+
 String daysLabel(String? days) {
   final d = (days ?? '').trim();
   if (d.isEmpty) return 'Mọi ngày';
@@ -715,7 +763,8 @@ class AttendanceRulesCard extends StatefulWidget {
 
 class _AttendanceRulesCardState extends State<AttendanceRulesCard> {
   int? _late;
-  int? _round;
+  int? _roundLate;
+  int? _roundEarly;
 
   @override
   void initState() {
@@ -727,10 +776,13 @@ class _AttendanceRulesCardState extends State<AttendanceRulesCard> {
     final db = context.read<AppDatabase>();
     final l = await db.configInt('late_minutes', 5);
     final r = await db.configInt('round_minutes', 15);
+    final rl = await db.configInt('round_late_minutes', r);
+    final re = await db.configInt('round_early_minutes', r);
     if (mounted) {
       setState(() {
         _late = l;
-        _round = r;
+        _roundLate = rl;
+        _roundEarly = re;
       });
     }
   }
@@ -738,38 +790,49 @@ class _AttendanceRulesCardState extends State<AttendanceRulesCard> {
   Future<void> _edit() async {
     final db = context.read<AppDatabase>();
     final late = TextEditingController(text: '${_late ?? 5}');
-    final round = TextEditingController(text: '${_round ?? 15}');
+    final rl = TextEditingController(text: '${_roundLate ?? 15}');
+    final re = TextEditingController(text: '${_roundEarly ?? 15}');
+    Widget field(TextEditingController c, String label, String help) => Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: TextField(
+        controller: c,
+        keyboardType: TextInputType.number,
+        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+        decoration: InputDecoration(
+          labelText: label,
+          helperText: help,
+          helperMaxLines: 2,
+          suffixText: 'phút',
+        ),
+      ),
+    );
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Quy định chấm công'),
         content: SizedBox(
-          width: 420,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: late,
-                keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                decoration: const InputDecoration(
-                  labelText: 'Vào trễ quá ... phút thì tính đi trễ',
-                  helperText: 'Cũng dùng để tính về sớm',
-                  suffixText: 'phút',
+          width: 440,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                field(
+                  late,
+                  'Vào trễ quá ... phút thì tính đi trễ',
+                  'Cũng dùng để đếm về sớm',
                 ),
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: round,
-                keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                decoration: const InputDecoration(
-                  labelText: 'Tròn ca nếu trễ / về sớm không quá ... phút',
-                  helperText: 'Trong mức này vẫn tính đủ giờ của ca',
-                  suffixText: 'phút',
+                field(
+                  rl,
+                  'Vào trễ không quá ... phút vẫn đủ ca',
+                  'Nhân viên tính lương theo ca vẫn được trọn ca',
                 ),
-              ),
-            ],
+                field(
+                  re,
+                  'Ra sớm không quá ... phút vẫn đủ ca',
+                  'Trễ và ra sớm đều trong mức này thì tính đủ giờ của ca',
+                ),
+              ],
+            ),
           ),
         ),
         actions: [
@@ -785,35 +848,74 @@ class _AttendanceRulesCardState extends State<AttendanceRulesCard> {
       ),
     );
     if (ok != true) return;
-    final l = (int.tryParse(late.text) ?? 5).clamp(0, 240);
-    final r = (int.tryParse(round.text) ?? 15).clamp(0, 240);
+    int v(TextEditingController c, int d) =>
+        (int.tryParse(c.text) ?? d).clamp(0, 240);
+    final l = v(late, 5), a = v(rl, 15), b = v(re, 15);
     await db.setConfig('late_minutes', '$l');
-    await db.setConfig('round_minutes', '$r');
+    await db.setConfig('round_late_minutes', '$a');
+    await db.setConfig('round_early_minutes', '$b');
     if (mounted) {
       setState(() {
         _late = l;
-        _round = r;
+        _roundLate = a;
+        _roundEarly = b;
       });
     }
   }
 
   @override
-  Widget build(BuildContext context) => Card(
-    margin: const EdgeInsets.fromLTRB(12, 12, 12, 8),
-    child: ListTile(
-      leading: const Icon(Icons.rule, color: AppColors.primary),
-      title: const Text(
-        'Quy định chấm công',
-        style: TextStyle(fontWeight: FontWeight.bold),
+  Widget build(BuildContext context) {
+    final auth = context.watch<AuthService>();
+    Widget row(IconData i, String t) => Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Row(
+        children: [
+          Icon(i, size: 18, color: AppColors.primary),
+          const SizedBox(width: 8),
+          Expanded(child: Text(t)),
+        ],
       ),
-      subtitle: Text(
-        _late == null
-            ? '...'
-            : 'Trễ quá $_late phút tính đi trễ · '
-                  'Tròn ca nếu trễ / về sớm không quá $_round phút',
+    );
+    return Card(
+      margin: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: auth.isOwner ? _edit : null,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Quy định chấm công',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                      ),
+                    ),
+                  ),
+                  if (auth.isOwner)
+                    const Icon(Icons.edit, color: AppColors.primary),
+                ],
+              ),
+              if (_late != null) ...[
+                row(Icons.timer, 'Vào trễ quá $_late phút: tính là đi trễ'),
+                row(
+                  Icons.login,
+                  'Vào trễ không quá $_roundLate phút: vẫn đủ ca',
+                ),
+                row(
+                  Icons.logout,
+                  'Ra sớm không quá $_roundEarly phút: vẫn đủ ca',
+                ),
+              ],
+            ],
+          ),
+        ),
       ),
-      trailing: const Icon(Icons.edit),
-      onTap: _edit,
-    ),
-  );
+    );
+  }
 }

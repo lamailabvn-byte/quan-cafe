@@ -208,6 +208,19 @@ void main() {
       await db.checkIn(an.id, at: now.subtract(const Duration(hours: 5)));
       await db.checkIn(binh.id, at: now.subtract(const Duration(hours: 9)));
       await db.checkOut(binh.id, at: now.subtract(const Duration(hours: 2)));
+      await db.addAdjustment(
+        staffId: binh.id,
+        month: now,
+        kind: 'thuong',
+        amount: 100000,
+        note: 'Chăm chỉ',
+      );
+      await db.addAdjustment(
+        staffId: binh.id,
+        month: now,
+        kind: 'ung',
+        amount: 50000,
+      );
       await db.setSetting('attendance_device', '1');
       await auth.login(owner.id, '1234');
     });
@@ -306,6 +319,10 @@ void main() {
     'n2_phieu_luong': (
       phone,
       () => Scaffold(body: MonthlyHoursView(staffId: binhId)),
+    ),
+    'o_len_lich': (
+      phone,
+      () => const Scaffold(body: ShiftsPanel(showSchedule: true)),
     ),
     'h_chon_size': (
       phone,

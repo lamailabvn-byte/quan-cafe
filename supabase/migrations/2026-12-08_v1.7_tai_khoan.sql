@@ -204,3 +204,23 @@ begin
     alter publication supabase_realtime add table public.print_jobs;
   end if;
 end $$;
+
+-- Bản 1.15: thưởng / phạt / ứng lương theo tháng.
+create table if not exists pay_adjustments (
+  id uuid primary key, shop_id uuid not null references shops(id),
+  staff_id uuid not null references staff(id), month timestamptz not null,
+  kind text not null check (kind in ('thuong','phat','ung')),
+  amount bigint not null, note text, created_by uuid, at timestamptz not null,
+  updated_at timestamptz not null default now(), deleted boolean not null default false,
+  server_updated_at timestamptz not null default now()
+);
+alter table pay_adjustments enable row level security;
+drop policy if exists shop_access on pay_adjustments;
+create policy shop_access on pay_adjustments for all
+  using (is_shop_member(shop_id)) with check (is_shop_member(shop_id));
+grant select, insert, update, delete on pay_adjustments to authenticated;
+create index if not exists pay_adjustments_sync_idx on pay_adjustments (shop_id, server_updated_at);
+drop trigger if exists keep_newer on pay_adjustments;
+create trigger keep_newer before update on pay_adjustments for each row execute function keep_newer();
+drop trigger if exists stamp_insert on pay_adjustments;
+create trigger stamp_insert before insert on pay_adjustments for each row execute function stamp_server_time();

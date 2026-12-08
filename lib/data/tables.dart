@@ -196,3 +196,14 @@ class ShopConfig extends Table with SyncColumns {
   TextColumn get name => text()();
   TextColumn get value => text()();
 }
+
+/// Thưởng / phạt / ứng lương của nhân viên trong một tháng (chủ quán nhập tay).
+class PayAdjustments extends Table with SyncColumns {
+  TextColumn get staffId => text().references(Staff, #id)();
+  DateTimeColumn get month => dateTime()(); // ngày 1 của tháng
+  TextColumn get kind => text()(); // 'thuong' | 'phat' | 'ung'
+  IntColumn get amount => integer()();
+  TextColumn get note => text().nullable()();
+  TextColumn get createdBy => text().nullable()();
+  DateTimeColumn get at => dateTime()();
+}

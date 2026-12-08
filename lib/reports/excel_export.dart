@@ -307,7 +307,11 @@ class ExcelExport {
       'Trễ (phút)',
       'Về sớm (lần)',
       'Về sớm (phút)',
-      'Thành tiền',
+      'Lương',
+      'Thưởng',
+      'Phạt',
+      'Ứng lương',
+      'Thực lãnh',
     ]);
     var total = 0;
     for (final h in list) {
@@ -325,6 +329,10 @@ class ExcelExport {
         _i(h.earlyCount),
         _i(h.earlyMinutes),
         _i(h.pay),
+        _i(h.bonus),
+        _i(h.penalty),
+        _i(h.advance),
+        _i(h.net),
       ]);
     }
     s.appendRow([
@@ -340,6 +348,10 @@ class ExcelExport {
       _i(list.fold(0, (a, h) => a + h.earlyCount)),
       _i(list.fold(0, (a, h) => a + h.earlyMinutes)),
       _i(total),
+      _i(list.fold(0, (a, h) => a + h.bonus)),
+      _i(list.fold(0, (a, h) => a + h.penalty)),
+      _i(list.fold(0, (a, h) => a + h.advance)),
+      _i(list.fold(0, (a, h) => a + h.net)),
     ]);
     await _attendanceDetail(
       x['Chi tiết chấm công'],

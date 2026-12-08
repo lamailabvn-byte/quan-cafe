@@ -53,6 +53,7 @@ class SyncEngine {
     db.expenses,
     db.itemVoids,
     db.shopConfig,
+    db.payAdjustments,
   ];
 
   /// Bảng mới thêm sau: server chưa chạy file nâng cấp thì tạm bỏ qua, không làm dừng đồng bộ.
@@ -61,6 +62,7 @@ class SyncEngine {
     'expenses',
     'item_voids',
     'shop_config',
+    'pay_adjustments',
   };
   static final _serverMissingTables = <String>{};
 

@@ -29,13 +29,14 @@ String newId() => _uuid.v4();
     Expenses,
     ItemVoids,
     ShopConfig,
+    PayAdjustments,
   ],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? openConnection());
 
   @override
-  int get schemaVersion => 11;
+  int get schemaVersion => 12;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -70,6 +71,7 @@ class AppDatabase extends _$AppDatabase {
         await m.createTable(itemVoids);
         await m.createTable(shopConfig);
       }
+      if (from < 12) await m.createTable(payAdjustments);
       if (from < 7) {
         await m.addColumn(attendance, attendance.paidFrom);
         await m.addColumn(attendance, attendance.editLog);
@@ -97,6 +99,7 @@ class AppDatabase extends _$AppDatabase {
       'expenses',
       'item_voids',
       'shop_config',
+      'pay_adjustments',
     ]) {
       n += await customSelect('SELECT COUNT(*) AS c FROM $t WHERE synced = 0')
           .map((r) => r.read<int>('c'))
@@ -109,6 +112,7 @@ class AppDatabase extends _$AppDatabase {
   /// Giữ cài đặt riêng của máy như máy in, khổ giấy.
   Future<void> resetLocalShopData() => transaction(() async {
     for (final t in const [
+      'pay_adjustments',
       'item_voids',
       'shop_config',
       'cash_closings',
@@ -830,7 +834,10 @@ class AppDatabase extends _$AppDatabase {
     }
     if (expensesToo) await soft('expenses');
     if (closingsToo) await soft('cash_closings');
-    if (attendanceToo) await soft('attendance');
+    if (attendanceToo) {
+      await soft('attendance');
+      await soft('pay_adjustments');
+    }
     if (stockEntriesToo) await soft('stock_entries');
     return list.length;
   });
@@ -2046,6 +2053,8 @@ WHERE track_stock = 1
     final rows = await watchAttendance(from, to).first;
     final late = await configInt('late_minutes', 5);
     final round = await configInt('round_minutes', 15);
+    final roundLate = await configInt('round_late_minutes', round);
+    final roundEarly = await configInt('round_early_minutes', round);
     final all = await select(shifts).get();
     final byId = {for (final s in all) s.id: s};
     final live = all.where((s) => !s.deleted).toList();
@@ -2080,7 +2089,8 @@ WHERE track_stock = 1
             if (shiftOnDay(s, day)) s,
         ],
         lateMinutes: late,
-        roundMinutes: round,
+        roundLateMinutes: roundLate,
+        roundEarlyMinutes: roundEarly,
       );
     }
     return out;
@@ -2094,7 +2104,8 @@ WHERE track_stock = 1
     required List<Shift> registered,
     required List<Shift> dayShifts,
     int lateMinutes = 5,
-    int roundMinutes = 15,
+    int roundLateMinutes = 15,
+    int roundEarlyMinutes = 15,
   }) {
     final ci = a.checkIn;
     final co = a.checkOut ?? ci;
@@ -2140,7 +2151,7 @@ WHERE track_stock = 1
     );
     final lateM = ci.isAfter(start) ? ci.difference(start).inMinutes : 0;
     final earlyM = co.isBefore(end) ? end.difference(co).inMinutes : 0;
-    final full = lateM <= roundMinutes && earlyM <= roundMinutes;
+    final full = lateM <= roundLateMinutes && earlyM <= roundEarlyMinutes;
     final hours = full ? (actual > shiftHours ? actual : shiftHours) : actual;
     final units = full
         ? picked.length.toDouble()
@@ -2171,9 +2182,72 @@ WHERE track_stock = 1
       if (e == null) continue;
       (map[s.id] ??= StaffHours(s)).add(e);
     }
+    final adj = await adjustments(from, to);
+    if (adj.isNotEmpty) {
+      final people = {for (final st in await select(staff).get()) st.id: st};
+      for (final x in adj) {
+        final st = people[x.staffId];
+        if (st == null) continue;
+        (map[st.id] ??= StaffHours(st)).adjust(x);
+      }
+    }
     return map.values.toList()
       ..sort((a, b) => a.staff.name.compareTo(b.staff.name));
   }
+
+  // ---------- Thưởng / phạt / ứng lương ----------
+  Future<List<PayAdjustment>> adjustments(
+    DateTime from,
+    DateTime to, {
+    String? staffId,
+  }) =>
+      (select(payAdjustments)
+            ..where(
+              (x) =>
+                  x.deleted.equals(false) &
+                  x.month.isBiggerOrEqualValue(
+                    DateTime(from.year, from.month),
+                  ) &
+                  x.month.isSmallerThanValue(to) &
+                  (staffId == null
+                      ? const Constant(true)
+                      : x.staffId.equals(staffId)),
+            )
+            ..orderBy([(x) => OrderingTerm(expression: x.at)]))
+          .get();
+
+  Future<void> addAdjustment({
+    required String staffId,
+    required DateTime month,
+    required String kind,
+    required int amount,
+    String? note,
+    String? createdBy,
+  }) async {
+    final now = DateTime.now();
+    await into(payAdjustments).insert(
+      PayAdjustmentsCompanion.insert(
+        id: newId(),
+        staffId: staffId,
+        month: DateTime(month.year, month.month),
+        kind: kind,
+        amount: amount,
+        note: Value((note ?? '').trim().isEmpty ? null : note!.trim()),
+        createdBy: Value(createdBy),
+        at: now,
+        updatedAt: Value(now),
+      ),
+    );
+  }
+
+  Future<void> deleteAdjustment(String id) =>
+      (update(payAdjustments)..where((x) => x.id.equals(id))).write(
+        PayAdjustmentsCompanion(
+          deleted: const Value(true),
+          updatedAt: Value(DateTime.now()),
+          synced: const Value(false),
+        ),
+      );
 }
 
 DateTime dayOnly(DateTime d) => DateTime(d.year, d.month, d.day);
@@ -2248,7 +2322,33 @@ class StaffHours {
   int get pay => byShift
       ? (shiftUnits * staff.shiftRate + extraHours * staff.hourlyRate).round()
       : (hours * staff.hourlyRate).round();
+
+  int bonus = 0;
+  int penalty = 0;
+  int advance = 0;
+  final List<PayAdjustment> items = [];
+
+  void adjust(PayAdjustment x) {
+    items.add(x);
+    switch (x.kind) {
+      case 'thuong':
+        bonus += x.amount;
+      case 'phat':
+        penalty += x.amount;
+      case 'ung':
+        advance += x.amount;
+    }
+  }
+
+  /// Thực lãnh = lương + thưởng − phạt − đã ứng.
+  int get net => pay + bonus - penalty - advance;
 }
+
+const adjustmentLabels = {
+  'thuong': 'Thưởng',
+  'phat': 'Phạt',
+  'ung': 'Ứng lương',
+};
 
 /// Kết quả so một lượt chấm công với ca làm.
 class SessionEval {
