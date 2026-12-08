@@ -44,13 +44,13 @@ class PrinterService {
   Future<ShopInfo> shopInfo() async =>
       ShopInfo.fromSettings(await db.allSettings());
 
-  Future<void> _send(List<int> bytes) async {
+  Future<void> _send(List<int> bytes, {String? printer}) async {
     if (!supported) {
       throw UnsupportedError(
         'Thiết bị này không in được, hãy in ở máy tính tiền',
       );
     }
-    final name = await db.getSetting('printer_name');
+    final name = printer ?? await db.getSetting('printer_name');
     if (name == null || name.isEmpty) {
       throw StateError('Chưa chọn máy in trong Cài đặt');
     }
@@ -61,8 +61,10 @@ class PrinterService {
     }
   }
 
-  Future<void> printReceipt(String orderId) async {
+  /// In phiếu: [provisional] = phiếu tạm tính cho khách xem trước khi trả tiền.
+  Future<void> printReceipt(String orderId, {bool provisional = false}) async {
     final (order, items) = await db.orderWithItems(orderId);
+    final ex = await db.orderExtraOf(orderId);
     final staff = await (db.select(
       db.staff,
     )..where((s) => s.id.equals(order.staffId))).getSingleOrNull();
@@ -70,11 +72,44 @@ class PrinterService {
       buildReceipt(
         shop: await shopInfo(),
         order: order,
-        items: items,
+        items: items.where((i) => !i.deleted).toList(),
         staffName: staff?.name,
+        provisional: provisional,
+        guests: ex?.guests,
+        customer: ex?.customer,
       ),
     );
   }
+
+  /// In tem dán ly. Máy in tem chọn riêng trong Cài đặt; chưa chọn thì in ra máy in hóa đơn.
+  Future<void> printCupLabels(List<CupLabel> labels) async {
+    if (labels.isEmpty) return;
+    final s = await db.allSettings();
+    final shop = ShopInfo.fromSettings(s);
+    final labelPrinter = s['label_printer_name'] ?? '';
+    final useLabelPrinter = labelPrinter.isNotEmpty;
+    final tspl = useLabelPrinter && (s['label_mode'] ?? 'tspl') == 'tspl';
+    final bytes = tspl
+        ? buildCupLabelsTspl(
+            shop,
+            labels,
+            widthMm: int.tryParse(s['label_width'] ?? '') ?? 40,
+            heightMm: int.tryParse(s['label_height'] ?? '') ?? 30,
+          )
+        : buildCupLabelsEscPos(shop, labels);
+    await _send(bytes, printer: useLabelPrinter ? labelPrinter : null);
+  }
+
+  Future<void> printTestLabel() async => printCupLabels([
+    CupLabel(
+      product: 'Cà phê sữa đá',
+      table: 'Bàn 1',
+      index: 1,
+      count: 1,
+      time: DateTime.now(),
+      note: 'In thử tem',
+    ),
+  ]);
 
   Future<void> printTest() async => _send(buildTestPage(await shopInfo()));
 }

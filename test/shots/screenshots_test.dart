@@ -19,7 +19,8 @@ import 'package:quan_cafe/ui/tables_screen.dart';
 import 'package:quan_cafe/ui/theme.dart';
 
 Future<void> _loadFonts() async {
-  final cache = '/home/user/flutter/bin/cache/artifacts/material_fonts';
+  final root = Platform.environment['FLUTTER_ROOT'] ?? '/home/user/flutter';
+  final cache = '$root/bin/cache/artifacts/material_fonts';
   ByteData bytes(String f) =>
       ByteData.view(File('$cache/$f').readAsBytesSync().buffer);
   final roboto = FontLoader('Roboto');
@@ -110,6 +111,9 @@ void main() {
         'Trà đào cam sả': 1,
         'Hướng dương': 1,
       });
+      await db.setOrderGuests(order7, 3);
+      await db.setOrderCustomer(order7, 'Anh Tuấn');
+      await db.setOrderDiscount(order7, percent: 10);
       await table('Bàn 3', {'Cà phê đen': 2});
       await table('Bàn 12', {'Cơm gà xối mỡ': 3, 'Trà tắc': 3});
       await table('Bàn 18', {'Bạc xỉu': 1});
@@ -167,6 +171,8 @@ void main() {
     '1_trang_chinh': (tablet, () => const HomeScreen()),
     '2_so_do_ban': (tablet, () => const TablesScreen()),
     '3_goi_mon_ban7': (tablet, () => OrderScreen(orderId: order7)),
+    '3b_goi_mon_pos_1024': (const Size(1024, 768), () => OrderScreen(orderId: order7)),
+    '2b_so_do_ban_1024': (const Size(1024, 768), () => const TablesScreen()),
     '4_goi_mon_dien_thoai': (phone, () => OrderScreen(orderId: order7)),
     '5_cham_cong': (tablet, () => const AttendanceScreen()),
     '6_bao_cao': (tablet, () => const ReportScreen()),

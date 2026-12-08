@@ -6,7 +6,9 @@ import 'package:provider/provider.dart';
 import '../auth/auth_service.dart';
 import '../data/database.dart';
 import '../printing/money.dart';
+import 'order_pos.dart' show PosButton, PosColors;
 import 'order_screen.dart';
+import 'report_screen.dart';
 import 'theme.dart';
 
 /// Sơ đồ bàn: bấm vào bàn để gọi món. Bàn có khách hiện tổng tiền và thời gian ngồi.
@@ -19,6 +21,7 @@ class TablesScreen extends StatefulWidget {
 
 class _TablesScreenState extends State<TablesScreen> {
   int _tableCount = 40;
+  bool _onlyBusy = false;
   late final Timer _tick;
 
   @override
@@ -51,6 +54,7 @@ class _TablesScreenState extends State<TablesScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (MediaQuery.sizeOf(context).width >= 900) return _pos(context);
     final db = context.read<AppDatabase>();
     return Scaffold(
       appBar: AppBar(title: const Text('Bán hàng')),
@@ -126,6 +130,225 @@ class _TablesScreenState extends State<TablesScreen> {
             ],
           );
         },
+      ),
+    );
+  }
+
+  /// Sơ đồ bàn kiểu máy tính tiền: lưới bàn to, cột nút bên phải.
+  Widget _pos(BuildContext context) {
+    final db = context.read<AppDatabase>();
+    final auth = context.read<AuthService>();
+    return Scaffold(
+      body: Container(
+        decoration: const BoxDecoration(gradient: PosColors.background),
+        child: SafeArea(
+          child: StreamBuilder<List<Order>>(
+            stream: db.watchOpenOrders(),
+            builder: (context, snap) {
+              final open = {
+                for (final o in snap.data ?? <Order>[]) o.tableLabel: o,
+              };
+              final takeaway = open.values
+                  .where((o) => (o.tableLabel ?? '').startsWith('Mang về'))
+                  .toList();
+              final labels = <String>[
+                for (final o in takeaway) o.tableLabel!,
+                for (var i = 1; i <= _tableCount; i++)
+                  if (!_onlyBusy || open.containsKey('Bàn $i')) 'Bàn $i',
+              ];
+              return Padding(
+                padding: const EdgeInsets.all(8),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: LayoutBuilder(
+                        builder: (context, c) {
+                          const cols = 5, rows = 5, gap = 8.0;
+                          final w = (c.maxWidth - gap * (cols - 1)) / cols;
+                          final h = (c.maxHeight - gap * (rows - 1)) / rows;
+                          return GridView.count(
+                            crossAxisCount: cols,
+                            mainAxisSpacing: gap,
+                            crossAxisSpacing: gap,
+                            childAspectRatio: w / h,
+                            children: [
+                              for (final l in labels) _posTile(l, open[l]),
+                            ],
+                          );
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    SizedBox(
+                      width: 170,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              gradient: PosColors.busyTable,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Text(
+                              auth.current?.name ?? '',
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 18,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          _posStat(
+                            'Có khách',
+                            '${open.keys.where((k) => (k ?? '').startsWith('Bàn')).length}/$_tableCount',
+                          ),
+                          _posStat(
+                            'Chờ thu',
+                            formatMoney(
+                              open.values.fold<int>(0, (s, o) => s + o.total),
+                            ),
+                          ),
+                          const Spacer(),
+                          for (final b in [
+                            PosButton(
+                              icon: Icons.takeout_dining,
+                              label: 'MANG VỀ',
+                              color: const Color(0xFFE07B39),
+                              onTap: () async =>
+                                  _open(await db.nextTakeawayLabel()),
+                            ),
+                            PosButton(
+                              icon: _onlyBusy ? Icons.grid_view : Icons.search,
+                              label: _onlyBusy ? 'TẤT CẢ BÀN' : 'ĐANG MỞ',
+                              color: const Color(0xFF6B7F3A),
+                              onTap: () =>
+                                  setState(() => _onlyBusy = !_onlyBusy),
+                            ),
+                            if (auth.can(Permission.viewReports))
+                              PosButton(
+                                icon: Icons.assignment,
+                                label: 'THỐNG KÊ',
+                                color: const Color(0xFF3B3F8F),
+                                onTap: () => Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => const ReportScreen(),
+                                  ),
+                                ),
+                              ),
+                            PosButton(
+                              icon: Icons.info_outline,
+                              label: 'ĐÓNG',
+                              color: const Color(0xFF6D3B4F),
+                              onTap: () => Navigator.pop(context),
+                            ),
+                            PosButton(
+                              icon: Icons.lock,
+                              label: 'ĐĂNG XUẤT',
+                              color: const Color(0xFF2E7D5B),
+                              onTap: () {
+                                Navigator.popUntil(context, (r) => r.isFirst);
+                                auth.logout();
+                              },
+                            ),
+                          ])
+                            Padding(
+                              padding: const EdgeInsets.only(top: 8),
+                              child: SizedBox(height: 84, child: b),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _posStat(String label, String value) => Padding(
+    padding: const EdgeInsets.only(bottom: 6),
+    child: Row(
+      children: [
+        Text(label, style: const TextStyle(color: Colors.white70)),
+        const Spacer(),
+        Text(
+          value,
+          style: const TextStyle(
+            color: Colors.white,
+            fontWeight: FontWeight.bold,
+            fontSize: 16,
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _posTile(String label, Order? o) {
+    final busy = o != null;
+    final mins = busy ? DateTime.now().difference(o.createdAt).inMinutes : 0;
+    final n = int.tryParse(label.replaceFirst('Bàn ', ''));
+    final name = n != null ? 'Bàn ${n.toString().padLeft(2, '0')}' : label;
+    return Material(
+      color: Colors.transparent,
+      child: Ink(
+        decoration: BoxDecoration(
+          gradient: busy
+              ? (n == null
+                    ? const LinearGradient(
+                        colors: [Color(0xFFF5A05A), Color(0xFFE07B39)],
+                      )
+                    : PosColors.busyTable)
+              : PosColors.freeTable,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: Colors.white54),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: () => _open(label),
+          child: Padding(
+            padding: const EdgeInsets.all(6),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    name,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 22,
+                    ),
+                  ),
+                  if (busy) ...[
+                    Text(
+                      formatMoney(o.total),
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 16,
+                      ),
+                    ),
+                    Text(
+                      mins < 60
+                          ? '$mins phút'
+                          : '${mins ~/ 60}g${(mins % 60).toString().padLeft(2, '0')}',
+                      style: const TextStyle(color: Colors.white70),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

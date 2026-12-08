@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 class AppColors {
   static const primary = Color(0xFF1565C0); // xanh dương đậm
   static const secondary = Color(0xFF00897B); // xanh ngọc
-  static const tableBusy = Color(0xFF1E88E5);
+  static const tableBusy = Color(0xFFE04848); // đỏ = bàn có khách (giống máy cũ)
   static const tableFree = Color(0xFFE3F2FD);
   static const warning = Color(0xFFFB8C00);
   static const danger = Color(0xFFE53935);

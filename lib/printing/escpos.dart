@@ -130,6 +130,9 @@ List<int> buildReceipt({
   required Order order,
   required List<OrderItem> items,
   String? staffName,
+  bool provisional = false,
+  int? guests,
+  String? customer,
 }) {
   final p = EscPos(columns: shop.columns);
   String two(int v) => v.toString().padLeft(2, '0');
@@ -145,7 +148,7 @@ List<int> buildReceipt({
   if (shop.phone.isNotEmpty) p.text('DT: ${shop.phone}');
   p.line();
   p.bold(true);
-  p.text('PHIẾU TÍNH TIỀN');
+  p.text(provisional ? 'PHIẾU TẠM TÍNH' : 'PHIẾU TÍNH TIỀN');
   p.bold(false);
   p.align('left');
   p.text('Số: ${order.code}');
@@ -153,6 +156,8 @@ List<int> buildReceipt({
     'Ngày: ${two(t.day)}/${two(t.month)}/${t.year} ${two(t.hour)}:${two(t.minute)}',
   );
   if (order.tableLabel != null) p.text('Bàn: ${order.tableLabel}');
+  if (guests != null && guests > 1) p.text('Số khách: $guests');
+  if (customer != null && customer.isNotEmpty) p.text('Khách hàng: $customer');
   if (staffName != null) p.text('Thu ngân: $staffName');
   p.line();
   for (final i in items) {
@@ -166,15 +171,19 @@ List<int> buildReceipt({
   p.bold(true);
   p.row('TỔNG CỘNG', formatMoney(order.total));
   p.bold(false);
-  p.row(
-    'Thanh toán',
-    paymentLabels[order.paymentMethod] ?? order.paymentMethod ?? '',
-  );
+  if (!provisional) {
+    p.row(
+      'Thanh toán',
+      paymentLabels[order.paymentMethod] ?? order.paymentMethod ?? '',
+    );
+  }
   p.line();
   p.align('center');
   if (shop.footer.isNotEmpty) p.text(shop.footer);
   p.cut();
-  if (shop.openDrawer && order.paymentMethod == 'cash') p.openDrawer();
+  if (!provisional && shop.openDrawer && order.paymentMethod == 'cash') {
+    p.openDrawer();
+  }
   return p.bytes;
 }
 
@@ -191,4 +200,100 @@ List<int> buildTestPage(ShopInfo shop) {
   p.row('Cà phê sữa đá', formatMoney(25000));
   p.cut();
   return p.bytes;
+}
+
+/// Một tem dán ly: món nào, của bàn nào, ly thứ mấy.
+class CupLabel {
+  const CupLabel({
+    required this.product,
+    required this.table,
+    required this.index,
+    required this.count,
+    required this.time,
+    this.note,
+  });
+  final String product;
+  final String table;
+  final int index; // ly thứ mấy (1..count)
+  final int count; // tổng số ly của đơn
+  final DateTime time;
+  final String? note;
+}
+
+/// Tem dán ly bằng lệnh ESC/POS (máy in hóa đơn hoặc máy in tem chạy ESC/POS):
+/// mỗi tem một lần cắt.
+List<int> buildCupLabelsEscPos(ShopInfo shop, List<CupLabel> labels) {
+  final p = EscPos(columns: shop.columns);
+  String two(int v) => v.toString().padLeft(2, '0');
+  for (final l in labels) {
+    p.align('left');
+    p.row(shop.name, '${l.index}/${l.count}');
+    p.bold(true);
+    p.size(big: true);
+    p.text(l.product);
+    p.size();
+    p.bold(false);
+    if (l.note != null && l.note!.isNotEmpty) p.text(l.note!);
+    p.row(l.table, '${two(l.time.hour)}:${two(l.time.minute)}');
+    p.cut();
+  }
+  return p.bytes;
+}
+
+/// Tem dán ly bằng lệnh TSPL (đa số máy in tem như Xprinter XP-350B/365B),
+/// khổ tem rộng [widthMm] x cao [heightMm], khoảng hở 2mm.
+List<int> buildCupLabelsTspl(
+  ShopInfo shop,
+  List<CupLabel> labels, {
+  int widthMm = 40,
+  int heightMm = 30,
+}) {
+  String two(int v) => v.toString().padLeft(2, '0');
+  String clean(String s) => removeDiacritics(s).replaceAll('"', "'");
+  // 8 chấm/mm (203 dpi). Font "2" ~ 12x20 chấm, font "3" ~ 16x24 chấm.
+  final maxChars = (widthMm * 8 - 16) ~/ 16;
+  List<String> wrap(String s) {
+    final words = clean(s).split(' ');
+    final lines = <String>[''];
+    for (final w in words) {
+      final cur = lines.last;
+      if (cur.isEmpty) {
+        lines[lines.length - 1] = w;
+      } else if (cur.length + 1 + w.length <= maxChars) {
+        lines[lines.length - 1] = '$cur $w';
+      } else {
+        lines.add(w);
+      }
+    }
+    return lines.take(3).toList();
+  }
+
+  final b = StringBuffer();
+  for (final l in labels) {
+    b
+      ..write('SIZE $widthMm mm,$heightMm mm\r\n')
+      ..write('GAP 2 mm,0 mm\r\n')
+      ..write('DIRECTION 1\r\n')
+      ..write('CLS\r\n')
+      ..write('TEXT 8,8,"2",0,1,1,"${clean(shop.name)}"\r\n')
+      ..write(
+        'TEXT ${widthMm * 8 - 70},8,"2",0,1,1,"${l.index}/${l.count}"\r\n',
+      );
+    var y = 40;
+    for (final line in wrap(l.product)) {
+      b.write('TEXT 8,$y,"3",0,1,1,"$line"\r\n');
+      y += 30;
+    }
+    if (l.note != null && l.note!.isNotEmpty) {
+      b.write('TEXT 8,$y,"2",0,1,1,"${clean(l.note!)}"\r\n');
+    }
+    final bottom = heightMm * 8 - 32;
+    b
+      ..write('TEXT 8,$bottom,"2",0,1,1,"${clean(l.table)}"\r\n')
+      ..write(
+        'TEXT ${widthMm * 8 - 80},$bottom,"2",0,1,1,"${two(l.time.hour)}:${two(l.time.minute)}"\r\n',
+      )
+      ..write('PRINT 1,1\r\n');
+  }
+  return latin1.encode(b.toString());
 }

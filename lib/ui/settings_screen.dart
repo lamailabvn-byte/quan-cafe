@@ -26,6 +26,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   String? _printer;
   String _paper = '58';
   bool _drawer = false;
+  String _labelPrinter = '';
+  String _labelMode = 'tspl';
+  String _labelSize = '40x30';
   List<PrinterChoice> _printers = [];
   bool _loaded = false;
   late final PrinterService _ps = PrinterService(context.read<AppDatabase>());
@@ -50,6 +53,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _printer = s['printer_name'];
       _paper = s['paper_width'] ?? '58';
       _drawer = s['open_drawer'] == '1';
+      _labelPrinter = s['label_printer_name'] ?? '';
+      _labelMode = s['label_mode'] ?? 'tspl';
+      _labelSize = '${s['label_width'] ?? '40'}x${s['label_height'] ?? '30'}';
       _tables.text = s['table_count'] ?? '40';
       _voice = s['stock_voice'] != '0';
       _attendanceDevice = s['attendance_device'] == '1';
@@ -68,6 +74,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
     await db.setSetting('printer_name', _printer ?? '');
     await db.setSetting('paper_width', _paper);
     await db.setSetting('open_drawer', _drawer ? '1' : '0');
+    await db.setSetting('label_printer_name', _labelPrinter);
+    await db.setSetting('label_mode', _labelMode);
+    final size = _labelSize.split('x');
+    await db.setSetting('label_width', size[0]);
+    await db.setSetting('label_height', size[1]);
     final n = int.tryParse(_tables.text);
     if (n != null && n > 0 && n <= 200)
       await db.setSetting('table_count', '$n');
@@ -81,6 +92,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
     try {
       await _ps.printTest();
       m.showSnackBar(const SnackBar(content: Text('Đã gửi lệnh in thử')));
+    } catch (e) {
+      m.showSnackBar(SnackBar(content: Text('Lỗi: $e')));
+    }
+  }
+
+  Future<void> _testLabel() async {
+    final m = ScaffoldMessenger.of(context);
+    await _save();
+    try {
+      await _ps.printTestLabel();
+      m.showSnackBar(const SnackBar(content: Text('Đã gửi lệnh in thử tem')));
     } catch (e) {
       m.showSnackBar(SnackBar(content: Text('Lỗi: $e')));
     }
@@ -195,6 +217,72 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   onPressed: _testPrint,
                   icon: const Icon(Icons.print),
                   label: const Text('In thử'),
+                ),
+                const SizedBox(height: 24),
+                Text(
+                  'Máy in tem dán ly',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 8),
+                DropdownButtonFormField<String>(
+                  initialValue: _labelPrinter,
+                  decoration: const InputDecoration(
+                    labelText: 'Chọn máy in tem',
+                  ),
+                  items: [
+                    const DropdownMenuItem(
+                      value: '',
+                      child: Text('Dùng chung máy in hóa đơn'),
+                    ),
+                    if (_labelPrinter.isNotEmpty &&
+                        !_printers.any((p) => p.key == _labelPrinter))
+                      DropdownMenuItem(
+                        value: _labelPrinter,
+                        child: Text('$_labelPrinter (chưa cắm)'),
+                      ),
+                    for (final p in _printers)
+                      DropdownMenuItem(value: p.key, child: Text(p.label)),
+                  ],
+                  onChanged: (v) => setState(() => _labelPrinter = v ?? ''),
+                ),
+                if (_labelPrinter.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  SegmentedButton<String>(
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(
+                        value: 'tspl',
+                        label: Text('Máy in tem (TSPL)'),
+                      ),
+                      ButtonSegment(
+                        value: 'escpos',
+                        label: Text('Máy in bill (ESC/POS)'),
+                      ),
+                    ],
+                    selected: {_labelMode},
+                    onSelectionChanged: (s) =>
+                        setState(() => _labelMode = s.first),
+                  ),
+                  if (_labelMode == 'tspl') ...[
+                    const SizedBox(height: 12),
+                    SegmentedButton<String>(
+                      showSelectedIcon: false,
+                      segments: const [
+                        ButtonSegment(value: '40x30', label: Text('40x30mm')),
+                        ButtonSegment(value: '50x30', label: Text('50x30mm')),
+                        ButtonSegment(value: '35x25', label: Text('35x25mm')),
+                      ],
+                      selected: {_labelSize},
+                      onSelectionChanged: (s) =>
+                          setState(() => _labelSize = s.first),
+                    ),
+                  ],
+                ],
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: _testLabel,
+                  icon: const Icon(Icons.label_outline),
+                  label: const Text('In thử tem'),
                 ),
               ],
               const SizedBox(height: 24),

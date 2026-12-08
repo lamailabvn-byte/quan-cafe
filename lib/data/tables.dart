@@ -109,3 +109,15 @@ class AppSettings extends Table {
   @override
   Set<Column> get primaryKey => {key};
 }
+
+/// Thông tin thêm của đơn đang phục vụ: số khách, tên khách, giảm giá theo %.
+/// Chỉ lưu trên máy (không đồng bộ) để không phải đổi bảng trên server.
+class OrderExtras extends Table {
+  TextColumn get orderId => text()();
+  IntColumn get guests => integer().withDefault(const Constant(1))();
+  TextColumn get customer => text().nullable()();
+  IntColumn get discountPercent => integer().withDefault(const Constant(0))();
+
+  @override
+  Set<Column> get primaryKey => {orderId};
+}

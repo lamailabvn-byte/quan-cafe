@@ -5520,6 +5520,326 @@ class AppSettingsCompanion extends UpdateCompanion<AppSetting> {
   }
 }
 
+class $OrderExtrasTable extends OrderExtras
+    with TableInfo<$OrderExtrasTable, OrderExtra> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $OrderExtrasTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _orderIdMeta = const VerificationMeta(
+    'orderId',
+  );
+  @override
+  late final GeneratedColumn<String> orderId = GeneratedColumn<String>(
+    'order_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _guestsMeta = const VerificationMeta('guests');
+  @override
+  late final GeneratedColumn<int> guests = GeneratedColumn<int>(
+    'guests',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(1),
+  );
+  static const VerificationMeta _customerMeta = const VerificationMeta(
+    'customer',
+  );
+  @override
+  late final GeneratedColumn<String> customer = GeneratedColumn<String>(
+    'customer',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _discountPercentMeta = const VerificationMeta(
+    'discountPercent',
+  );
+  @override
+  late final GeneratedColumn<int> discountPercent = GeneratedColumn<int>(
+    'discount_percent',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    orderId,
+    guests,
+    customer,
+    discountPercent,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'order_extras';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<OrderExtra> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('order_id')) {
+      context.handle(
+        _orderIdMeta,
+        orderId.isAcceptableOrUnknown(data['order_id']!, _orderIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_orderIdMeta);
+    }
+    if (data.containsKey('guests')) {
+      context.handle(
+        _guestsMeta,
+        guests.isAcceptableOrUnknown(data['guests']!, _guestsMeta),
+      );
+    }
+    if (data.containsKey('customer')) {
+      context.handle(
+        _customerMeta,
+        customer.isAcceptableOrUnknown(data['customer']!, _customerMeta),
+      );
+    }
+    if (data.containsKey('discount_percent')) {
+      context.handle(
+        _discountPercentMeta,
+        discountPercent.isAcceptableOrUnknown(
+          data['discount_percent']!,
+          _discountPercentMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {orderId};
+  @override
+  OrderExtra map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return OrderExtra(
+      orderId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}order_id'],
+      )!,
+      guests: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}guests'],
+      )!,
+      customer: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}customer'],
+      ),
+      discountPercent: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}discount_percent'],
+      )!,
+    );
+  }
+
+  @override
+  $OrderExtrasTable createAlias(String alias) {
+    return $OrderExtrasTable(attachedDatabase, alias);
+  }
+}
+
+class OrderExtra extends DataClass implements Insertable<OrderExtra> {
+  final String orderId;
+  final int guests;
+  final String? customer;
+  final int discountPercent;
+  const OrderExtra({
+    required this.orderId,
+    required this.guests,
+    this.customer,
+    required this.discountPercent,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['order_id'] = Variable<String>(orderId);
+    map['guests'] = Variable<int>(guests);
+    if (!nullToAbsent || customer != null) {
+      map['customer'] = Variable<String>(customer);
+    }
+    map['discount_percent'] = Variable<int>(discountPercent);
+    return map;
+  }
+
+  OrderExtrasCompanion toCompanion(bool nullToAbsent) {
+    return OrderExtrasCompanion(
+      orderId: Value(orderId),
+      guests: Value(guests),
+      customer: customer == null && nullToAbsent
+          ? const Value.absent()
+          : Value(customer),
+      discountPercent: Value(discountPercent),
+    );
+  }
+
+  factory OrderExtra.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return OrderExtra(
+      orderId: serializer.fromJson<String>(json['orderId']),
+      guests: serializer.fromJson<int>(json['guests']),
+      customer: serializer.fromJson<String?>(json['customer']),
+      discountPercent: serializer.fromJson<int>(json['discountPercent']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'orderId': serializer.toJson<String>(orderId),
+      'guests': serializer.toJson<int>(guests),
+      'customer': serializer.toJson<String?>(customer),
+      'discountPercent': serializer.toJson<int>(discountPercent),
+    };
+  }
+
+  OrderExtra copyWith({
+    String? orderId,
+    int? guests,
+    Value<String?> customer = const Value.absent(),
+    int? discountPercent,
+  }) => OrderExtra(
+    orderId: orderId ?? this.orderId,
+    guests: guests ?? this.guests,
+    customer: customer.present ? customer.value : this.customer,
+    discountPercent: discountPercent ?? this.discountPercent,
+  );
+  OrderExtra copyWithCompanion(OrderExtrasCompanion data) {
+    return OrderExtra(
+      orderId: data.orderId.present ? data.orderId.value : this.orderId,
+      guests: data.guests.present ? data.guests.value : this.guests,
+      customer: data.customer.present ? data.customer.value : this.customer,
+      discountPercent: data.discountPercent.present
+          ? data.discountPercent.value
+          : this.discountPercent,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('OrderExtra(')
+          ..write('orderId: $orderId, ')
+          ..write('guests: $guests, ')
+          ..write('customer: $customer, ')
+          ..write('discountPercent: $discountPercent')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(orderId, guests, customer, discountPercent);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is OrderExtra &&
+          other.orderId == this.orderId &&
+          other.guests == this.guests &&
+          other.customer == this.customer &&
+          other.discountPercent == this.discountPercent);
+}
+
+class OrderExtrasCompanion extends UpdateCompanion<OrderExtra> {
+  final Value<String> orderId;
+  final Value<int> guests;
+  final Value<String?> customer;
+  final Value<int> discountPercent;
+  final Value<int> rowid;
+  const OrderExtrasCompanion({
+    this.orderId = const Value.absent(),
+    this.guests = const Value.absent(),
+    this.customer = const Value.absent(),
+    this.discountPercent = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  OrderExtrasCompanion.insert({
+    required String orderId,
+    this.guests = const Value.absent(),
+    this.customer = const Value.absent(),
+    this.discountPercent = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : orderId = Value(orderId);
+  static Insertable<OrderExtra> custom({
+    Expression<String>? orderId,
+    Expression<int>? guests,
+    Expression<String>? customer,
+    Expression<int>? discountPercent,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (orderId != null) 'order_id': orderId,
+      if (guests != null) 'guests': guests,
+      if (customer != null) 'customer': customer,
+      if (discountPercent != null) 'discount_percent': discountPercent,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  OrderExtrasCompanion copyWith({
+    Value<String>? orderId,
+    Value<int>? guests,
+    Value<String?>? customer,
+    Value<int>? discountPercent,
+    Value<int>? rowid,
+  }) {
+    return OrderExtrasCompanion(
+      orderId: orderId ?? this.orderId,
+      guests: guests ?? this.guests,
+      customer: customer ?? this.customer,
+      discountPercent: discountPercent ?? this.discountPercent,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (orderId.present) {
+      map['order_id'] = Variable<String>(orderId.value);
+    }
+    if (guests.present) {
+      map['guests'] = Variable<int>(guests.value);
+    }
+    if (customer.present) {
+      map['customer'] = Variable<String>(customer.value);
+    }
+    if (discountPercent.present) {
+      map['discount_percent'] = Variable<int>(discountPercent.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('OrderExtrasCompanion(')
+          ..write('orderId: $orderId, ')
+          ..write('guests: $guests, ')
+          ..write('customer: $customer, ')
+          ..write('discountPercent: $discountPercent, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -5534,6 +5854,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $OrdersTable orders = $OrdersTable(this);
   late final $OrderItemsTable orderItems = $OrderItemsTable(this);
   late final $AppSettingsTable appSettings = $AppSettingsTable(this);
+  late final $OrderExtrasTable orderExtras = $OrderExtrasTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -5549,6 +5870,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     orders,
     orderItems,
     appSettings,
+    orderExtras,
   ];
 }
 
@@ -10409,6 +10731,198 @@ typedef $$AppSettingsTableProcessedTableManager =
       AppSetting,
       PrefetchHooks Function()
     >;
+typedef $$OrderExtrasTableCreateCompanionBuilder =
+    OrderExtrasCompanion Function({
+      required String orderId,
+      Value<int> guests,
+      Value<String?> customer,
+      Value<int> discountPercent,
+      Value<int> rowid,
+    });
+typedef $$OrderExtrasTableUpdateCompanionBuilder =
+    OrderExtrasCompanion Function({
+      Value<String> orderId,
+      Value<int> guests,
+      Value<String?> customer,
+      Value<int> discountPercent,
+      Value<int> rowid,
+    });
+
+class $$OrderExtrasTableFilterComposer
+    extends Composer<_$AppDatabase, $OrderExtrasTable> {
+  $$OrderExtrasTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get orderId => $composableBuilder(
+    column: $table.orderId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get guests => $composableBuilder(
+    column: $table.guests,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get customer => $composableBuilder(
+    column: $table.customer,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get discountPercent => $composableBuilder(
+    column: $table.discountPercent,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$OrderExtrasTableOrderingComposer
+    extends Composer<_$AppDatabase, $OrderExtrasTable> {
+  $$OrderExtrasTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get orderId => $composableBuilder(
+    column: $table.orderId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get guests => $composableBuilder(
+    column: $table.guests,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get customer => $composableBuilder(
+    column: $table.customer,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get discountPercent => $composableBuilder(
+    column: $table.discountPercent,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$OrderExtrasTableAnnotationComposer
+    extends Composer<_$AppDatabase, $OrderExtrasTable> {
+  $$OrderExtrasTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get orderId =>
+      $composableBuilder(column: $table.orderId, builder: (column) => column);
+
+  GeneratedColumn<int> get guests =>
+      $composableBuilder(column: $table.guests, builder: (column) => column);
+
+  GeneratedColumn<String> get customer =>
+      $composableBuilder(column: $table.customer, builder: (column) => column);
+
+  GeneratedColumn<int> get discountPercent => $composableBuilder(
+    column: $table.discountPercent,
+    builder: (column) => column,
+  );
+}
+
+class $$OrderExtrasTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $OrderExtrasTable,
+          OrderExtra,
+          $$OrderExtrasTableFilterComposer,
+          $$OrderExtrasTableOrderingComposer,
+          $$OrderExtrasTableAnnotationComposer,
+          $$OrderExtrasTableCreateCompanionBuilder,
+          $$OrderExtrasTableUpdateCompanionBuilder,
+          (
+            OrderExtra,
+            BaseReferences<_$AppDatabase, $OrderExtrasTable, OrderExtra>,
+          ),
+          OrderExtra,
+          PrefetchHooks Function()
+        > {
+  $$OrderExtrasTableTableManager(_$AppDatabase db, $OrderExtrasTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$OrderExtrasTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$OrderExtrasTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$OrderExtrasTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> orderId = const Value.absent(),
+                Value<int> guests = const Value.absent(),
+                Value<String?> customer = const Value.absent(),
+                Value<int> discountPercent = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => OrderExtrasCompanion(
+                orderId: orderId,
+                guests: guests,
+                customer: customer,
+                discountPercent: discountPercent,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String orderId,
+                Value<int> guests = const Value.absent(),
+                Value<String?> customer = const Value.absent(),
+                Value<int> discountPercent = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => OrderExtrasCompanion.insert(
+                orderId: orderId,
+                guests: guests,
+                customer: customer,
+                discountPercent: discountPercent,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$OrderExtrasTable, OrderExtra>(table),
+                  BaseReferences<_$AppDatabase, $OrderExtrasTable, OrderExtra>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$OrderExtrasTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $OrderExtrasTable,
+      OrderExtra,
+      $$OrderExtrasTableFilterComposer,
+      $$OrderExtrasTableOrderingComposer,
+      $$OrderExtrasTableAnnotationComposer,
+      $$OrderExtrasTableCreateCompanionBuilder,
+      $$OrderExtrasTableUpdateCompanionBuilder,
+      (
+        OrderExtra,
+        BaseReferences<_$AppDatabase, $OrderExtrasTable, OrderExtra>,
+      ),
+      OrderExtra,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -10433,4 +10947,6 @@ class $AppDatabaseManager {
       $$OrderItemsTableTableManager(_db, _db.orderItems);
   $$AppSettingsTableTableManager get appSettings =>
       $$AppSettingsTableTableManager(_db, _db.appSettings);
+  $$OrderExtrasTableTableManager get orderExtras =>
+      $$OrderExtrasTableTableManager(_db, _db.orderExtras);
 }

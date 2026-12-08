@@ -111,6 +111,38 @@ void main() {
     expect(await db.watchOpenOrders().first, hasLength(1));
   });
 
+  test('giảm giá %: tự tính lại khi thêm món; giảm tiền cố định; bỏ giảm', () async {
+    final id = await db.openOrderFor('Bàn 4', staffId);
+    await db.setItemQuantity(id, coffee, 2); // 40.000
+    await db.setOrderDiscount(id, percent: 10);
+    var o = await db.watchOrder(id).first;
+    expect((o!.discount, o.total), (4000, 36000));
+    await db.addItem(id, coke); // 55.000
+    o = await db.watchOrder(id).first;
+    expect((o!.discount, o.total), (5500, 49500));
+    await db.setOrderDiscount(id, amount: 5000);
+    o = await db.watchOrder(id).first;
+    expect((o!.discount, o.total), (5000, 50000));
+    expect((await db.orderExtraOf(id))!.discountPercent, 0);
+    await db.setOrderDiscount(id);
+    o = await db.watchOrder(id).first;
+    expect(o!.total, 55000);
+  });
+
+  test('số khách, khách hàng; gộp bàn cộng số khách', () async {
+    final a = await db.openOrderFor('Bàn 1', staffId);
+    await db.setItemQuantity(a, coffee, 1);
+    await db.setOrderGuests(a, 2);
+    await db.setOrderCustomer(a, ' Chị Hoa ');
+    final b = await db.openOrderFor('Bàn 2', staffId);
+    await db.setItemQuantity(b, coffee, 1);
+    await db.setOrderGuests(b, 3);
+    final merged = await db.moveOrder(a, 'Bàn 2');
+    expect(merged, b);
+    final ex = await db.orderExtraOf(b);
+    expect((ex!.guests, ex.customer), (5, 'Chị Hoa'));
+  });
+
   test('nhãn mang về không trùng', () async {
     expect(await db.nextTakeawayLabel(), 'Mang về 1');
     await db.openOrderFor('Mang về 1', staffId);

@@ -21,6 +21,7 @@ String newId() => _uuid.v4();
     Orders,
     OrderItems,
     AppSettings,
+    OrderExtras,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -28,7 +29,7 @@ class AppDatabase extends _$AppDatabase {
     : super(executor ?? openConnection());
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -38,6 +39,7 @@ class AppDatabase extends _$AppDatabase {
     },
     onUpgrade: (m, from, to) async {
       if (from < 2) await m.createTable(appSettings);
+      if (from < 3) await m.createTable(orderExtras);
     },
     beforeOpen: (details) async {
       await customStatement('PRAGMA foreign_keys = ON');
@@ -418,7 +420,9 @@ class AppDatabase extends _$AppDatabase {
     final o = await (select(
       orders,
     )..where((t) => t.id.equals(orderId))).getSingle();
-    final disc = o.discount.clamp(0, sub);
+    final ex = await orderExtraOf(orderId);
+    final pct = ex?.discountPercent ?? 0;
+    final disc = (pct > 0 ? sub * pct ~/ 100 : o.discount).clamp(0, sub);
     await (update(orders)..where((t) => t.id.equals(orderId))).write(
       OrdersCompanion(
         subtotal: Value(sub),
@@ -429,6 +433,52 @@ class AppDatabase extends _$AppDatabase {
       ),
     );
   }
+
+  // ---------- Số khách, khách hàng, giảm giá của đơn ----------
+  Future<OrderExtra?> orderExtraOf(String orderId) => (select(
+    orderExtras,
+  )..where((e) => e.orderId.equals(orderId))).getSingleOrNull();
+
+  Stream<OrderExtra?> watchOrderExtra(String orderId) => (select(
+    orderExtras,
+  )..where((e) => e.orderId.equals(orderId))).watchSingleOrNull();
+
+  Future<void> _saveExtra(
+    String orderId, {
+    int? guests,
+    String? customer,
+    int? discountPercent,
+  }) async {
+    final cur = await orderExtraOf(orderId);
+    await into(orderExtras).insertOnConflictUpdate(
+      OrderExtrasCompanion.insert(
+        orderId: orderId,
+        guests: Value(guests ?? cur?.guests ?? 1),
+        customer: Value(customer ?? cur?.customer),
+        discountPercent: Value(discountPercent ?? cur?.discountPercent ?? 0),
+      ),
+    );
+  }
+
+  Future<void> setOrderGuests(String orderId, int guests) =>
+      _saveExtra(orderId, guests: guests < 1 ? 1 : guests);
+
+  Future<void> setOrderCustomer(String orderId, String customer) =>
+      _saveExtra(orderId, customer: customer.trim());
+
+  /// Giảm giá cho đơn đang mở: theo % (tự tính lại khi thêm món) hoặc số tiền cố định.
+  Future<void> setOrderDiscount(
+    String orderId, {
+    int percent = 0,
+    int amount = 0,
+  }) => transaction(() async {
+    final pct = percent.clamp(0, 100);
+    await _saveExtra(orderId, discountPercent: pct);
+    await (update(orders)..where((t) => t.id.equals(orderId))).write(
+      OrdersCompanion(discount: Value(pct > 0 ? 0 : amount < 0 ? 0 : amount)),
+    );
+    await _recalcOrder(orderId);
+  });
 
   /// Đặt số lượng một món trong đơn đang mở (0 = bỏ món).
   Future<void> setItemQuantity(
@@ -554,6 +604,18 @@ class AppDatabase extends _$AppDatabase {
         synced: const Value(false),
       ),
     );
+    // Gộp: cộng số khách của 2 bàn.
+    final exFrom = await orderExtraOf(orderId);
+    final exTo = await orderExtraOf(target.id);
+    if (exFrom != null || exTo != null) {
+      await _saveExtra(
+        target.id,
+        guests: (exTo?.guests ?? 1) + (exFrom?.guests ?? 1),
+        customer: (exTo?.customer?.isNotEmpty ?? false)
+            ? exTo!.customer
+            : exFrom?.customer,
+      );
+    }
     await _recalcOrder(target.id);
     return target.id;
   });
