@@ -95,6 +95,26 @@ class AuthService extends ChangeNotifier {
     return true;
   }
 
+  /// Vừa đăng nhập tài khoản quán (email + mật khẩu) thì vào luôn với quyền chủ quán,
+  /// không hỏi chọn người / PIN nữa. Trả về false nếu quán chưa có chủ quán.
+  Future<bool> loginOwnerByAccount() async {
+    final owner =
+        await (db.select(db.staff)
+              ..where(
+                (t) =>
+                    t.role.equals('owner') &
+                    t.active.equals(true) &
+                    t.deleted.equals(false),
+              )
+              ..limit(1))
+            .getSingleOrNull();
+    if (owner == null) return false;
+    _current = owner;
+    await db.setSetting('session_staff', owner.id);
+    notifyListeners();
+    return true;
+  }
+
   void logout() {
     _current = null;
     db.setSetting('session_staff', '');

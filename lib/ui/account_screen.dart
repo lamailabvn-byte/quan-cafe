@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../auth/auth_service.dart';
 import '../sync/sync_service.dart';
 import 'theme.dart';
 
@@ -29,6 +30,7 @@ class _AccountScreenState extends State<AccountScreen> {
   Future<void> _submit() async {
     if (!_form.currentState!.validate()) return;
     final sync = context.read<SyncService>();
+    final auth = context.read<AuthService>();
     setState(() {
       _busy = true;
       _error = null;
@@ -37,6 +39,14 @@ class _AccountScreenState extends State<AccountScreen> {
     final msg = _register
         ? await sync.signUp(_email.text, _password.text, _shop.text)
         : await sync.connect(_email.text, _password.text, _shop.text);
+    if (!mounted) return;
+    // Đã vào được tài khoản quán: vào thẳng với quyền chủ quán, không hỏi PIN nữa.
+    if (sync.connected && await auth.loginOwnerByAccount()) {
+      if (mounted && Navigator.canPop(context)) {
+        Navigator.of(context).popUntil((r) => r.isFirst);
+      }
+      return;
+    }
     if (!mounted) return;
     if (msg == null && !widget.allowSkip && Navigator.canPop(context)) {
       Navigator.pop(context);

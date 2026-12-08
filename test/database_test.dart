@@ -101,4 +101,19 @@ void main() {
     expect(await db.hasOwner(), isFalse);
     await db.close();
   });
+
+  test('đăng nhập tài khoản quán xong vào luôn quyền chủ quán, không cần PIN', () async {
+    final db = AppDatabase(NativeDatabase.memory());
+    final auth = AuthService(db);
+    expect(await auth.loginOwnerByAccount(), isFalse);
+    await auth.createStaff(name: 'An', pin: '1111', role: Role.staff);
+    await auth.createStaff(name: 'Admin', pin: '1234', role: Role.owner);
+    expect(await auth.loginOwnerByAccount(), isTrue);
+    expect(auth.current!.name, 'Admin');
+    expect(auth.isOwner, isTrue);
+    final again = AuthService(db);
+    await again.restore();
+    expect(again.current!.name, 'Admin');
+    await db.close();
+  });
 }
