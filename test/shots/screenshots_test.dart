@@ -13,6 +13,7 @@ import 'package:quan_cafe/ui/account_screen.dart';
 import 'package:quan_cafe/ui/sales_history_screen.dart';
 import 'package:quan_cafe/ui/attendance_screen.dart';
 import 'package:quan_cafe/ui/home_screen.dart';
+import 'package:quan_cafe/ui/login_screen.dart';
 import 'package:quan_cafe/ui/order_screen.dart';
 import 'package:quan_cafe/ui/report_screen.dart';
 import 'package:quan_cafe/ui/tables_screen.dart';
@@ -168,6 +169,7 @@ void main() {
   const tablet = Size(1280, 800);
   const phone = Size(400, 860);
   final cases = <String, (Size, Widget Function())>{
+    '0_dang_nhap_dien_thoai': (phone, () => const LoginScreen()),
     '1_trang_chinh': (tablet, () => const HomeScreen()),
     '2_so_do_ban': (tablet, () => const TablesScreen()),
     '3_goi_mon_ban7': (tablet, () => OrderScreen(orderId: order7)),

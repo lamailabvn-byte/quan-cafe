@@ -16,6 +16,34 @@ class AuthService extends ChangeNotifier {
   StaffData? _current;
 
   StaffData? get current => _current;
+
+  /// Đang đọc lại phiên đăng nhập cũ khi mở app.
+  bool restoring = false;
+
+  /// Mở app lại thì vào thẳng tài khoản đã đăng nhập trước đó (tới khi bấm Đăng xuất).
+  Future<void> restore() async {
+    restoring = true;
+    notifyListeners();
+    try {
+      final id = await db.getSetting('session_staff');
+      if (id != null && id.isNotEmpty) {
+        _current =
+            await (db.select(db.staff)..where(
+                  (t) =>
+                      t.id.equals(id) &
+                      t.active.equals(true) &
+                      t.deleted.equals(false),
+                ))
+                .getSingleOrNull();
+      }
+    } catch (_) {
+      _current = null;
+    } finally {
+      restoring = false;
+      notifyListeners();
+    }
+  }
+
   bool get isLoggedIn => _current != null;
   bool get isOwner => _current?.role == 'owner';
 
@@ -62,12 +90,14 @@ class AuthService extends ChangeNotifier {
             .getSingleOrNull();
     if (s == null || s.pinHash != hashPin(s.id, pin)) return false;
     _current = s;
+    await db.setSetting('session_staff', s.id);
     notifyListeners();
     return true;
   }
 
   void logout() {
     _current = null;
+    db.setSetting('session_staff', '');
     notifyListeners();
   }
 

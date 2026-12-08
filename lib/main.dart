@@ -26,7 +26,7 @@ Future<void> main() async {
     MultiProvider(
       providers: [
         Provider<AppDatabase>.value(value: db),
-        ChangeNotifierProvider(create: (_) => AuthService(db)),
+        ChangeNotifierProvider(create: (_) => AuthService(db)..restore()),
         ChangeNotifierProvider.value(value: sync),
         Provider<StockAlert?>.value(value: stockAlert),
       ],
@@ -76,6 +76,9 @@ class _RootGateState extends State<RootGate> {
   Widget build(BuildContext context) {
     final auth = context.watch<AuthService>();
     final sync = context.watch<SyncService>();
+    if (auth.restoring) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
     if (auth.isLoggedIn) return const HomeScreen();
     // Kiểm tra lại mỗi khi trạng thái đăng nhập / đồng bộ thay đổi.
     final key = (

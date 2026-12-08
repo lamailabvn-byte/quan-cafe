@@ -147,45 +147,53 @@ void main() {
     expect((ex!.guests, ex.customer), (5, 'Chị Hoa'));
   });
 
-  test('hủy đơn lưu lý do + người hủy; đơn hủy trống không hiện trong lịch sử', () async {
-    final id = await db.openOrderFor('Bàn 3', staffId);
-    await db.setItemQuantity(id, coffee, 1);
-    await db.cancelOrder(id, reason: 'Khách bỏ về', staffId: staffId);
-    final empty = await db.openOrderFor('Bàn 4', staffId);
-    await db.cancelOrder(empty);
-    final now = DateTime.now();
-    final h = await db.salesHistory(
-      now.subtract(const Duration(days: 1)),
-      now.add(const Duration(days: 1)),
-      includeCancelled: true,
-    );
-    expect(h.length, 1);
-    expect(h.single.order.cancelReason, 'Khách bỏ về');
-    expect(h.single.cancelledByName, 'An');
-  });
+  test(
+    'hủy đơn lưu lý do + người hủy; đơn hủy trống không hiện trong lịch sử',
+    () async {
+      final id = await db.openOrderFor('Bàn 3', staffId);
+      await db.setItemQuantity(id, coffee, 1);
+      await db.cancelOrder(id, reason: 'Khách bỏ về', staffId: staffId);
+      final empty = await db.openOrderFor('Bàn 4', staffId);
+      await db.cancelOrder(empty);
+      final now = DateTime.now();
+      final h = await db.salesHistory(
+        now.subtract(const Duration(days: 1)),
+        now.add(const Duration(days: 1)),
+        includeCancelled: true,
+      );
+      expect(h.length, 1);
+      expect(h.single.order.cancelReason, 'Khách bỏ về');
+      expect(h.single.cancelledByName, 'An');
+    },
+  );
 
-  test('bàn có 2 đơn mở (2 máy cùng mở) được gộp lại, chuyển bàn mang theo hết', () async {
-    final a = await db.openOrderFor('Bàn 1', staffId);
-    await db.setItemQuantity(a, coffee, 1);
-    // Giả lập đơn thứ 2 của Bàn 1 đồng bộ từ máy khác.
-    final b = newId();
-    await db.into(db.orders).insert(
-      OrdersCompanion.insert(
-        id: b,
-        code: 'X',
-        staffId: staffId,
-        tableLabel: const Value('Bàn 1'),
-        createdAt: Value(DateTime.now().add(const Duration(seconds: 1))),
-      ),
-    );
-    await db.setItemQuantity(b, coke, 2);
-    final id = await db.openOrderFor('Bàn 1', staffId);
-    expect(id, a);
-    await db.moveOrder(id, 'Bàn 9');
-    expect(await db.openOrderAt('Bàn 1'), isNull);
-    final o = await db.watchOrder(a).first;
-    expect((o!.tableLabel, o.subtotal), ('Bàn 9', 50000));
-  });
+  test(
+    'bàn có 2 đơn mở (2 máy cùng mở) được gộp lại, chuyển bàn mang theo hết',
+    () async {
+      final a = await db.openOrderFor('Bàn 1', staffId);
+      await db.setItemQuantity(a, coffee, 1);
+      // Giả lập đơn thứ 2 của Bàn 1 đồng bộ từ máy khác.
+      final b = newId();
+      await db
+          .into(db.orders)
+          .insert(
+            OrdersCompanion.insert(
+              id: b,
+              code: 'X',
+              staffId: staffId,
+              tableLabel: const Value('Bàn 1'),
+              createdAt: Value(DateTime.now().add(const Duration(seconds: 1))),
+            ),
+          );
+      await db.setItemQuantity(b, coke, 2);
+      final id = await db.openOrderFor('Bàn 1', staffId);
+      expect(id, a);
+      await db.moveOrder(id, 'Bàn 9');
+      expect(await db.openOrderAt('Bàn 1'), isNull);
+      final o = await db.watchOrder(a).first;
+      expect((o!.tableLabel, o.subtotal), ('Bàn 9', 50000));
+    },
+  );
 
   test('tiền thu theo ngày tách tiền mặt / chuyển khoản', () async {
     final a = await db.openOrderFor('Bàn 1', staffId);
