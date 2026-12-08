@@ -500,7 +500,7 @@ class _SyncSectionState extends State<_SyncSection> {
             sync.lastError == null ? Icons.cloud_done : Icons.cloud_off,
             color: sync.lastError == null ? Colors.green : Colors.red,
           ),
-          title: Text(sync.accountEmail!),
+          title: Text(sync.accountLabel ?? ''),
           subtitle: Text(
             sync.running
                 ? 'Đang đồng bộ...'

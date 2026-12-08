@@ -1,0 +1,72 @@
+-- Bản 1.7: Admin + phân quyền + tên đăng nhập riêng cho từng người.
+-- Chạy 1 lần trong Supabase > SQL Editor (gộp luôn các file nâng cấp trước, chạy lại nhiều lần cũng không sao).
+-- Chỉ THÊM cột / hàm, không xóa hay sửa dữ liệu cũ.
+-- Sau đó vào Authentication > Sign In / Providers, bật "Allow anonymous sign-ins"
+-- (để máy nhân viên đăng nhập bằng tên đăng nhập, không cần email).
+
+create extension if not exists pgcrypto with schema extensions;
+
+-- Bản 1.5: lý do hủy đơn.
+alter table orders add column if not exists cancel_reason text;
+alter table orders add column if not exists cancelled_by uuid;
+
+-- Bản 1.6: vai trò Admin + quyền riêng từng người.
+alter table staff drop constraint if exists staff_role_check;
+alter table staff add constraint staff_role_check
+  check (role in ('admin','owner','staff'));
+alter table staff add column if not exists permissions text;
+
+-- Bản 1.7: tên đăng nhập + mật khẩu riêng.
+alter table staff add column if not exists username text;
+alter table staff add column if not exists password_hash text;
+create unique index if not exists staff_username_uq
+  on staff (lower(username)) where username is not null and not deleted;
+
+-- Máy vào quán bằng tên đăng nhập: gắn với người đó; người đó bị khóa thì máy mất quyền.
+alter table shop_members add column if not exists staff_id uuid;
+
+create or replace function is_shop_member(sid uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from shop_members m
+    where m.shop_id = sid and m.user_id = auth.uid()
+      and (m.staff_id is null or exists (
+        select 1 from staff s where s.id = m.staff_id and s.active and not s.deleted))
+  );
+$$;
+
+-- Kiểm tra tên đăng nhập + mật khẩu. Máy nhân viên (đăng nhập ẩn danh) được cho vào quán.
+create or replace function staff_login(p_username text, p_password text)
+returns json
+language plpgsql security definer set search_path = public, extensions as $$
+declare s staff%rowtype;
+begin
+  if auth.uid() is null then raise exception 'Chưa đăng nhập'; end if;
+  select * into s from staff
+   where lower(username) = lower(trim(p_username)) and not deleted
+   limit 1;
+  if s.id is null or s.password_hash is null
+     or s.password_hash <> encode(digest(s.id::text || ':' || p_password, 'sha256'), 'hex') then
+    perform pg_sleep(1); -- chống dò mật khẩu
+    raise exception 'SAI_DANG_NHAP';
+  end if;
+  if not s.active then raise exception 'DA_NGHI'; end if;
+  -- Chỉ máy ẩn danh mới được gắn vào quán; tài khoản email (Admin) giữ nguyên.
+  if coalesce((auth.jwt() ->> 'is_anonymous')::boolean, false) then
+    delete from shop_members m where m.user_id = auth.uid() and m.staff_id is not null
+      and m.shop_id <> s.shop_id;
+    insert into shop_members as m (shop_id, user_id, staff_id) values (s.shop_id, auth.uid(), s.id)
+      on conflict (shop_id, user_id) do update set staff_id = excluded.staff_id
+      where m.staff_id is not null;
+  end if;
+  return json_build_object('shop_id', s.shop_id, 'staff_id', s.id, 'staff_name', s.name);
+end $$;
+grant execute on function staff_login(text, text) to authenticated;
+
+-- Tên đăng nhập đã có người dùng chưa (ở mọi quán).
+create or replace function username_taken(p_username text, p_staff_id uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from staff where lower(username) = lower(trim(p_username))
+                 and not deleted and id <> p_staff_id);
+$$;
+grant execute on function username_taken(text, uuid) to authenticated;

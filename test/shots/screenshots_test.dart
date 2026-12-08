@@ -58,6 +58,8 @@ void main() {
         name: 'An',
         pin: '1111',
         role: Role.staff,
+        username: 'an.nv',
+        password: 'matkhau1',
         hourlyRate: 25000,
       );
       anId = an.id;

@@ -40,12 +40,12 @@ void main() {
     expect(find.byType(AccountScreen), findsOneWidget);
     expect(find.text('Đăng ký mới'), findsNothing);
     expect(find.textContaining('Dùng thử'), findsNothing);
-    expect(find.text('Đăng nhập tài khoản quán'), findsOneWidget);
+    expect(find.text('Tên đăng nhập'), findsOneWidget);
 
     // Bấm đăng nhập khi chưa nhập gì -> báo lỗi tại chỗ, không gọi mạng.
     await tester.tap(find.widgetWithText(FilledButton, 'Đăng nhập'));
     await tester.pump();
-    expect(find.text('Email không hợp lệ'), findsOneWidget);
+    expect(find.text('Nhập tên đăng nhập'), findsOneWidget);
   });
 
   testWidgets('đã có chủ quán trên máy: vào thẳng màn hình nhập PIN', (

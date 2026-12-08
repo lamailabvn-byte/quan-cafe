@@ -64,15 +64,39 @@ class AuthService extends ChangeNotifier {
 
   static bool isValidPin(String pin) => RegExp(r'^\d{4,6}$').hasMatch(pin);
 
+  /// Tên đăng nhập: 3-30 ký tự chữ thường không dấu, số, dấu chấm hoặc gạch dưới.
+  static String normalizeUsername(String u) => u.trim().toLowerCase();
+  static bool isValidUsername(String u) =>
+      RegExp(r'^[a-z0-9._]{3,30}$').hasMatch(normalizeUsername(u));
+  static bool isValidPassword(String p) => p.length >= 6;
+
   Future<StaffData> createStaff({
     required String name,
-    required String pin,
+    String? pin,
     required Role role,
     String? phone,
     int hourlyRate = 0,
+    String? username,
+    String? password,
   }) async {
-    if (!isValidPin(pin)) {
+    if (pin != null && pin.isNotEmpty && !isValidPin(pin)) {
       throw ArgumentError('Mã PIN phải gồm 4 đến 6 chữ số');
+    }
+    if (pin == null || pin.isEmpty) {
+      if (username == null || password == null) {
+        throw ArgumentError('Cần mã PIN hoặc tên đăng nhập + mật khẩu');
+      }
+    }
+    if (username != null) {
+      if (!isValidUsername(username)) {
+        throw ArgumentError('Tên đăng nhập không hợp lệ');
+      }
+      if (await db.staffByUsername(username) != null) {
+        throw ArgumentError('Tên đăng nhập "$username" đã có người dùng');
+      }
+      if (password == null || !isValidPassword(password)) {
+        throw ArgumentError('Mật khẩu ít nhất 6 ký tự');
+      }
     }
     final id = newId();
     await db
@@ -82,9 +106,15 @@ class AuthService extends ChangeNotifier {
             id: id,
             name: name.trim(),
             role: role.name,
-            pinHash: hashPin(id, pin),
+            pinHash: pin == null || pin.isEmpty ? '' : hashPin(id, pin),
             phone: Value(phone),
             hourlyRate: Value(hourlyRate),
+            username: Value(
+              username == null ? null : normalizeUsername(username),
+            ),
+            passwordHash: Value(
+              password == null ? null : hashPin(id, password),
+            ),
           ),
         );
     return (db.select(db.staff)..where((s) => s.id.equals(id))).getSingle();
@@ -99,7 +129,21 @@ class AuthService extends ChangeNotifier {
                   t.deleted.equals(false),
             ))
             .getSingleOrNull();
-    if (s == null || s.pinHash != hashPin(s.id, pin)) return false;
+    if (s == null || s.pinHash.isEmpty || s.pinHash != hashPin(s.id, pin)) {
+      return false;
+    }
+    _current = s;
+    await db.setSetting('session_staff', s.id);
+    notifyListeners();
+    return true;
+  }
+
+  /// Đăng nhập bằng tên đăng nhập + mật khẩu (kiểm tra trên máy, không cần mạng
+  /// nếu máy đã có dữ liệu quán).
+  Future<bool> loginWithPassword(String username, String password) async {
+    final s = await db.staffByUsername(username);
+    if (s == null || !s.active || s.passwordHash == null) return false;
+    if (s.passwordHash != hashPin(s.id, password)) return false;
     _current = s;
     await db.setSetting('session_staff', s.id);
     notifyListeners();

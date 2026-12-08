@@ -5,8 +5,8 @@ import 'package:provider/provider.dart';
 import '../auth/auth_service.dart';
 import '../data/database.dart';
 import '../printing/money.dart';
+import '../sync/sync_service.dart';
 import 'attendance_screen.dart' show MonthlyHoursView;
-import 'common.dart';
 
 /// Quản trị nhân sự: Admin tạo tài khoản (tên + mã PIN) cho chủ quán và nhân viên,
 /// phân quyền từng người, cho nghỉ / đi làm lại, xem giờ công.
@@ -172,6 +172,7 @@ class _StaffCard extends StatelessWidget {
         subtitle: Text(
           [
             roleLabel(s.role),
+            if ((s.username ?? '').isNotEmpty) '@${s.username}',
             if (s.hourlyRate > 0) '${formatMoney(s.hourlyRate)}đ/giờ',
             if (s.phone != null && s.phone!.isNotEmpty) s.phone!,
             if (custom) 'quyền riêng',
@@ -261,6 +262,22 @@ class StaffDetailScreen extends StatelessWidget {
                 child: Column(
                   children: [
                     ListTile(
+                      leading: const Icon(Icons.account_circle_outlined),
+                      title: Text(
+                        s.role == 'admin'
+                            ? 'Đăng nhập bằng email tài khoản quán'
+                            : (s.username ?? '').isEmpty
+                            ? 'Chưa có tên đăng nhập'
+                            : s.username!,
+                        style: TextStyle(
+                          color: s.role != 'admin' && (s.username ?? '').isEmpty
+                              ? Colors.red.shade700
+                              : null,
+                        ),
+                      ),
+                      subtitle: const Text('Tên đăng nhập'),
+                    ),
+                    ListTile(
                       leading: const Icon(Icons.phone),
                       title: Text(
                         (s.phone ?? '').isEmpty ? 'Chưa có số' : s.phone!,
@@ -329,9 +346,17 @@ class StaffDetailScreen extends StatelessWidget {
                   onPressed: () => showStaffDialog(context, staff: s),
                 ),
                 const SizedBox(height: 8),
+                if (s.role != 'admin' && (s.username ?? '').isNotEmpty) ...[
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.password),
+                    label: const Text('Đặt lại mật khẩu'),
+                    onPressed: () => _resetPin(context, s, password: true),
+                  ),
+                  const SizedBox(height: 8),
+                ],
                 OutlinedButton.icon(
                   icon: const Icon(Icons.pin),
-                  label: const Text('Đặt lại mã PIN'),
+                  label: const Text('Đặt lại mã PIN (đổi người nhanh)'),
                   onPressed: () => _resetPin(context, s),
                 ),
                 if (s.role != 'admin') ...[
@@ -400,26 +425,40 @@ class _MonthHours extends StatelessWidget {
   }
 }
 
-Future<void> _resetPin(BuildContext context, StaffData s) async {
+Future<void> _resetPin(
+  BuildContext context,
+  StaffData s, {
+  bool password = false,
+}) async {
   final db = context.read<AppDatabase>();
   final pin = TextEditingController();
   final form = GlobalKey<FormState>();
   final ok = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
-      title: Text('Mã PIN mới cho ${s.name}'),
+      title: Text('${password ? 'Mật khẩu' : 'Mã PIN'} mới cho ${s.name}'),
       content: Form(
         key: form,
         child: TextFormField(
           controller: pin,
           autofocus: true,
-          obscureText: true,
-          keyboardType: TextInputType.number,
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-          decoration: const InputDecoration(labelText: 'Mã PIN (4-6 số)'),
-          validator: (v) => AuthService.isValidPin(v ?? '')
+          obscureText: !password,
+          keyboardType: password ? TextInputType.text : TextInputType.number,
+          inputFormatters: password
               ? null
-              : 'PIN phải gồm 4 đến 6 chữ số',
+              : [FilteringTextInputFormatter.digitsOnly],
+          decoration: InputDecoration(
+            labelText: password
+                ? 'Mật khẩu (ít nhất 6 ký tự)'
+                : 'Mã PIN (4-6 số)',
+          ),
+          validator: (v) => password
+              ? (AuthService.isValidPassword(v ?? '')
+                    ? null
+                    : 'Mật khẩu ít nhất 6 ký tự')
+              : (AuthService.isValidPin(v ?? '')
+                    ? null
+                    : 'PIN phải gồm 4 đến 6 chữ số'),
         ),
       ),
       actions: [
@@ -502,6 +541,9 @@ Future<void> showStaffDialog(BuildContext context, {StaffData? staff}) {
         : staff.hourlyRate.toString(),
   );
   final pin = TextEditingController();
+  final username = TextEditingController(text: staff?.username);
+  final password = TextEditingController();
+  final sync = context.read<SyncService>();
   var role = staff?.role ?? 'staff';
   var custom = (staff?.permissions ?? '').isNotEmpty;
   var perms = staff == null
@@ -547,6 +589,45 @@ Future<void> showStaffDialog(BuildContext context, {StaffData? staff}) {
                       labelText: 'Lương theo giờ (đ)',
                     ),
                   ),
+                  if (!isAdminRow) ...[
+                    const SizedBox(height: 16),
+                    const Text(
+                      'Tài khoản đăng nhập',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 6),
+                    TextFormField(
+                      controller: username,
+                      autocorrect: false,
+                      enableSuggestions: false,
+                      decoration: const InputDecoration(
+                        labelText: 'Tên đăng nhập',
+                        hintText: 'VD: an.nv (chữ thường không dấu, số, . _)',
+                      ),
+                      validator: (v) =>
+                          AuthService.isValidUsername(v ?? '') ? null : 'Từ 3-30 ký tự: chữ thường không dấu, số, dấu . hoặc _',
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: password,
+                      decoration: InputDecoration(
+                        labelText: staff?.passwordHash == null
+                            ? 'Mật khẩu (ít nhất 6 ký tự)'
+                            : 'Mật khẩu mới',
+                        hintText: staff?.passwordHash == null
+                            ? null
+                            : 'Để trống nếu giữ nguyên',
+                      ),
+                      validator: (v) {
+                        if (staff?.passwordHash != null && (v ?? '').isEmpty) {
+                          return null;
+                        }
+                        return AuthService.isValidPassword(v ?? '')
+                            ? null
+                            : 'Mật khẩu ít nhất 6 ký tự';
+                      },
+                    ),
+                  ],
                   if (staff == null) ...[
                     const SizedBox(height: 12),
                     TextFormField(
@@ -555,9 +636,11 @@ Future<void> showStaffDialog(BuildContext context, {StaffData? staff}) {
                       keyboardType: TextInputType.number,
                       inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                       decoration: const InputDecoration(
-                        labelText: 'Mã PIN đăng nhập (4-6 số)',
+                        labelText: 'Mã PIN đổi người nhanh (không bắt buộc)',
+                        hintText: '4-6 số, dùng trên máy tính tiền',
                       ),
-                      validator: (v) => AuthService.isValidPin(v ?? '')
+                      validator: (v) =>
+                          (v ?? '').isEmpty || AuthService.isValidPin(v!)
                           ? null
                           : 'PIN phải gồm 4 đến 6 chữ số',
                     ),
@@ -658,6 +741,19 @@ Future<void> showStaffDialog(BuildContext context, {StaffData? staff}) {
                   ? ''
                   : AuthService.encodePermissions(perms);
               final ph = phone.text.trim().isEmpty ? null : phone.text.trim();
+              final u = AuthService.normalizeUsername(username.text);
+              if (!isAdminRow) {
+                final taken =
+                    await db.staffByUsername(u, exceptId: staff?.id) != null ||
+                    await sync.usernameTaken(u, staff?.id ?? newId()) == true;
+                if (taken) {
+                  setState(
+                    () => error =
+                        'Tên đăng nhập "$u" đã có người dùng, chọn tên khác',
+                  );
+                  return;
+                }
+              }
               if (staff == null) {
                 final created = await auth.createStaff(
                   name: name.text,
@@ -665,6 +761,8 @@ Future<void> showStaffDialog(BuildContext context, {StaffData? staff}) {
                   role: role == 'owner' ? Role.owner : Role.staff,
                   phone: ph,
                   hourlyRate: r,
+                  username: u,
+                  password: password.text,
                 );
                 if (permText.isNotEmpty) {
                   await db.updateStaff(
@@ -686,6 +784,10 @@ Future<void> showStaffDialog(BuildContext context, {StaffData? staff}) {
                   hourlyRate: r,
                   active: staff.active,
                   permissions: permText,
+                  username: isAdminRow ? null : u,
+                  newPasswordHash: isAdminRow || password.text.isEmpty
+                      ? null
+                      : AuthService.hashPin(staff.id, password.text),
                 );
                 if (err != null) {
                   setState(() => error = err);

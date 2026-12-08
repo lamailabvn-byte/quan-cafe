@@ -20,7 +20,7 @@ class SyncEngine {
   /// thì đẩy lên không kèm các cột này để đồng bộ không bị dừng.
   static const optionalColumns = {
     'orders': {'cancel_reason', 'cancelled_by'},
-    'staff': {'permissions'},
+    'staff': {'permissions', 'username', 'password_hash'},
   };
   static final _serverMissing = <String>{};
 

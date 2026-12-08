@@ -33,8 +33,20 @@ class SyncService extends ChangeNotifier {
     }
   }
 
-  String? get accountEmail => _client?.auth.currentUser?.email;
-  bool get connected => accountEmail != null && shopId != null;
+  String? get accountEmail {
+    final e = _client?.auth.currentUser?.email;
+    return e == null || e.isEmpty ? null : e;
+  }
+
+  /// Máy vào quán bằng tên đăng nhập của nhân viên / chủ quán (không phải email Admin).
+  bool get isStaffDevice =>
+      _client?.auth.currentUser != null && accountEmail == null;
+
+  /// Dòng mô tả tài khoản đang dùng trên máy.
+  String? get accountLabel =>
+      accountEmail ?? (isStaffDevice ? 'máy nhân viên (tên đăng nhập)' : null);
+
+  bool get connected => _client?.auth.currentUser != null && shopId != null;
 
   /// 'offline' khi người dùng chọn dùng không cần tài khoản.
   String? accountMode;
@@ -137,6 +149,77 @@ class SyncService extends ChangeNotifier {
       return e.message;
     } catch (e) {
       return 'Không kết nối được: $e';
+    }
+  }
+
+  /// Nhân viên / chủ quán đăng nhập bằng tên đăng nhập + mật khẩu trên máy chưa vào quán
+  /// (hoặc để gắn máy với người vừa đăng nhập). Server kiểm tra mật khẩu rồi cho máy
+  /// vào quán. Trả về null nếu thành công, hoặc câu báo lỗi.
+  Future<String?> staffLogin(String username, String password) async {
+    final client = _client;
+    if (!configured || client == null) {
+      return 'App chưa được cấu hình Supabase';
+    }
+    try {
+      if (client.auth.currentUser == null) {
+        await client.auth.signInAnonymously();
+      }
+      final res = await client.rpc(
+        'staff_login',
+        params: {'p_username': username.trim(), 'p_password': password},
+      );
+      final row =
+          (res is List ? (res.isEmpty ? null : res.first) : res) as Map?;
+      if (row == null || row['shop_id'] == null) {
+        return 'Sai tên đăng nhập hoặc mật khẩu';
+      }
+      final sid = row['shop_id'] as String;
+      final old = await db.getSetting('remote_shop_id');
+      if (old != null && old.isNotEmpty && old != sid) {
+        // Máy đang chứa dữ liệu quán khác: đẩy nốt rồi xóa để không trộn dữ liệu.
+        await syncNow();
+        await db.resetLocalShopData();
+      }
+      await db.setSetting('remote_shop_id', sid);
+      shopId = sid;
+      accountMode = null;
+      await db.setSetting('account_mode', '');
+      notifyListeners();
+      await syncNow();
+      return lastError;
+    } on AuthException catch (e) {
+      if (e.message.toLowerCase().contains('anonymous')) {
+        return 'Server chưa bật đăng nhập cho nhân viên. Admin vào Supabase > '
+            'Authentication > Sign In / Providers, bật "Allow anonymous sign-ins".';
+      }
+      return e.message;
+    } on PostgrestException catch (e) {
+      if (e.message.contains('staff_login') || e.code == 'PGRST202') {
+        return 'Server chưa cập nhật. Admin cần chạy file nâng cấp SQL mới nhất.';
+      }
+      if (e.message.contains('SAI_DANG_NHAP')) {
+        return 'Sai tên đăng nhập hoặc mật khẩu';
+      }
+      if (e.message.contains('DA_NGHI')) {
+        return 'Tài khoản này đã bị khóa. Liên hệ Admin.';
+      }
+      return e.message;
+    } catch (e) {
+      return 'Không kết nối được, kiểm tra mạng: $e';
+    }
+  }
+
+  /// Hỏi server xem tên đăng nhập đã có người dùng chưa (ở mọi quán). null = không hỏi được.
+  Future<bool?> usernameTaken(String username, String staffId) async {
+    if (!connected) return null;
+    try {
+      final r = await _client!.rpc(
+        'username_taken',
+        params: {'p_username': username.trim(), 'p_staff_id': staffId},
+      );
+      return r == true;
+    } catch (_) {
+      return null;
     }
   }
 

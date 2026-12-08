@@ -1301,6 +1301,28 @@ class $StaffTable extends Staff with TableInfo<$StaffTable, StaffData> {
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _usernameMeta = const VerificationMeta(
+    'username',
+  );
+  @override
+  late final GeneratedColumn<String> username = GeneratedColumn<String>(
+    'username',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _passwordHashMeta = const VerificationMeta(
+    'passwordHash',
+  );
+  @override
+  late final GeneratedColumn<String> passwordHash = GeneratedColumn<String>(
+    'password_hash',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _pinHashMeta = const VerificationMeta(
     'pinHash',
   );
@@ -1355,6 +1377,8 @@ class $StaffTable extends Staff with TableInfo<$StaffTable, StaffData> {
     name,
     role,
     permissions,
+    username,
+    passwordHash,
     pinHash,
     phone,
     hourlyRate,
@@ -1417,6 +1441,21 @@ class $StaffTable extends Staff with TableInfo<$StaffTable, StaffData> {
         permissions.isAcceptableOrUnknown(
           data['permissions']!,
           _permissionsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('username')) {
+      context.handle(
+        _usernameMeta,
+        username.isAcceptableOrUnknown(data['username']!, _usernameMeta),
+      );
+    }
+    if (data.containsKey('password_hash')) {
+      context.handle(
+        _passwordHashMeta,
+        passwordHash.isAcceptableOrUnknown(
+          data['password_hash']!,
+          _passwordHashMeta,
         ),
       );
     }
@@ -1483,6 +1522,14 @@ class $StaffTable extends Staff with TableInfo<$StaffTable, StaffData> {
         DriftSqlType.string,
         data['${effectivePrefix}permissions'],
       ),
+      username: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}username'],
+      ),
+      passwordHash: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}password_hash'],
+      ),
       pinHash: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}pin_hash'],
@@ -1518,6 +1565,10 @@ class StaffData extends DataClass implements Insertable<StaffData> {
 
   /// Quyền riêng của từng người (tên quyền cách nhau dấu phẩy). Trống = theo vai trò.
   final String? permissions;
+
+  /// Tên đăng nhập riêng (chữ thường, không dấu) và mật khẩu đã băm kèm id.
+  final String? username;
+  final String? passwordHash;
   final String pinHash;
   final String? phone;
   final int hourlyRate;
@@ -1530,6 +1581,8 @@ class StaffData extends DataClass implements Insertable<StaffData> {
     required this.name,
     required this.role,
     this.permissions,
+    this.username,
+    this.passwordHash,
     required this.pinHash,
     this.phone,
     required this.hourlyRate,
@@ -1546,6 +1599,12 @@ class StaffData extends DataClass implements Insertable<StaffData> {
     map['role'] = Variable<String>(role);
     if (!nullToAbsent || permissions != null) {
       map['permissions'] = Variable<String>(permissions);
+    }
+    if (!nullToAbsent || username != null) {
+      map['username'] = Variable<String>(username);
+    }
+    if (!nullToAbsent || passwordHash != null) {
+      map['password_hash'] = Variable<String>(passwordHash);
     }
     map['pin_hash'] = Variable<String>(pinHash);
     if (!nullToAbsent || phone != null) {
@@ -1567,6 +1626,12 @@ class StaffData extends DataClass implements Insertable<StaffData> {
       permissions: permissions == null && nullToAbsent
           ? const Value.absent()
           : Value(permissions),
+      username: username == null && nullToAbsent
+          ? const Value.absent()
+          : Value(username),
+      passwordHash: passwordHash == null && nullToAbsent
+          ? const Value.absent()
+          : Value(passwordHash),
       pinHash: Value(pinHash),
       phone: phone == null && nullToAbsent
           ? const Value.absent()
@@ -1589,6 +1654,8 @@ class StaffData extends DataClass implements Insertable<StaffData> {
       name: serializer.fromJson<String>(json['name']),
       role: serializer.fromJson<String>(json['role']),
       permissions: serializer.fromJson<String?>(json['permissions']),
+      username: serializer.fromJson<String?>(json['username']),
+      passwordHash: serializer.fromJson<String?>(json['passwordHash']),
       pinHash: serializer.fromJson<String>(json['pinHash']),
       phone: serializer.fromJson<String?>(json['phone']),
       hourlyRate: serializer.fromJson<int>(json['hourlyRate']),
@@ -1606,6 +1673,8 @@ class StaffData extends DataClass implements Insertable<StaffData> {
       'name': serializer.toJson<String>(name),
       'role': serializer.toJson<String>(role),
       'permissions': serializer.toJson<String?>(permissions),
+      'username': serializer.toJson<String?>(username),
+      'passwordHash': serializer.toJson<String?>(passwordHash),
       'pinHash': serializer.toJson<String>(pinHash),
       'phone': serializer.toJson<String?>(phone),
       'hourlyRate': serializer.toJson<int>(hourlyRate),
@@ -1621,6 +1690,8 @@ class StaffData extends DataClass implements Insertable<StaffData> {
     String? name,
     String? role,
     Value<String?> permissions = const Value.absent(),
+    Value<String?> username = const Value.absent(),
+    Value<String?> passwordHash = const Value.absent(),
     String? pinHash,
     Value<String?> phone = const Value.absent(),
     int? hourlyRate,
@@ -1633,6 +1704,8 @@ class StaffData extends DataClass implements Insertable<StaffData> {
     name: name ?? this.name,
     role: role ?? this.role,
     permissions: permissions.present ? permissions.value : this.permissions,
+    username: username.present ? username.value : this.username,
+    passwordHash: passwordHash.present ? passwordHash.value : this.passwordHash,
     pinHash: pinHash ?? this.pinHash,
     phone: phone.present ? phone.value : this.phone,
     hourlyRate: hourlyRate ?? this.hourlyRate,
@@ -1649,6 +1722,10 @@ class StaffData extends DataClass implements Insertable<StaffData> {
       permissions: data.permissions.present
           ? data.permissions.value
           : this.permissions,
+      username: data.username.present ? data.username.value : this.username,
+      passwordHash: data.passwordHash.present
+          ? data.passwordHash.value
+          : this.passwordHash,
       pinHash: data.pinHash.present ? data.pinHash.value : this.pinHash,
       phone: data.phone.present ? data.phone.value : this.phone,
       hourlyRate: data.hourlyRate.present
@@ -1668,6 +1745,8 @@ class StaffData extends DataClass implements Insertable<StaffData> {
           ..write('name: $name, ')
           ..write('role: $role, ')
           ..write('permissions: $permissions, ')
+          ..write('username: $username, ')
+          ..write('passwordHash: $passwordHash, ')
           ..write('pinHash: $pinHash, ')
           ..write('phone: $phone, ')
           ..write('hourlyRate: $hourlyRate, ')
@@ -1685,6 +1764,8 @@ class StaffData extends DataClass implements Insertable<StaffData> {
     name,
     role,
     permissions,
+    username,
+    passwordHash,
     pinHash,
     phone,
     hourlyRate,
@@ -1701,6 +1782,8 @@ class StaffData extends DataClass implements Insertable<StaffData> {
           other.name == this.name &&
           other.role == this.role &&
           other.permissions == this.permissions &&
+          other.username == this.username &&
+          other.passwordHash == this.passwordHash &&
           other.pinHash == this.pinHash &&
           other.phone == this.phone &&
           other.hourlyRate == this.hourlyRate &&
@@ -1715,6 +1798,8 @@ class StaffCompanion extends UpdateCompanion<StaffData> {
   final Value<String> name;
   final Value<String> role;
   final Value<String?> permissions;
+  final Value<String?> username;
+  final Value<String?> passwordHash;
   final Value<String> pinHash;
   final Value<String?> phone;
   final Value<int> hourlyRate;
@@ -1728,6 +1813,8 @@ class StaffCompanion extends UpdateCompanion<StaffData> {
     this.name = const Value.absent(),
     this.role = const Value.absent(),
     this.permissions = const Value.absent(),
+    this.username = const Value.absent(),
+    this.passwordHash = const Value.absent(),
     this.pinHash = const Value.absent(),
     this.phone = const Value.absent(),
     this.hourlyRate = const Value.absent(),
@@ -1742,6 +1829,8 @@ class StaffCompanion extends UpdateCompanion<StaffData> {
     required String name,
     required String role,
     this.permissions = const Value.absent(),
+    this.username = const Value.absent(),
+    this.passwordHash = const Value.absent(),
     required String pinHash,
     this.phone = const Value.absent(),
     this.hourlyRate = const Value.absent(),
@@ -1759,6 +1848,8 @@ class StaffCompanion extends UpdateCompanion<StaffData> {
     Expression<String>? name,
     Expression<String>? role,
     Expression<String>? permissions,
+    Expression<String>? username,
+    Expression<String>? passwordHash,
     Expression<String>? pinHash,
     Expression<String>? phone,
     Expression<int>? hourlyRate,
@@ -1773,6 +1864,8 @@ class StaffCompanion extends UpdateCompanion<StaffData> {
       if (name != null) 'name': name,
       if (role != null) 'role': role,
       if (permissions != null) 'permissions': permissions,
+      if (username != null) 'username': username,
+      if (passwordHash != null) 'password_hash': passwordHash,
       if (pinHash != null) 'pin_hash': pinHash,
       if (phone != null) 'phone': phone,
       if (hourlyRate != null) 'hourly_rate': hourlyRate,
@@ -1789,6 +1882,8 @@ class StaffCompanion extends UpdateCompanion<StaffData> {
     Value<String>? name,
     Value<String>? role,
     Value<String?>? permissions,
+    Value<String?>? username,
+    Value<String?>? passwordHash,
     Value<String>? pinHash,
     Value<String?>? phone,
     Value<int>? hourlyRate,
@@ -1803,6 +1898,8 @@ class StaffCompanion extends UpdateCompanion<StaffData> {
       name: name ?? this.name,
       role: role ?? this.role,
       permissions: permissions ?? this.permissions,
+      username: username ?? this.username,
+      passwordHash: passwordHash ?? this.passwordHash,
       pinHash: pinHash ?? this.pinHash,
       phone: phone ?? this.phone,
       hourlyRate: hourlyRate ?? this.hourlyRate,
@@ -1835,6 +1932,12 @@ class StaffCompanion extends UpdateCompanion<StaffData> {
     if (permissions.present) {
       map['permissions'] = Variable<String>(permissions.value);
     }
+    if (username.present) {
+      map['username'] = Variable<String>(username.value);
+    }
+    if (passwordHash.present) {
+      map['password_hash'] = Variable<String>(passwordHash.value);
+    }
     if (pinHash.present) {
       map['pin_hash'] = Variable<String>(pinHash.value);
     }
@@ -1863,6 +1966,8 @@ class StaffCompanion extends UpdateCompanion<StaffData> {
           ..write('name: $name, ')
           ..write('role: $role, ')
           ..write('permissions: $permissions, ')
+          ..write('username: $username, ')
+          ..write('passwordHash: $passwordHash, ')
           ..write('pinHash: $pinHash, ')
           ..write('phone: $phone, ')
           ..write('hourlyRate: $hourlyRate, ')
@@ -7149,6 +7254,8 @@ typedef $$StaffTableCreateCompanionBuilder = StaffCompanion Function({
   required String name,
   required String role,
   Value<String?> permissions,
+  Value<String?> username,
+  Value<String?> passwordHash,
   required String pinHash,
   Value<String?> phone,
   Value<int> hourlyRate,
@@ -7163,6 +7270,8 @@ typedef $$StaffTableUpdateCompanionBuilder = StaffCompanion Function({
   Value<String> name,
   Value<String> role,
   Value<String?> permissions,
+  Value<String?> username,
+  Value<String?> passwordHash,
   Value<String> pinHash,
   Value<String?> phone,
   Value<int> hourlyRate,
@@ -7291,6 +7400,16 @@ class $$StaffTableFilterComposer extends Composer<_$AppDatabase, $StaffTable> {
 
   ColumnFilters<String> get permissions => $composableBuilder(
     column: $table.permissions,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get username => $composableBuilder(
+    column: $table.username,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get passwordHash => $composableBuilder(
+    column: $table.passwordHash,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -7459,6 +7578,16 @@ class $$StaffTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get username => $composableBuilder(
+    column: $table.username,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get passwordHash => $composableBuilder(
+    column: $table.passwordHash,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get pinHash => $composableBuilder(
     column: $table.pinHash,
     builder: (column) => ColumnOrderings(column),
@@ -7509,6 +7638,14 @@ class $$StaffTableAnnotationComposer
 
   GeneratedColumn<String> get permissions => $composableBuilder(
     column: $table.permissions,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get username =>
+      $composableBuilder(column: $table.username, builder: (column) => column);
+
+  GeneratedColumn<String> get passwordHash => $composableBuilder(
+    column: $table.passwordHash,
     builder: (column) => column,
   );
 
@@ -7668,6 +7805,8 @@ class $$StaffTableTableManager
                 Value<String> name = const Value.absent(),
                 Value<String> role = const Value.absent(),
                 Value<String?> permissions = const Value.absent(),
+                Value<String?> username = const Value.absent(),
+                Value<String?> passwordHash = const Value.absent(),
                 Value<String> pinHash = const Value.absent(),
                 Value<String?> phone = const Value.absent(),
                 Value<int> hourlyRate = const Value.absent(),
@@ -7681,6 +7820,8 @@ class $$StaffTableTableManager
                 name: name,
                 role: role,
                 permissions: permissions,
+                username: username,
+                passwordHash: passwordHash,
                 pinHash: pinHash,
                 phone: phone,
                 hourlyRate: hourlyRate,
@@ -7696,6 +7837,8 @@ class $$StaffTableTableManager
                 required String name,
                 required String role,
                 Value<String?> permissions = const Value.absent(),
+                Value<String?> username = const Value.absent(),
+                Value<String?> passwordHash = const Value.absent(),
                 required String pinHash,
                 Value<String?> phone = const Value.absent(),
                 Value<int> hourlyRate = const Value.absent(),
@@ -7709,6 +7852,8 @@ class $$StaffTableTableManager
                 name: name,
                 role: role,
                 permissions: permissions,
+                username: username,
+                passwordHash: passwordHash,
                 pinHash: pinHash,
                 phone: phone,
                 hourlyRate: hourlyRate,

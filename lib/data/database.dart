@@ -31,7 +31,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? openConnection());
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -47,6 +47,10 @@ class AppDatabase extends _$AppDatabase {
         await m.addColumn(orders, orders.cancelledBy);
       }
       if (from < 5) await m.addColumn(staff, staff.permissions);
+      if (from < 6) {
+        await m.addColumn(staff, staff.username);
+        await m.addColumn(staff, staff.passwordHash);
+      }
     },
     beforeOpen: (details) async {
       await customStatement('PRAGMA foreign_keys = ON');
@@ -880,6 +884,8 @@ WHERE track_stock = 1
     required bool active,
     String? newPinHash,
     String? permissions,
+    String? username,
+    String? newPasswordHash,
   }) async {
     final cur = await (select(
       staff,
@@ -912,11 +918,35 @@ WHERE track_stock = 1
         permissions: permissions == null
             ? const Value.absent()
             : Value(permissions.isEmpty ? null : permissions),
+        username: username == null
+            ? const Value.absent()
+            : Value(username.isEmpty ? null : username),
+        passwordHash: newPasswordHash == null
+            ? const Value.absent()
+            : Value(newPasswordHash),
         updatedAt: Value(DateTime.now()),
         synced: const Value(false),
       ),
     );
     return null;
+  }
+
+  /// Tìm người theo tên đăng nhập (không phân biệt hoa thường).
+  Future<StaffData?> staffByUsername(
+    String username, {
+    String? exceptId,
+  }) async {
+    final u = username.trim().toLowerCase();
+    if (u.isEmpty) return null;
+    final rows = await customSelect(
+      'SELECT id FROM staff WHERE lower(username) = ? AND deleted = 0'
+      '${exceptId == null ? '' : ' AND id <> ?'} LIMIT 1',
+      variables: [Variable(u), if (exceptId != null) Variable(exceptId)],
+      readsFrom: {staff},
+    ).get();
+    if (rows.isEmpty) return null;
+    final id = rows.first.read<String>('id');
+    return (select(staff)..where((s) => s.id.equals(id))).getSingle();
   }
 
   /// Tài khoản quán (email) là Admin. Bản cũ chưa có Admin: nâng chủ quán tạo đầu tiên lên Admin.

@@ -5,9 +5,11 @@ import '../auth/auth_service.dart';
 import '../data/database.dart';
 import '../sync/sync_service.dart';
 import 'account_screen.dart';
+import 'credential_login.dart';
 
-/// Đăng nhập: chọn người (ảnh đại diện chữ cái) rồi bấm mã PIN trên bàn phím số
-/// ngay trên màn hình. Đăng nhập xong app nhớ phiên tới khi bấm Đăng xuất.
+/// Đăng nhập: Tên đăng nhập + Mật khẩu của từng người. Trên máy của quán có thể
+/// đổi người nhanh: chọn người (ảnh đại diện) rồi bấm mã PIN.
+/// Đăng nhập xong app nhớ phiên tới khi bấm Đăng xuất.
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
 
@@ -38,6 +40,7 @@ String _initials(String name) {
 class _LoginScreenState extends State<LoginScreen>
     with SingleTickerProviderStateMixin {
   StaffData? _selected;
+  bool _pinMode = false;
   String _pin = '';
   String? _error;
   bool _busy = false;
@@ -105,7 +108,8 @@ class _LoginScreenState extends State<LoginScreen>
                   child: CircularProgressIndicator(color: Colors.white),
                 );
               }
-              final (staff, shop) = snap.data!;
+              final (all, shop) = snap.data!;
+              final staff = all.where((s) => s.pinHash.isNotEmpty).toList();
               return Center(
                 child: SingleChildScrollView(
                   padding: const EdgeInsets.all(20),
@@ -118,10 +122,33 @@ class _LoginScreenState extends State<LoginScreen>
                         const SizedBox(height: 24),
                         AnimatedSwitcher(
                           duration: const Duration(milliseconds: 220),
-                          child: _selected == null
+                          child: !_pinMode
+                              ? _card(
+                                  key: const ValueKey('pw'),
+                                  child: const CredentialLoginForm(),
+                                )
+                              : _selected == null
                               ? _pickPerson(staff)
                               : _pinCard(staff),
                         ),
+                        if (staff.isNotEmpty && _selected == null) ...[
+                          const SizedBox(height: 10),
+                          TextButton.icon(
+                            style: TextButton.styleFrom(
+                              foregroundColor: Colors.white,
+                            ),
+                            icon: Icon(
+                              _pinMode ? Icons.person_outline : Icons.dialpad,
+                            ),
+                            label: Text(
+                              _pinMode
+                                  ? 'Đăng nhập bằng tên đăng nhập'
+                                  : 'Đổi người nhanh bằng mã PIN',
+                            ),
+                            onPressed: () =>
+                                setState(() => _pinMode = !_pinMode),
+                          ),
+                        ],
                         if (_selected == null) ...[
                           const SizedBox(height: 18),
                           _shopAccount(),
@@ -142,7 +169,9 @@ class _LoginScreenState extends State<LoginScreen>
   Widget _shopAccount() {
     final sync = context.watch<SyncService>();
     if (!sync.configured) return const SizedBox.shrink();
-    final email = sync.connected ? sync.accountEmail : null;
+    final email = sync.connected ? sync.accountLabel : null;
+    // Chưa vào quán thì ô Tên đăng nhập ở trên đã làm việc này.
+    if (email == null) return const SizedBox.shrink();
     return Column(
       children: [
         Text(
@@ -164,7 +193,9 @@ class _LoginScreenState extends State<LoginScreen>
           icon: const Icon(Icons.swap_horiz),
           label: Text(
             email != null
-                ? 'Đăng xuất / đổi tài khoản quán'
+                ? (sync.isStaffDevice
+                      ? 'Gỡ máy này khỏi quán'
+                      : 'Đăng xuất / đổi tài khoản quán')
                 : 'Đăng nhập tài khoản quán',
           ),
           onPressed: () => _switchAccount(sync, email != null),

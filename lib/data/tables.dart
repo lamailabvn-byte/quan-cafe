@@ -50,6 +50,10 @@ class Staff extends Table with SyncColumns {
   TextColumn get role => text()(); // 'admin' | 'owner' | 'staff'
   /// Quyền riêng của từng người (tên quyền cách nhau dấu phẩy). Trống = theo vai trò.
   TextColumn get permissions => text().nullable()();
+
+  /// Tên đăng nhập riêng (chữ thường, không dấu) và mật khẩu đã băm kèm id.
+  TextColumn get username => text().nullable()();
+  TextColumn get passwordHash => text().nullable()();
   TextColumn get pinHash => text()();
   TextColumn get phone => text().nullable()();
   IntColumn get hourlyRate => integer().withDefault(const Constant(0))();
