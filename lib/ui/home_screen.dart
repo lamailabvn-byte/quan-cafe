@@ -105,13 +105,13 @@ class HomeScreen extends StatelessWidget {
     ].where((i) => auth.can(i.$1)).toList();
 
     const accents = [
-      Color(0xFF6F4E37),
-      Color(0xFFC8642B),
+      Color(0xFF163A96),
+      Color(0xFF1E8A3A),
       Color(0xFF8E24AA),
       Color(0xFFF4511E),
-      Color(0xFF6D4C41),
+      Color(0xFF2F4A8A),
       Color(0xFF3949AB),
-      Color(0xFFA1673F),
+      Color(0xFF2E8B57),
       Color(0xFF2E7D32),
       Color(0xFF546E7A),
     ];
@@ -181,7 +181,7 @@ class HomeScreen extends StatelessWidget {
                                   style: const TextStyle(
                                     fontWeight: FontWeight.w700,
                                     fontSize: 15,
-                                    color: Color(0xFF3B2A20),
+                                    color: Color(0xFF1E2A44),
                                   ),
                                 ),
                               ],
@@ -219,7 +219,7 @@ class _Header extends StatelessWidget {
       width: double.infinity,
       decoration: const BoxDecoration(
         gradient: LinearGradient(
-          colors: [Color(0xFF4E342E), Color(0xFF6F4E37)],
+          colors: [Color(0xFF0F2C78), Color(0xFF163A96)],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),

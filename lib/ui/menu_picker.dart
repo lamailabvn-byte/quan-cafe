@@ -150,7 +150,7 @@ class _MenuPickerState extends State<MenuPicker> {
     return Material(
       color: low
           ? const Color(0xFFFFEBEE)
-          : (inOrder > 0 ? const Color(0xFFF6EBDD) : Colors.white),
+          : (inOrder > 0 ? const Color(0xFFE9EEF8) : Colors.white),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
         side: low
@@ -180,7 +180,7 @@ class _MenuPickerState extends State<MenuPicker> {
                           fontSize: 15,
                           color: soldOut
                               ? Colors.grey
-                              : const Color(0xFF3E2723),
+                              : const Color(0xFF0B2260),
                         ),
                       ),
                     ),

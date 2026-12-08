@@ -127,7 +127,7 @@ class _CredentialLoginFormState extends State<CredentialLoginForm> {
             style: TextStyle(
               fontSize: 20,
               fontWeight: FontWeight.w800,
-              color: Color(0xFF3B2A20),
+              color: Color(0xFF1E2A44),
             ),
           ),
           const SizedBox(height: 16),
@@ -172,7 +172,7 @@ class _CredentialLoginFormState extends State<CredentialLoginForm> {
               margin: const EdgeInsets.only(top: 12),
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
-                color: const Color(0xFFF6EBDD),
+                color: const Color(0xFFE9EEF8),
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Text(_info!),

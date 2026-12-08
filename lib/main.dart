@@ -41,7 +41,7 @@ class QuanCafeApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Quán Cafe',
+      title: appName,
       debugShowCheckedModeBanner: false,
       locale: const Locale('vi'),
       supportedLocales: const [Locale('vi'), Locale('en')],

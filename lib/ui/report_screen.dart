@@ -203,7 +203,7 @@ Widget _statCard(
               style: const TextStyle(
                 fontSize: 20,
                 fontWeight: FontWeight.bold,
-                color: Color(0xFF3E2723),
+                color: Color(0xFF0B2260),
               ),
             ),
           ),
@@ -497,7 +497,7 @@ class CashTable extends StatelessWidget {
             color: head
                 ? AppColors.primary
                 : total
-                ? const Color(0xFFF6EBDD)
+                ? const Color(0xFFE9EEF8)
                 : null,
           ),
           children: [

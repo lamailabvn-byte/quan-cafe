@@ -318,7 +318,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                 style: const TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
-                  color: Color(0xFF3E2723),
+                  color: Color(0xFF0B2260),
                 ),
               ),
             ),

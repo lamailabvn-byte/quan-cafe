@@ -1,3 +1,4 @@
+import '../config.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -18,15 +19,15 @@ class LoginScreen extends StatefulWidget {
   State<LoginScreen> createState() => _LoginScreenState();
 }
 
-const _bgTop = Color(0xFF4E342E);
-const _bgBottom = Color(0xFF6F4E37);
+const _bgTop = Color(0xFF0F2C78);
+const _bgBottom = Color(0xFF163A96);
 const _avatarColors = [
-  Color(0xFF8D6E63),
+  Color(0xFF4A6BB5),
   Color(0xFF8E24AA),
   Color(0xFF43A047),
   Color(0xFFF4511E),
-  Color(0xFFC8642B),
-  Color(0xFF6D4C41),
+  Color(0xFF1E8A3A),
+  Color(0xFF2F4A8A),
   Color(0xFF3949AB),
   Color(0xFFD81B60),
 ];
@@ -258,7 +259,7 @@ class _LoginScreenState extends State<LoginScreen>
       const AppLogo(size: 120),
       const SizedBox(height: 14),
       Text(
-        shop.isEmpty ? 'Quán Cafe' : shop,
+        shopDisplayName(shop),
         textAlign: TextAlign.center,
         style: const TextStyle(
           color: Colors.white,
@@ -297,7 +298,7 @@ class _LoginScreenState extends State<LoginScreen>
           style: TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.w700,
-            color: Color(0xFF3B2A20),
+            color: Color(0xFF1E2A44),
           ),
         ),
         const SizedBox(height: 4),
@@ -368,7 +369,7 @@ class _LoginScreenState extends State<LoginScreen>
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
                             fontWeight: FontWeight.w600,
-                            color: Color(0xFF3B2A20),
+                            color: Color(0xFF1E2A44),
                           ),
                         ),
                         Text(
@@ -428,7 +429,7 @@ class _LoginScreenState extends State<LoginScreen>
             style: const TextStyle(
               fontSize: 20,
               fontWeight: FontWeight.w700,
-              color: Color(0xFF3B2A20),
+              color: Color(0xFF1E2A44),
             ),
           ),
           const SizedBox(height: 4),
@@ -460,7 +461,7 @@ class _LoginScreenState extends State<LoginScreen>
                       border: Border.all(
                         color: _error != null
                             ? Colors.red
-                            : const Color(0xFFA1887F),
+                            : const Color(0xFF8A97B5),
                         width: 2,
                       ),
                     ),
@@ -505,7 +506,7 @@ class _LoginScreenState extends State<LoginScreen>
         style: const TextStyle(
           fontSize: 28,
           fontWeight: FontWeight.w600,
-          color: Color(0xFF3B2A20),
+          color: Color(0xFF1E2A44),
         ),
       ),
       () => _press(d),
@@ -525,7 +526,7 @@ class _LoginScreenState extends State<LoginScreen>
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             key(
-              const Icon(Icons.backspace_outlined, color: Color(0xFF8D7B6E)),
+              const Icon(Icons.backspace_outlined, color: Color(0xFF6B7690)),
               _pin.isEmpty
                   ? null
                   : () => setState(() {

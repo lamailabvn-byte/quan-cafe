@@ -191,7 +191,7 @@ class _TablesScreenState extends State<TablesScreen> {
                           children: [
                             const CircleAvatar(
                               radius: 18,
-                              backgroundColor: Color(0xFF8D6E63),
+                              backgroundColor: Color(0xFF4A6BB5),
                               child: Icon(Icons.person, color: Colors.white),
                             ),
                             const SizedBox(width: 8),
@@ -226,7 +226,7 @@ class _TablesScreenState extends State<TablesScreen> {
                             PosButton(
                               icon: Icons.home,
                               label: 'TRANG CHÍNH',
-                              color: const Color(0xFF6F4E37),
+                              color: const Color(0xFF163A96),
                               onTap: () =>
                                   Navigator.popUntil(context, (r) => r.isFirst),
                             ),
@@ -349,7 +349,7 @@ class _TablesScreenState extends State<TablesScreen> {
                 children: [
                   Icon(
                     n == null ? Icons.takeout_dining : Icons.table_restaurant,
-                    color: busy ? Colors.white70 : const Color(0xFFA1887F),
+                    color: busy ? Colors.white70 : const Color(0xFF8A97B5),
                     size: 22,
                   ),
                   Text(
@@ -378,7 +378,7 @@ class _TablesScreenState extends State<TablesScreen> {
                   ] else
                     const Text(
                       'Trống',
-                      style: TextStyle(color: Color(0xFFA1887F)),
+                      style: TextStyle(color: Color(0xFF8A97B5)),
                     ),
                 ],
               ),
@@ -397,7 +397,7 @@ class _TablesScreenState extends State<TablesScreen> {
         style: const TextStyle(
           fontSize: 16,
           fontWeight: FontWeight.bold,
-          color: Color(0xFF3E2723),
+          color: Color(0xFF0B2260),
         ),
       ),
     ),

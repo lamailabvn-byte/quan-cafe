@@ -12,11 +12,11 @@ import 'theme.dart';
 /// Bảng màu giao diện máy tính tiền: nền sáng, thanh nút xanh đậm, thẻ trắng.
 class PosColors {
   static const page = Color(0xFFF8F2EA);
-  static const rail = Color(0xFF4E342E);
-  static const navy = Color(0xFF3E2723);
-  static const ink = Color(0xFF3B2A20);
-  static const muted = Color(0xFF8D7B6E);
-  static const line = Color(0xFFEADFD3);
+  static const rail = Color(0xFF0F2C78);
+  static const navy = Color(0xFF0B2260);
+  static const ink = Color(0xFF1E2A44);
+  static const muted = Color(0xFF6B7690);
+  static const line = Color(0xFFDCE3F0);
   static const totalRed = Color(0xFFC62828);
   static const busyTable = LinearGradient(
     colors: [Color(0xFFEF5350), Color(0xFFC62828)],
@@ -29,19 +29,19 @@ class PosColors {
     end: Alignment.bottomRight,
   );
   static const brand = LinearGradient(
-    colors: [Color(0xFF6F4E37), Color(0xFF4E342E)],
+    colors: [Color(0xFF163A96), Color(0xFF0F2C78)],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
 
   /// Màu nhận diện cho từng nhóm món (theo thứ tự).
   static const accents = [
-    Color(0xFF8D6E63),
+    Color(0xFF4A6BB5),
     Color(0xFF8E24AA),
     Color(0xFF43A047),
     Color(0xFFF4511E),
-    Color(0xFFC8642B),
-    Color(0xFF6D4C41),
+    Color(0xFF1E8A3A),
+    Color(0xFF2F4A8A),
     Color(0xFF3949AB),
     Color(0xFFD81B60),
   ];
@@ -199,13 +199,13 @@ class PosOrderLayout extends StatelessWidget {
       PosButton(
         icon: Icons.percent,
         label: 'Giảm giá',
-        color: const Color(0xFF6D4C41),
+        color: const Color(0xFF2F4A8A),
         onTap: has ? () => discountAction(context, order, extra) : null,
       ),
       PosButton(
         icon: Icons.swap_horiz,
         label: 'Chuyển bàn',
-        color: const Color(0xFF6D4C41),
+        color: const Color(0xFF2F4A8A),
         onTap: order.tableLabel?.startsWith('Bàn') ?? false
             ? () => moveTableAction(context, order)
             : null,
@@ -213,7 +213,7 @@ class PosOrderLayout extends StatelessWidget {
       PosButton(
         icon: Icons.call_merge,
         label: 'Gộp bàn',
-        color: const Color(0xFF6D4C41),
+        color: const Color(0xFF2F4A8A),
         onTap: () => mergeTableAction(context, order),
       ),
       PosButton(
@@ -237,7 +237,7 @@ class PosOrderLayout extends StatelessWidget {
       PosButton(
         icon: Icons.home,
         label: 'Trang chính',
-        color: const Color(0xFF6F4E37),
+        color: const Color(0xFF163A96),
         onTap: () => Navigator.popUntil(context, (r) => r.isFirst),
       ),
     ];
@@ -623,7 +623,7 @@ class PosBill extends StatelessWidget {
   }
 
   Widget _qtyBtn(IconData icon, VoidCallback onTap) => Material(
-    color: const Color(0xFFF3E7DA),
+    color: const Color(0xFFE6ECF8),
     borderRadius: BorderRadius.circular(10),
     child: InkWell(
       borderRadius: BorderRadius.circular(10),

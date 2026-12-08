@@ -1,19 +1,19 @@
 import 'package:flutter/material.dart';
 
-/// Bảng màu theo logo Coffee Yến Lan: nâu cà phê, kem, cam đất.
+/// Bảng màu theo logo Coffee Yến Lan: xanh dương đậm, xanh lá, nền kem.
 class AppColors {
-  static const primary = Color(0xFF6F4E37); // nâu cà phê
-  static const secondary = Color(0xFFC8642B); // cam đất
+  static const primary = Color(0xFF163A96); // xanh dương như con chim trong logo
+  static const secondary = Color(0xFF1E8A3A); // xanh lá như chữ Yến Lan
   static const tableBusy = Color(
     0xFFE04848,
   ); // đỏ = bàn có khách (giống máy cũ)
-  static const tableFree = Color(0xFFF6EBDD);
+  static const tableFree = Color(0xFFE9EEF8);
   static const warning = Color(0xFFFB8C00);
   static const danger = Color(0xFFE53935);
   static const success = Color(0xFF43A047);
 
   static const headerGradient = LinearGradient(
-    colors: [Color(0xFF6F4E37), Color(0xFFC8642B)],
+    colors: [Color(0xFF163A96), Color(0xFF1E8A3A)],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );

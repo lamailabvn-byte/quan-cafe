@@ -66,7 +66,7 @@ class TodayScreen extends StatelessWidget {
                       'Chuyển khoản',
                       formatMoney((r?.transfer ?? 0) + (r?.other ?? 0)),
                       Icons.qr_code_2,
-                      const Color(0xFF6F4E37),
+                      const Color(0xFF163A96),
                     ),
                     _stat(
                       'Số đơn đã thu',
@@ -90,7 +90,7 @@ class TodayScreen extends StatelessWidget {
                       'Đang chờ thu',
                       formatMoney(waiting),
                       Icons.hourglass_bottom,
-                      const Color(0xFFC8642B),
+                      const Color(0xFF1E8A3A),
                     ),
                   ],
                 ),
@@ -106,7 +106,7 @@ class TodayScreen extends StatelessWidget {
     padding: const EdgeInsets.all(20),
     decoration: BoxDecoration(
       gradient: const LinearGradient(
-        colors: [Color(0xFF4E342E), Color(0xFF6F4E37)],
+        colors: [Color(0xFF0F2C78), Color(0xFF163A96)],
       ),
       borderRadius: BorderRadius.circular(18),
     ),
@@ -173,7 +173,7 @@ class TodayScreen extends StatelessWidget {
                         style: const TextStyle(
                           fontSize: 20,
                           fontWeight: FontWeight.w800,
-                          color: Color(0xFF3B2A20),
+                          color: Color(0xFF1E2A44),
                         ),
                       ),
                     ),

@@ -1,3 +1,4 @@
+import '../config.dart';
 import 'package:flutter/material.dart';
 
 import 'credential_login.dart';
@@ -35,7 +36,7 @@ class AccountScreen extends StatelessWidget {
                   const AppLogo(size: 120),
                   const SizedBox(height: 8),
                   const Text(
-                    'Quán Cafe',
+                    appName,
                     style: TextStyle(
                       color: Colors.white,
                       fontSize: 28,

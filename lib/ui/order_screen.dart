@@ -175,7 +175,7 @@ class _BillPanel extends StatelessWidget {
             ),
           ),
           Container(
-            color: const Color(0xFFF6EBDD),
+            color: const Color(0xFFE9EEF8),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             child: const Row(
               children: [
@@ -344,7 +344,7 @@ class _Totals extends StatelessWidget {
             style: TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.bold,
-              color: Color(0xFF3E2723),
+              color: Color(0xFF0B2260),
             ),
           ),
           const Spacer(),
@@ -795,7 +795,7 @@ class TransferQr extends StatelessWidget {
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
                   color: Colors.white,
-                  border: Border.all(color: const Color(0xFFE8DCCF)),
+                  border: Border.all(color: const Color(0xFFD9E0EE)),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: QrImageView(data: data, size: 200),

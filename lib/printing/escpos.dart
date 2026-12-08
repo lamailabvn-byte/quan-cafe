@@ -1,3 +1,4 @@
+import '../config.dart';
 import 'dart:convert';
 
 import '../data/database.dart';
@@ -106,7 +107,7 @@ class EscPos {
 
 class ShopInfo {
   const ShopInfo({
-    this.name = 'Quán Cafe',
+    this.name = appName,
     this.address = '',
     this.phone = '',
     this.footer = 'Cảm ơn quý khách, hẹn gặp lại!',
@@ -131,7 +132,7 @@ class ShopInfo {
   final bool openDrawer;
 
   static ShopInfo fromSettings(Map<String, String> s) => ShopInfo(
-    name: s['shop_name'] ?? 'Quán Cafe',
+    name: shopDisplayName(s['shop_name']),
     address: s['shop_address'] ?? '',
     phone: s['shop_phone'] ?? '',
     footer: s['receipt_footer'] ?? 'Cảm ơn quý khách, hẹn gặp lại!',

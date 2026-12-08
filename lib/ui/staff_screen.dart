@@ -51,7 +51,7 @@ class StaffScreen extends StatelessWidget {
 const _roleColors = {
   'admin': Color(0xFFC62828),
   'owner': Color(0xFFF9A825),
-  'staff': Color(0xFF6F4E37),
+  'staff': Color(0xFF163A96),
 };
 
 String _initials(String name) {

@@ -56,7 +56,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       printers = await _ps.listPrinters();
     } catch (_) {}
     setState(() {
-      _name.text = s['shop_name'] ?? 'Quán Cafe';
+      _name.text = shopDisplayName(s['shop_name']);
       _address.text = s['shop_address'] ?? '';
       _phone.text = s['shop_phone'] ?? '';
       _footer.text = s['receipt_footer'] ?? 'Cảm ơn quý khách, hẹn gặp lại!';
@@ -527,7 +527,7 @@ class _SyncSectionState extends State<_SyncSection> {
                       await context.read<AppDatabase>().getSetting(
                         'shop_name',
                       ) ??
-                      'Quán Cafe';
+                      appName;
                   final err = await sync.connect(
                     _email.text,
                     _password.text,
