@@ -191,7 +191,7 @@ class _TablesScreenState extends State<TablesScreen> {
                           children: [
                             const CircleAvatar(
                               radius: 18,
-                              backgroundColor: Color(0xFF1E88E5),
+                              backgroundColor: Color(0xFF8D6E63),
                               child: Icon(Icons.person, color: Colors.white),
                             ),
                             const SizedBox(width: 8),
@@ -226,7 +226,7 @@ class _TablesScreenState extends State<TablesScreen> {
                             PosButton(
                               icon: Icons.home,
                               label: 'TRANG CHÍNH',
-                              color: const Color(0xFF1565C0),
+                              color: const Color(0xFF6F4E37),
                               onTap: () =>
                                   Navigator.popUntil(context, (r) => r.isFirst),
                             ),
@@ -349,7 +349,7 @@ class _TablesScreenState extends State<TablesScreen> {
                 children: [
                   Icon(
                     n == null ? Icons.takeout_dining : Icons.table_restaurant,
-                    color: busy ? Colors.white70 : const Color(0xFF90A4BE),
+                    color: busy ? Colors.white70 : const Color(0xFFA1887F),
                     size: 22,
                   ),
                   Text(
@@ -378,7 +378,7 @@ class _TablesScreenState extends State<TablesScreen> {
                   ] else
                     const Text(
                       'Trống',
-                      style: TextStyle(color: Color(0xFF90A4BE)),
+                      style: TextStyle(color: Color(0xFFA1887F)),
                     ),
                 ],
               ),
@@ -397,7 +397,7 @@ class _TablesScreenState extends State<TablesScreen> {
         style: const TextStyle(
           fontSize: 16,
           fontWeight: FontWeight.bold,
-          color: Color(0xFF0D2B52),
+          color: Color(0xFF3E2723),
         ),
       ),
     ),

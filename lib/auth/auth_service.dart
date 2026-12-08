@@ -200,6 +200,7 @@ class AuthService extends ChangeNotifier {
       Permission.manageMenu,
       Permission.manageStock,
       Permission.viewReports,
+      Permission.cashBook,
     },
     _ => const {
       Permission.sell,
@@ -238,6 +239,7 @@ enum Permission {
   manageMenu('Nhập món, sửa giá'),
   manageStock('Nhập kho'),
   viewReports('Xem doanh thu, báo cáo'),
+  cashBook('Sổ thu chi, xem lời lỗ'),
   manageStaff('Quản lý nhân sự'),
   manageSettings('Cài đặt máy in, tài khoản quán');
 

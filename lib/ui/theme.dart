@@ -1,19 +1,19 @@
 import 'package:flutter/material.dart';
 
-/// Bảng màu tông xanh của app.
+/// Bảng màu theo logo Coffee Yến Lan: nâu cà phê, kem, cam đất.
 class AppColors {
-  static const primary = Color(0xFF1565C0); // xanh dương đậm
-  static const secondary = Color(0xFF00897B); // xanh ngọc
+  static const primary = Color(0xFF6F4E37); // nâu cà phê
+  static const secondary = Color(0xFFC8642B); // cam đất
   static const tableBusy = Color(
     0xFFE04848,
   ); // đỏ = bàn có khách (giống máy cũ)
-  static const tableFree = Color(0xFFE3F2FD);
+  static const tableFree = Color(0xFFF6EBDD);
   static const warning = Color(0xFFFB8C00);
   static const danger = Color(0xFFE53935);
   static const success = Color(0xFF43A047);
 
   static const headerGradient = LinearGradient(
-    colors: [Color(0xFF1565C0), Color(0xFF00897B)],
+    colors: [Color(0xFF6F4E37), Color(0xFFC8642B)],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
@@ -24,13 +24,13 @@ ThemeData buildTheme() {
     seedColor: AppColors.primary,
     primary: AppColors.primary,
     secondary: AppColors.secondary,
-    surface: const Color(0xFFF7FAFF),
+    surface: const Color(0xFFFFFBF5),
   );
   return ThemeData(
     useMaterial3: true,
     fontFamily: 'AppRoboto',
     colorScheme: scheme,
-    scaffoldBackgroundColor: const Color(0xFFF2F6FC),
+    scaffoldBackgroundColor: const Color(0xFFFBF7F1),
     appBarTheme: const AppBarTheme(
       backgroundColor: AppColors.primary,
       foregroundColor: Colors.white,

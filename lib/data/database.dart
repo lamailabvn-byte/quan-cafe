@@ -26,13 +26,14 @@ String newId() => _uuid.v4();
     AppSettings,
     OrderExtras,
     CashClosings,
+    Expenses,
   ],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? openConnection());
 
   @override
-  int get schemaVersion => 8;
+  int get schemaVersion => 9;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -53,6 +54,13 @@ class AppDatabase extends _$AppDatabase {
         await m.addColumn(staff, staff.passwordHash);
       }
       if (from < 8) await m.createTable(cashClosings);
+      if (from < 9) {
+        await m.addColumn(products, products.priceM);
+        await m.addColumn(products, products.priceL);
+        await m.addColumn(products, products.isTopping);
+        await m.addColumn(orderItems, orderItems.variant);
+        await m.createTable(expenses);
+      }
       if (from < 7) {
         await m.addColumn(attendance, attendance.paidFrom);
         await m.addColumn(attendance, attendance.editLog);
@@ -77,6 +85,7 @@ class AppDatabase extends _$AppDatabase {
       'orders',
       'order_items',
       'cash_closings',
+      'expenses',
     ]) {
       n += await customSelect('SELECT COUNT(*) AS c FROM $t WHERE synced = 0')
           .map((r) => r.read<int>('c'))
@@ -90,6 +99,7 @@ class AppDatabase extends _$AppDatabase {
   Future<void> resetLocalShopData() => transaction(() async {
     for (final t in const [
       'cash_closings',
+      'expenses',
       'order_extras',
       'order_items',
       'orders',
@@ -239,9 +249,14 @@ class AppDatabase extends _$AppDatabase {
             ]))
           .watch();
 
-  Stream<List<Product>> watchProducts({bool onlyActive = false}) {
+  /// [forSale]: chỉ món bán (bỏ topping) để hiện trong thực đơn gọi món.
+  Stream<List<Product>> watchProducts({
+    bool onlyActive = false,
+    bool forSale = false,
+  }) {
     final q = select(products)..where((p) => p.deleted.equals(false));
     if (onlyActive) q.where((p) => p.active.equals(true));
+    if (forSale) q.where((p) => p.isTopping.equals(false));
     q.orderBy([
       (p) => OrderingTerm(expression: p.sortOrder),
       (p) => OrderingTerm(expression: p.name),
@@ -305,6 +320,9 @@ class AppDatabase extends _$AppDatabase {
     double? stockQty,
     double lowStockThreshold = 5,
     bool active = true,
+    int? priceM,
+    int? priceL,
+    bool isTopping = false,
   }) async {
     final pid = id ?? newId();
     final c = ProductsCompanion(
@@ -317,6 +335,9 @@ class AppDatabase extends _$AppDatabase {
       stockQty: stockQty == null ? const Value.absent() : Value(stockQty),
       lowStockThreshold: Value(lowStockThreshold),
       active: Value(active),
+      priceM: Value(priceM),
+      priceL: Value(priceL),
+      isTopping: Value(isTopping),
       updatedAt: Value(DateTime.now()),
       synced: const Value(false),
     );
@@ -586,6 +607,7 @@ class AppDatabase extends _$AppDatabase {
                 (i) =>
                     i.orderId.equals(orderId) &
                     i.productId.equals(p.id) &
+                    i.variant.isNull() &
                     i.deleted.equals(false),
               )
               ..limit(1))
@@ -699,6 +721,221 @@ class AppDatabase extends _$AppDatabase {
     );
   }
 
+  // ---------- Size / topping ----------
+  Future<List<Product>> toppings() =>
+      (select(products)
+            ..where(
+              (p) =>
+                  p.isTopping.equals(true) &
+                  p.active.equals(true) &
+                  p.deleted.equals(false),
+            )
+            ..orderBy([(p) => OrderingTerm(expression: p.name)]))
+          .get();
+
+  /// Tên, giá, mã biến thể của một dòng món theo size + topping.
+  static (String, int, String?) variantOf(
+    Product p, {
+    String? size,
+    List<Product> toppings = const [],
+  }) {
+    final base = switch (size) {
+      'L' => p.priceL ?? p.priceM ?? p.price,
+      'M' => p.priceM ?? p.price,
+      _ => p.price,
+    };
+    final tops = [...toppings]..sort((a, b) => a.name.compareTo(b.name));
+    final name = [
+      p.name,
+      if (size != null) ' ($size)',
+      if (tops.isNotEmpty) ' + ${tops.map((t) => t.name).join(', ')}',
+    ].join();
+    final price = base + tops.fold<int>(0, (s, t) => s + t.price);
+    final key = size == null && tops.isEmpty
+        ? null
+        : '${size ?? ''}|${tops.map((t) => t.id).join(',')}';
+    return (name, price, key);
+  }
+
+  /// Thêm món có size / topping. Cùng size + topping thì cộng dồn vào dòng cũ.
+  Future<void> addVariant(
+    String orderId,
+    Product p, {
+    String? size,
+    List<Product> toppings = const [],
+    int quantity = 1,
+  }) => transaction(() async {
+    final (name, price, key) = variantOf(p, size: size, toppings: toppings);
+    final q = select(orderItems)
+      ..where(
+        (i) =>
+            i.orderId.equals(orderId) &
+            i.productId.equals(p.id) &
+            i.deleted.equals(false),
+      );
+    q.where((i) => key == null ? i.variant.isNull() : i.variant.equals(key));
+    final item = (await q.get()).firstOrNull;
+    final now = DateTime.now();
+    if (item == null) {
+      await into(orderItems).insert(
+        OrderItemsCompanion.insert(
+          id: newId(),
+          orderId: orderId,
+          productId: p.id,
+          productName: name,
+          unitPrice: price,
+          quantity: quantity,
+          variant: Value(key),
+          updatedAt: Value(now),
+        ),
+      );
+    } else {
+      await (update(orderItems)..where((i) => i.id.equals(item.id))).write(
+        OrderItemsCompanion(
+          quantity: Value(item.quantity + quantity),
+          updatedAt: Value(now),
+          synced: const Value(false),
+        ),
+      );
+    }
+    await _recalcOrder(orderId);
+  });
+
+  /// Đổi topping của một dòng món (giữ nguyên size).
+  Future<void> setLineToppings(String itemId, List<Product> toppings) =>
+      transaction(() async {
+        final it = await (select(
+          orderItems,
+        )..where((i) => i.id.equals(itemId))).getSingle();
+        final p = await (select(
+          products,
+        )..where((t) => t.id.equals(it.productId))).getSingle();
+        final size = (it.variant ?? '').split('|').first;
+        final (name, price, key) = variantOf(
+          p,
+          size: size.isEmpty ? null : size,
+          toppings: toppings,
+        );
+        await (update(orderItems)..where((i) => i.id.equals(itemId))).write(
+          OrderItemsCompanion(
+            productName: Value(name),
+            unitPrice: Value(price),
+            variant: Value(key),
+            updatedAt: Value(DateTime.now()),
+            synced: const Value(false),
+          ),
+        );
+        await _recalcOrder(it.orderId);
+      });
+
+  /// Topping đang có trên một dòng món.
+  Future<List<Product>> lineToppings(OrderItem it) async {
+    final ids = (it.variant ?? '|').split('|').last.split(',')
+      ..removeWhere((e) => e.isEmpty);
+    if (ids.isEmpty) return [];
+    return (select(products)..where((p) => p.id.isIn(ids))).get();
+  }
+
+  /// Đổi số lượng một dòng món (0 = bỏ dòng).
+  Future<void> setLineQuantity(String itemId, int quantity) =>
+      transaction(() async {
+        final it = await (select(
+          orderItems,
+        )..where((i) => i.id.equals(itemId))).getSingle();
+        await (update(orderItems)..where((i) => i.id.equals(itemId))).write(
+          OrderItemsCompanion(
+            quantity: Value(quantity <= 0 ? it.quantity : quantity),
+            deleted: Value(quantity <= 0),
+            updatedAt: Value(DateTime.now()),
+            synced: const Value(false),
+          ),
+        );
+        await _recalcOrder(it.orderId);
+      });
+
+  // ---------- Sổ thu chi ----------
+  Future<void> addExpense({
+    required String kind,
+    required String category,
+    required int amount,
+    String? note,
+    String? staffId,
+    DateTime? at,
+  }) => into(expenses).insert(
+    ExpensesCompanion.insert(
+      id: newId(),
+      kind: kind,
+      category: category.trim(),
+      amount: amount,
+      note: Value(note == null || note.trim().isEmpty ? null : note.trim()),
+      staffId: Value(staffId),
+      at: at ?? DateTime.now(),
+    ),
+  );
+
+  Future<void> deleteExpense(String id) =>
+      (update(expenses)..where((e) => e.id.equals(id))).write(
+        ExpensesCompanion(
+          deleted: const Value(true),
+          updatedAt: Value(DateTime.now()),
+          synced: const Value(false),
+        ),
+      );
+
+  Stream<List<Expense>> watchExpenses(DateTime from, DateTime to) =>
+      (select(expenses)
+            ..where(
+              (e) =>
+                  e.deleted.equals(false) &
+                  e.at.isBiggerOrEqualValue(from) &
+                  e.at.isSmallerThanValue(to),
+            )
+            ..orderBy([(e) => OrderingTerm.desc(e.at)]))
+          .watch();
+
+  /// Lời / lỗ theo ngày (hoặc tháng): doanh thu, thu khác, chi, tiền nhập kho.
+  Future<List<ProfitRow>> profitByPeriod(
+    DateTime from,
+    DateTime to, {
+    bool monthly = false,
+  }) async {
+    DateTime k(DateTime t) =>
+        monthly ? DateTime(t.year, t.month) : DateTime(t.year, t.month, t.day);
+    final rows = <DateTime, ProfitRow>{};
+    ProfitRow r(DateTime t) => rows.putIfAbsent(k(t), () => ProfitRow(k(t)));
+    for (final c in await revenueByPeriod(from, to, monthly: monthly)) {
+      r(c.period).revenue += c.total;
+    }
+    final ex =
+        await (select(expenses)..where(
+              (e) =>
+                  e.deleted.equals(false) &
+                  e.at.isBiggerOrEqualValue(from) &
+                  e.at.isSmallerThanValue(to),
+            ))
+            .get();
+    for (final e in ex) {
+      if (e.kind == 'thu') {
+        r(e.at).otherIncome += e.amount;
+      } else {
+        r(e.at).expense += e.amount;
+      }
+    }
+    final st =
+        await (select(stockEntries)..where(
+              (e) =>
+                  e.deleted.equals(false) &
+                  e.unitCost.isBiggerThanValue(0) &
+                  e.createdAt.isBiggerOrEqualValue(from) &
+                  e.createdAt.isSmallerThanValue(to),
+            ))
+            .get();
+    for (final e in st) {
+      r(e.createdAt).stockCost += (e.unitCost * e.quantity).round();
+    }
+    return rows.values.toList()..sort((a, b) => b.period.compareTo(a.period));
+  }
+
   /// Ghi chú cho một món trong đơn (VD: ít đường, ít đá). Rỗng = bỏ ghi chú.
   Future<void> setItemNote(String itemId, String note) async {
     await (update(orderItems)..where((i) => i.id.equals(itemId))).write(
@@ -717,6 +954,7 @@ class AppDatabase extends _$AppDatabase {
                 (i) =>
                     i.orderId.equals(orderId) &
                     i.productId.equals(p.id) &
+                    i.variant.isNull() &
                     i.deleted.equals(false),
               )
               ..limit(1))
@@ -1588,6 +1826,19 @@ class CheckoutLine {
 }
 
 /// Một đơn trong lịch sử bán hàng.
+/// Một dòng báo cáo lời / lỗ.
+class ProfitRow {
+  ProfitRow(this.period);
+  final DateTime period;
+  int revenue = 0;
+  int otherIncome = 0;
+  int expense = 0;
+  int stockCost = 0;
+  int get totalIn => revenue + otherIncome;
+  int get totalOut => expense + stockCost;
+  int get profit => totalIn - totalOut;
+}
+
 /// Số liệu để chốt ca: từ lần chốt trước tới giờ.
 class ShiftCash {
   ShiftCash({

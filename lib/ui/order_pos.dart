@@ -11,12 +11,12 @@ import 'theme.dart';
 
 /// Bảng màu giao diện máy tính tiền: nền sáng, thanh nút xanh đậm, thẻ trắng.
 class PosColors {
-  static const page = Color(0xFFE8EEF6);
-  static const rail = Color(0xFF0F2744);
-  static const navy = Color(0xFF0D2B52);
-  static const ink = Color(0xFF1B2B41);
-  static const muted = Color(0xFF6B7A90);
-  static const line = Color(0xFFDCE4EF);
+  static const page = Color(0xFFF8F2EA);
+  static const rail = Color(0xFF4E342E);
+  static const navy = Color(0xFF3E2723);
+  static const ink = Color(0xFF3B2A20);
+  static const muted = Color(0xFF8D7B6E);
+  static const line = Color(0xFFEADFD3);
   static const totalRed = Color(0xFFC62828);
   static const busyTable = LinearGradient(
     colors: [Color(0xFFEF5350), Color(0xFFC62828)],
@@ -29,18 +29,18 @@ class PosColors {
     end: Alignment.bottomRight,
   );
   static const brand = LinearGradient(
-    colors: [Color(0xFF1565C0), Color(0xFF0D47A1)],
+    colors: [Color(0xFF6F4E37), Color(0xFF4E342E)],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
 
   /// Màu nhận diện cho từng nhóm món (theo thứ tự).
   static const accents = [
-    Color(0xFF1E88E5),
+    Color(0xFF8D6E63),
     Color(0xFF8E24AA),
     Color(0xFF43A047),
     Color(0xFFF4511E),
-    Color(0xFF00897B),
+    Color(0xFFC8642B),
     Color(0xFF6D4C41),
     Color(0xFF3949AB),
     Color(0xFFD81B60),
@@ -143,7 +143,6 @@ class PosOrderLayout extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final db = context.read<AppDatabase>();
     int qtyOf(String pid) => items
         .where((i) => i.productId == pid)
         .fold(0, (s, i) => s + i.quantity);
@@ -175,9 +174,7 @@ class PosOrderLayout extends StatelessWidget {
                     child: PosMenu(
                       quantityOf: qtyOf,
                       onPick: (p) async {
-                        if (await confirmLowStock(context, p, qtyOf(p.id))) {
-                          await db.addItem(order.id, p);
-                        }
+                        await pickProductAction(context, order, p, qtyOf(p.id));
                       },
                     ),
                   ),
@@ -202,13 +199,13 @@ class PosOrderLayout extends StatelessWidget {
       PosButton(
         icon: Icons.percent,
         label: 'Giảm giá',
-        color: const Color(0xFF2C4A6E),
+        color: const Color(0xFF6D4C41),
         onTap: has ? () => discountAction(context, order, extra) : null,
       ),
       PosButton(
         icon: Icons.swap_horiz,
         label: 'Chuyển bàn',
-        color: const Color(0xFF2C4A6E),
+        color: const Color(0xFF6D4C41),
         onTap: order.tableLabel?.startsWith('Bàn') ?? false
             ? () => moveTableAction(context, order)
             : null,
@@ -216,7 +213,7 @@ class PosOrderLayout extends StatelessWidget {
       PosButton(
         icon: Icons.call_merge,
         label: 'Gộp bàn',
-        color: const Color(0xFF2C4A6E),
+        color: const Color(0xFF6D4C41),
         onTap: () => mergeTableAction(context, order),
       ),
       PosButton(
@@ -240,7 +237,7 @@ class PosOrderLayout extends StatelessWidget {
       PosButton(
         icon: Icons.home,
         label: 'Trang chính',
-        color: const Color(0xFF1565C0),
+        color: const Color(0xFF6F4E37),
         onTap: () => Navigator.popUntil(context, (r) => r.isFirst),
       ),
     ];
@@ -362,7 +359,7 @@ class PosBill extends StatelessWidget {
           ),
           Container(
             decoration: const BoxDecoration(
-              color: Color(0xFFF5F8FC),
+              color: Color(0xFFFAF5EF),
               border: Border.symmetric(
                 horizontal: BorderSide(color: PosColors.line),
               ),
@@ -409,7 +406,7 @@ class PosBill extends StatelessWidget {
           Container(
             padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
             decoration: const BoxDecoration(
-              color: Color(0xFFF5F8FC),
+              color: Color(0xFFFAF5EF),
               border: Border(top: BorderSide(color: PosColors.line)),
             ),
             child: Column(
@@ -567,12 +564,7 @@ class PosBill extends StatelessWidget {
       );
 
   Widget _row(AppDatabase db, OrderItem it) {
-    Future<void> setQty(int q) async {
-      final p = await (db.select(
-        db.products,
-      )..where((t) => t.id.equals(it.productId))).getSingle();
-      await db.setItemQuantity(order.id, p, q);
-    }
+    Future<void> setQty(int q) => db.setLineQuantity(it.id, q);
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 10, 8),
@@ -631,7 +623,7 @@ class PosBill extends StatelessWidget {
   }
 
   Widget _qtyBtn(IconData icon, VoidCallback onTap) => Material(
-    color: const Color(0xFFE8F0FB),
+    color: const Color(0xFFF3E7DA),
     borderRadius: BorderRadius.circular(10),
     child: InkWell(
       borderRadius: BorderRadius.circular(10),
@@ -673,7 +665,7 @@ class _PosMenuState extends State<PosMenu> {
     return StreamBuilder<List<Category>>(
       stream: db.watchCategories(),
       builder: (context, catSnap) => StreamBuilder<List<Product>>(
-        stream: db.watchProducts(onlyActive: true),
+        stream: db.watchProducts(onlyActive: true, forSale: true),
         builder: (context, prodSnap) {
           if (!catSnap.hasData || !prodSnap.hasData) {
             return const Center(child: CircularProgressIndicator());
@@ -862,7 +854,7 @@ class _PosMenuState extends State<PosMenu> {
     required bool selected,
     required VoidCallback onTap,
   }) => Material(
-    color: selected ? accent : const Color(0xFFF2F5FA),
+    color: selected ? accent : const Color(0xFFFAF5EF),
     borderRadius: BorderRadius.circular(10),
     clipBehavior: Clip.antiAlias,
     child: InkWell(
@@ -1050,7 +1042,7 @@ class _NoteLine extends StatelessWidget {
             const SizedBox(width: 4),
             Flexible(
               child: Text(
-                has ? it.note! : 'Ghi chú',
+                has ? it.note! : 'Ghi chú / topping',
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(

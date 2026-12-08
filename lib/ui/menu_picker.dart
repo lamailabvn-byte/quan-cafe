@@ -29,7 +29,7 @@ class _MenuPickerState extends State<MenuPicker> {
     return StreamBuilder<List<Category>>(
       stream: db.watchCategories(),
       builder: (context, catSnap) => StreamBuilder<List<Product>>(
-        stream: db.watchProducts(onlyActive: true),
+        stream: db.watchProducts(onlyActive: true, forSale: true),
         builder: (context, prodSnap) {
           if (!catSnap.hasData || !prodSnap.hasData) {
             return const Center(child: CircularProgressIndicator());
@@ -150,7 +150,7 @@ class _MenuPickerState extends State<MenuPicker> {
     return Material(
       color: low
           ? const Color(0xFFFFEBEE)
-          : (inOrder > 0 ? const Color(0xFFE3F2FD) : Colors.white),
+          : (inOrder > 0 ? const Color(0xFFF6EBDD) : Colors.white),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
         side: low
@@ -180,7 +180,7 @@ class _MenuPickerState extends State<MenuPicker> {
                           fontSize: 15,
                           color: soldOut
                               ? Colors.grey
-                              : const Color(0xFF0D2B52),
+                              : const Color(0xFF3E2723),
                         ),
                       ),
                     ),

@@ -175,3 +175,27 @@ begin
 end $$;
 
 -- Bản 1.6-1.7 (Admin, phân quyền, tên đăng nhập): xem supabase/migrations/2026-12-08_v1.7_tai_khoan.sql
+-- Bản 1.10: size M/L mang về, topping, sổ thu chi.
+alter table products add column if not exists price_m bigint;
+alter table products add column if not exists price_l bigint;
+alter table products add column if not exists is_topping boolean not null default false;
+alter table order_items add column if not exists variant text;
+
+create table if not exists expenses (
+  id uuid primary key, shop_id uuid not null references shops(id),
+  kind text not null check (kind in ('chi', 'thu')),
+  category text not null, amount bigint not null, note text,
+  staff_id uuid references staff(id), at timestamptz not null,
+  updated_at timestamptz not null default now(), deleted boolean not null default false,
+  server_updated_at timestamptz not null default now()
+);
+alter table expenses enable row level security;
+drop policy if exists shop_access on expenses;
+create policy shop_access on expenses for all
+  using (is_shop_member(shop_id)) with check (is_shop_member(shop_id));
+grant select, insert, update, delete on expenses to authenticated;
+create index if not exists expenses_sync_idx on expenses (shop_id, server_updated_at);
+drop trigger if exists keep_newer on expenses;
+create trigger keep_newer before update on expenses for each row execute function keep_newer();
+drop trigger if exists stamp_insert on expenses;
+create trigger stamp_insert before insert on expenses for each row execute function stamp_server_time();

@@ -165,7 +165,7 @@ class _CloseShiftScreenState extends State<CloseShiftScreen> {
               margin: const EdgeInsets.only(bottom: 12),
               decoration: BoxDecoration(
                 color: !hasCount
-                    ? const Color(0xFFF1F4F8)
+                    ? const Color(0xFFFAF5EF)
                     : diff == 0
                     ? const Color(0xFFE8F5E9)
                     : const Color(0xFFFFEBEE),

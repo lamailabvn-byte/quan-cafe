@@ -10,6 +10,7 @@ import '../sync/sync_service.dart';
 import 'account_screen.dart';
 import '../data/database.dart';
 import 'attendance_screen.dart';
+import 'cash_book_screen.dart';
 import 'close_shift_screen.dart';
 import 'menu_screen.dart';
 import 'report_screen.dart';
@@ -84,6 +85,12 @@ class HomeScreen extends StatelessWidget {
         () => const SalesHistoryScreen(),
       ),
       (
+        Permission.cashBook,
+        Icons.account_balance_wallet,
+        'Sổ thu chi',
+        () => const CashBookScreen(),
+      ),
+      (
         Permission.viewReports,
         Icons.bar_chart,
         'Báo cáo',
@@ -98,18 +105,18 @@ class HomeScreen extends StatelessWidget {
     ].where((i) => auth.can(i.$1)).toList();
 
     const accents = [
-      Color(0xFF1565C0),
-      Color(0xFF00897B),
+      Color(0xFF6F4E37),
+      Color(0xFFC8642B),
       Color(0xFF8E24AA),
       Color(0xFFF4511E),
       Color(0xFF6D4C41),
       Color(0xFF3949AB),
-      Color(0xFF00838F),
+      Color(0xFFA1673F),
       Color(0xFF2E7D32),
       Color(0xFF546E7A),
     ];
     return Scaffold(
-      backgroundColor: const Color(0xFFE8EEF6),
+      backgroundColor: const Color(0xFFF8F2EA),
       body: Column(
         children: [
           _Header(name: auth.current!.name, onLogout: auth.logout),
@@ -174,7 +181,7 @@ class HomeScreen extends StatelessWidget {
                                   style: const TextStyle(
                                     fontWeight: FontWeight.w700,
                                     fontSize: 15,
-                                    color: Color(0xFF1B2B41),
+                                    color: Color(0xFF3B2A20),
                                   ),
                                 ),
                               ],
@@ -212,7 +219,7 @@ class _Header extends StatelessWidget {
       width: double.infinity,
       decoration: const BoxDecoration(
         gradient: LinearGradient(
-          colors: [Color(0xFF0F2744), Color(0xFF1565C0)],
+          colors: [Color(0xFF4E342E), Color(0xFF6F4E37)],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),

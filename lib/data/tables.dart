@@ -31,6 +31,13 @@ class Products extends Table with SyncColumns {
   RealColumn get lowStockThreshold => real().withDefault(const Constant(5))();
   BoolColumn get active => boolean().withDefault(const Constant(true))();
   IntColumn get sortOrder => integer().withDefault(const Constant(0))();
+
+  /// Giá mang về theo size (trống = món không có size). Uống tại chỗ dùng [price].
+  IntColumn get priceM => integer().nullable()();
+  IntColumn get priceL => integer().nullable()();
+
+  /// Topping (trân châu, thạch...): không hiện trong thực đơn, thêm vào món khác.
+  BoolColumn get isTopping => boolean().withDefault(const Constant(false))();
 }
 
 /// Phiếu nhập kho khi mua hàng về.
@@ -113,6 +120,9 @@ class OrderItems extends Table with SyncColumns {
   IntColumn get unitPrice => integer()();
   IntColumn get quantity => integer()();
   TextColumn get note => text().nullable()();
+
+  /// Size + topping của dòng món, dạng 'L|idTopping1,idTopping2' (trống = món thường).
+  TextColumn get variant => text().nullable()();
 }
 
 /// Cài đặt riêng của từng máy (tên quán in trên phiếu, máy in, khổ giấy...). Không đồng bộ.
@@ -150,4 +160,14 @@ class CashClosings extends Table with SyncColumns {
   /// Tiền rút ra nộp chủ quán; còn lại để trong két làm tiền đầu ca sau.
   IntColumn get withdrawn => integer().withDefault(const Constant(0))();
   TextColumn get note => text().nullable()();
+}
+
+/// Sổ thu chi: tiền chi ra (đá, sữa, điện nước, lương...) và thu khác ngoài bán hàng.
+class Expenses extends Table with SyncColumns {
+  TextColumn get kind => text()(); // 'chi' | 'thu'
+  TextColumn get category => text()();
+  IntColumn get amount => integer()();
+  TextColumn get note => text().nullable()();
+  TextColumn get staffId => text().nullable().references(Staff, #id)();
+  DateTimeColumn get at => dateTime()();
 }

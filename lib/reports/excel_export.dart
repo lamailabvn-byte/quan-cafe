@@ -300,4 +300,69 @@ class ExcelExport {
     }
     return Uint8List.fromList(x.encode()!);
   }
+
+  /// Sổ thu chi: lời lỗ theo ngày, theo tháng và danh sách khoản thu / chi.
+  Future<Uint8List> cashBook(DateTime from, DateTime to) async {
+    final x = _newBook('Lời lỗ theo ngày');
+    void profitSheet(String title, List<ProfitRow> rows, bool monthly) {
+      final sh = x[title];
+      sh.appendRow([_t('SỔ THU CHI'), _t(period(from, to))]);
+      sh.appendRow([]);
+      _header(sh, [
+        monthly ? 'Tháng' : 'Ngày',
+        'Doanh thu bán',
+        'Thu khác',
+        'Chi',
+        'Nhập kho',
+        'Lời / lỗ',
+      ]);
+      var tot = ProfitRow(from);
+      for (final r in rows.reversed) {
+        sh.appendRow([
+          _t(
+            monthly
+                ? '${two(r.period.month)}/${r.period.year}'
+                : fmtDate(r.period),
+          ),
+          _i(r.revenue),
+          _i(r.otherIncome),
+          _i(r.expense),
+          _i(r.stockCost),
+          _i(r.profit),
+        ]);
+        tot
+          ..revenue += r.revenue
+          ..otherIncome += r.otherIncome
+          ..expense += r.expense
+          ..stockCost += r.stockCost;
+      }
+      sh.appendRow([
+        _t('TỔNG'),
+        _i(tot.revenue),
+        _i(tot.otherIncome),
+        _i(tot.expense),
+        _i(tot.stockCost),
+        _i(tot.profit),
+      ]);
+    }
+
+    profitSheet('Lời lỗ theo ngày', await db.profitByPeriod(from, to), false);
+    profitSheet(
+      'Theo tháng',
+      await db.profitByPeriod(from, to, monthly: true),
+      true,
+    );
+    final sh = x['Các khoản thu chi'];
+    _header(sh, ['Thời gian', 'Loại', 'Khoản', 'Số tiền', 'Ghi chú']);
+    for (final e in await db.watchExpenses(from, to).first) {
+      sh.appendRow([
+        _t(_dt(e.at)),
+        _t(e.kind == 'thu' ? 'Thu' : 'Chi'),
+        _t(e.category),
+        _i(e.kind == 'thu' ? e.amount : -e.amount),
+        _t(e.note ?? ''),
+      ]);
+    }
+    return Uint8List.fromList(x.encode()!);
+  }
 }

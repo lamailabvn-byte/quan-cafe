@@ -22,6 +22,8 @@ class SyncEngine {
     'orders': {'cancel_reason', 'cancelled_by'},
     'staff': {'permissions', 'username', 'password_hash'},
     'attendance': {'paid_from', 'edit_log'},
+    'products': {'price_m', 'price_l', 'is_topping'},
+    'order_items': {'variant'},
   };
   static final _serverMissing = <String>{};
 
@@ -41,10 +43,11 @@ class SyncEngine {
     db.orders,
     db.orderItems,
     db.cashClosings,
+    db.expenses,
   ];
 
   /// Bảng mới thêm sau: server chưa chạy file nâng cấp thì tạm bỏ qua, không làm dừng đồng bộ.
-  static const optionalTables = {'cash_closings'};
+  static const optionalTables = {'cash_closings', 'expenses'};
   static final _serverMissingTables = <String>{};
 
   static bool _isMissingTable(Object e, String name) {

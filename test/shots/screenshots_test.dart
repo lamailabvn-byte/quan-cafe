@@ -18,6 +18,8 @@ import 'package:quan_cafe/ui/stock_screen.dart';
 import 'package:quan_cafe/ui/login_screen.dart';
 import 'package:quan_cafe/ui/order_screen.dart';
 import 'package:quan_cafe/ui/report_screen.dart';
+import 'package:quan_cafe/ui/cash_book_screen.dart';
+import 'package:quan_cafe/ui/order_actions.dart' show showSizeDialog;
 import 'package:quan_cafe/ui/tables_screen.dart';
 import 'package:quan_cafe/ui/theme.dart';
 
@@ -36,12 +38,36 @@ Future<void> _loadFonts() async {
   )..addFont(Future.value(bytes('MaterialIcons-Regular.otf')))).load();
 }
 
+Future<Product> p0(AppDatabase db, String id) =>
+    (db.select(db.products)..where((t) => t.id.equals(id))).getSingle();
+
+class _DialogHost extends StatefulWidget {
+  const _DialogHost(this.open);
+  final void Function(BuildContext) open;
+  @override
+  State<_DialogHost> createState() => _DialogHostState();
+}
+
+class _DialogHostState extends State<_DialogHost> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => widget.open(context));
+  }
+
+  @override
+  Widget build(BuildContext context) => const Scaffold();
+}
+
 void main() {
   final enabled = Platform.environment['SHOTS'] == '1';
   late AppDatabase db;
   late AuthService auth;
   late String order7;
   late String anId;
+  late String takeaway2;
+  late Product traSua;
+  late List<Product> tops;
 
   Future<void> seed(WidgetTester tester) async {
     await tester.runAsync(() async {
@@ -127,6 +153,46 @@ void main() {
       await table('Bàn 12', {'Cơm gà xối mỡ': 3, 'Trà tắc': 3});
       await table('Bàn 18', {'Bạc xỉu': 1});
       await table('Mang về 1', {'Cà phê muối': 2});
+      final ts = await db.saveProduct(
+        categoryId: tra,
+        name: 'Trà sữa',
+        price: 25000,
+        priceM: 28000,
+        priceL: 35000,
+      );
+      traSua = await p0(db, ts);
+      for (final (n, pr) in [
+        ('Trân châu', 5000),
+        ('Thạch', 5000),
+        ('Kem cheese', 10000),
+      ]) {
+        await db.saveProduct(
+          categoryId: tra,
+          name: n,
+          price: pr,
+          isTopping: true,
+        );
+      }
+      tops = await db.toppings();
+      takeaway2 = await db.openOrderFor('Mang về 2', an.id);
+      await db.addVariant(
+        takeaway2,
+        traSua,
+        size: 'L',
+        toppings: [tops[2], tops[1]],
+        quantity: 2,
+      );
+      await db.addVariant(takeaway2, traSua, size: 'M');
+      await db.addVariant(takeaway2, await p('Bạc xỉu'), toppings: [tops[0]]);
+      for (final (k, c, a) in [
+        ('chi', 'Đá', 60000),
+        ('chi', 'Sữa', 250000),
+        ('chi', 'Điện', 450000),
+        ('thu', 'Bán ve chai', 35000),
+      ]) {
+        await db.addExpense(kind: k, category: c, amount: a);
+      }
+      await db.addStock(productId: ids['Coca']!, quantity: 24, unitCost: 8000);
       final now = DateTime.now();
       await db.checkIn(an.id, at: now.subtract(const Duration(hours: 5)));
       await db.checkIn(binh.id, at: now.subtract(const Duration(hours: 9)));
@@ -202,6 +268,12 @@ void main() {
     'c_nhap_kho': (phone, () => const StockScreen()),
     'd_trang_chinh_dt': (phone, () => const HomeScreen()),
     'e_dang_nhap_tk': (phone, () => const AccountScreen()),
+    'f_so_thu_chi': (phone, () => const CashBookScreen()),
+    'g_mang_ve_size': (tablet, () => OrderScreen(orderId: takeaway2)),
+    'h_chon_size': (
+      phone,
+      () => _DialogHost((c) => showSizeDialog(c, traSua, tops)),
+    ),
   };
   for (final e in cases.entries) {
     testWidgets(e.key, (tester) async {

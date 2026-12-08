@@ -127,9 +127,7 @@ class OrderScreen extends StatelessWidget {
             child: MenuPicker(
               quantityOf: qtyOf,
               onPick: (p) async {
-                if (await confirmLowStock(context, p, qtyOf(p.id))) {
-                  await db.addItem(order.id, p);
-                }
+                await pickProductAction(context, order, p, qtyOf(p.id));
               },
             ),
           ),
@@ -177,7 +175,7 @@ class _BillPanel extends StatelessWidget {
             ),
           ),
           Container(
-            color: const Color(0xFFE3F2FD),
+            color: const Color(0xFFF6EBDD),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             child: const Row(
               children: [
@@ -255,12 +253,7 @@ class _BillPanel extends StatelessWidget {
   }
 
   Widget _row(BuildContext context, AppDatabase db, OrderItem it) {
-    Future<void> setQty(int q) async {
-      final p = await (db.select(
-        db.products,
-      )..where((t) => t.id.equals(it.productId))).getSingle();
-      await db.setItemQuantity(order.id, p, q);
-    }
+    Future<void> setQty(int q) => db.setLineQuantity(it.id, q);
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
@@ -341,7 +334,7 @@ class _Totals extends StatelessWidget {
       margin: const EdgeInsets.all(12),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: const Color(0xFFF2F6FC),
+        color: const Color(0xFFFBF7F1),
         borderRadius: BorderRadius.circular(12),
       ),
       child: Row(
@@ -351,7 +344,7 @@ class _Totals extends StatelessWidget {
             style: TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.bold,
-              color: Color(0xFF0D2B52),
+              color: Color(0xFF3E2723),
             ),
           ),
           const Spacer(),
@@ -802,7 +795,7 @@ class TransferQr extends StatelessWidget {
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
                   color: Colors.white,
-                  border: Border.all(color: const Color(0xFFDDE3EA)),
+                  border: Border.all(color: const Color(0xFFE8DCCF)),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: QrImageView(data: data, size: 200),
@@ -845,7 +838,7 @@ class _NoteLine extends StatelessWidget {
             const SizedBox(width: 4),
             Flexible(
               child: Text(
-                has ? it.note! : 'Ghi chú',
+                has ? it.note! : 'Ghi chú / topping',
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
