@@ -40,7 +40,7 @@ void main() {
     final owner = await auth.createStaff(
       name: 'Lâm',
       pin: '1234',
-      role: Role.owner,
+      role: Role.admin,
     );
     expect(await db.hasOwner(), isTrue);
     expect(await auth.login(owner.id, '0000'), isFalse);
@@ -102,18 +102,94 @@ void main() {
     await db.close();
   });
 
-  test('đăng nhập tài khoản quán xong vào luôn quyền chủ quán, không cần PIN', () async {
-    final db = AppDatabase(NativeDatabase.memory());
-    final auth = AuthService(db);
-    expect(await auth.loginOwnerByAccount(), isFalse);
-    await auth.createStaff(name: 'An', pin: '1111', role: Role.staff);
-    await auth.createStaff(name: 'Admin', pin: '1234', role: Role.owner);
-    expect(await auth.loginOwnerByAccount(), isTrue);
-    expect(auth.current!.name, 'Admin');
-    expect(auth.isOwner, isTrue);
-    final again = AuthService(db);
-    await again.restore();
-    expect(again.current!.name, 'Admin');
-    await db.close();
-  });
+  test(
+    'đăng nhập tài khoản quán: chủ quán cũ thành Admin, vào luôn không cần PIN',
+    () async {
+      final db = AppDatabase(NativeDatabase.memory());
+      final auth = AuthService(db);
+      expect(await auth.loginAdminByAccount(), isFalse);
+      await auth.createStaff(name: 'An', pin: '1111', role: Role.staff);
+      await auth.createStaff(name: 'Admin', pin: '1234', role: Role.owner);
+      await auth.createStaff(name: 'Chủ 2', pin: '2222', role: Role.owner);
+      expect(await auth.loginAdminByAccount(), isTrue);
+      expect(auth.current!.name, 'Admin');
+      expect(auth.current!.role, 'admin');
+      expect(auth.isAdmin, isTrue);
+      expect(auth.can(Permission.manageStaff), isTrue);
+      // Chỉ 1 người được nâng lên Admin.
+      final roles =
+          (await db.select(db.staff).get()).map((s) => s.role).toList()..sort();
+      expect(roles, ['admin', 'owner', 'staff']);
+      final again = AuthService(db);
+      await again.restore();
+      expect(again.current!.name, 'Admin');
+      await db.close();
+    },
+  );
+
+  test(
+    'phân quyền: mặc định theo vai trò, Admin chọn quyền riêng từng người',
+    () async {
+      final db = AppDatabase(NativeDatabase.memory());
+      final auth = AuthService(db);
+      final an = await auth.createStaff(
+        name: 'An',
+        pin: '1111',
+        role: Role.staff,
+      );
+      final chu = await auth.createStaff(
+        name: 'Chủ',
+        pin: '2222',
+        role: Role.owner,
+      );
+      await auth.login(an.id, '1111');
+      expect(auth.can(Permission.sell), isTrue);
+      expect(auth.can(Permission.viewReports), isFalse);
+      expect(auth.can(Permission.manageStaff), isFalse);
+      await auth.login(chu.id, '2222');
+      expect(auth.can(Permission.viewReports), isTrue);
+      expect(auth.can(Permission.manageStaff), isFalse);
+      // Admin cho An xem báo cáo, bỏ quyền hủy hóa đơn.
+      await db.updateStaff(
+        an.id,
+        name: an.name,
+        role: 'staff',
+        hourlyRate: 0,
+        active: true,
+        permissions: AuthService.encodePermissions({
+          Permission.sell,
+          Permission.viewReports,
+        }),
+      );
+      await auth.login(an.id, '1111');
+      expect(auth.can(Permission.viewReports), isTrue);
+      expect(auth.can(Permission.cancelOrder), isFalse);
+      // Trở về mặc định.
+      await db.updateStaff(
+        an.id,
+        name: an.name,
+        role: 'staff',
+        hourlyRate: 0,
+        active: true,
+        permissions: '',
+      );
+      await auth.refreshCurrent();
+      expect(auth.can(Permission.cancelOrder), isTrue);
+      expect(auth.can(Permission.viewReports), isFalse);
+      // Không đổi vai trò hay cho nghỉ Admin được.
+      final admin = await db.ensureAdmin();
+      expect(admin!.id, chu.id);
+      expect(
+        await db.updateStaff(
+          chu.id,
+          name: 'Chủ',
+          role: 'staff',
+          hourlyRate: 0,
+          active: true,
+        ),
+        isNotNull,
+      );
+      await db.close();
+    },
+  );
 }

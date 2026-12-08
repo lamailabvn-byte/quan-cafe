@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../auth/auth_service.dart';
 import '../update/update_service.dart';
+import 'blink.dart';
 import 'common.dart';
 import '../sync/sync_service.dart';
 import 'account_screen.dart';
@@ -106,7 +107,6 @@ class HomeScreen extends StatelessWidget {
           _Header(name: auth.current!.name, onLogout: auth.logout),
           UpdateCheck(db: context.read<AppDatabase>()),
           if (auth.can(Permission.manageSettings)) const _AccountBanner(),
-          if (auth.can(Permission.manageStock)) const _LowStockBanner(),
           Expanded(
             child: GridView.extent(
               maxCrossAxisExtent: 210,
@@ -122,48 +122,59 @@ class HomeScreen extends StatelessWidget {
                     shadowColor: const Color(0x22000000),
                     borderRadius: BorderRadius.circular(16),
                     clipBehavior: Clip.antiAlias,
-                    child: InkWell(
-                      onTap: () {
-                        final screen = i.$4();
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(builder: (_) => screen),
-                        );
-                      },
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Container(
-                            width: 64,
-                            height: 64,
-                            decoration: BoxDecoration(
-                              color: i.$1 == Permission.sell
-                                  ? accents[n % accents.length]
-                                  : accents[n % accents.length].withValues(
-                                      alpha: 0.12,
-                                    ),
-                              borderRadius: BorderRadius.circular(18),
-                            ),
-                            child: Icon(
-                              i.$2,
-                              size: 34,
-                              color: i.$1 == Permission.sell
-                                  ? Colors.white
-                                  : accents[n % accents.length],
+                    child: Stack(
+                      children: [
+                        Positioned.fill(
+                          child: InkWell(
+                            onTap: () {
+                              final screen = i.$4();
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(builder: (_) => screen),
+                              );
+                            },
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Container(
+                                  width: 64,
+                                  height: 64,
+                                  decoration: BoxDecoration(
+                                    color: i.$1 == Permission.sell
+                                        ? accents[n % accents.length]
+                                        : accents[n % accents.length]
+                                              .withValues(alpha: 0.12),
+                                    borderRadius: BorderRadius.circular(18),
+                                  ),
+                                  child: Icon(
+                                    i.$2,
+                                    size: 34,
+                                    color: i.$1 == Permission.sell
+                                        ? Colors.white
+                                        : accents[n % accents.length],
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                                Text(
+                                  i.$3,
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 15,
+                                    color: Color(0xFF1B2B41),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                          const SizedBox(height: 12),
-                          Text(
-                            i.$3,
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 15,
-                              color: Color(0xFF1B2B41),
-                            ),
+                        ),
+                        if (i.$1 == Permission.manageStock)
+                          const Positioned(
+                            top: 8,
+                            right: 8,
+                            child: IgnorePointer(child: _StockBadge()),
                           ),
-                        ],
-                      ),
+                      ],
                     ),
                   ),
               ],
@@ -242,9 +253,9 @@ class _Header extends StatelessWidget {
   }
 }
 
-/// Cảnh báo hết hàng ngay trên trang chính cho chủ quán.
-class _LowStockBanner extends StatelessWidget {
-  const _LowStockBanner();
+/// Số món hết/sắp hết hiện trên ô Nhập kho, nhấp nháy đỏ khi có món đã hết.
+class _StockBadge extends StatelessWidget {
+  const _StockBadge();
 
   @override
   Widget build(BuildContext context) {
@@ -253,25 +264,27 @@ class _LowStockBanner extends StatelessWidget {
       builder: (context, snap) {
         final low = snap.data ?? [];
         if (low.isEmpty) return const SizedBox.shrink();
-        return MaterialBanner(
-          backgroundColor: const Color(0xFFFFEBEE),
-          leading: const Icon(Icons.warning_amber, color: Color(0xFFC62828)),
-          content: Text(
-            'Sắp hết hàng: ${low.map((p) => '${p.name} (còn ${fmtQty(p.stockQty)})').join(', ')}',
-            style: const TextStyle(
-              color: Color(0xFFC62828),
-              fontWeight: FontWeight.w600,
+        final out = low.where((p) => p.stockQty <= 0).length;
+        return BlinkRed(
+          enabled: out > 0,
+          borderRadius: 20,
+          from: const Color(0xFFB71C1C),
+          to: const Color(0xFFFF5252),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(
+              color: out > 0 ? null : const Color(0xFFFFE0B2),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Text(
+              out > 0 ? '$out món hết' : '${low.length} sắp hết',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w800,
+                color: out > 0 ? Colors.white : const Color(0xFFE65100),
+              ),
             ),
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const StockScreen()),
-              ),
-              child: const Text('Nhập hàng'),
-            ),
-          ],
         );
       },
     );
@@ -310,7 +323,7 @@ class _AccountBanner extends StatelessWidget {
             alignment: Alignment.centerRight,
             child: TextButton.icon(
               icon: const Icon(Icons.cloud_upload_outlined),
-              label: const Text('Tạo / đăng nhập tài khoản'),
+              label: const Text('Đăng nhập tài khoản quán'),
               onPressed: () => Navigator.push(
                 context,
                 MaterialPageRoute(

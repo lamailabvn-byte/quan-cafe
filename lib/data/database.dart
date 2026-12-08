@@ -31,7 +31,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? openConnection());
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -46,6 +46,7 @@ class AppDatabase extends _$AppDatabase {
         await m.addColumn(orders, orders.cancelReason);
         await m.addColumn(orders, orders.cancelledBy);
       }
+      if (from < 5) await m.addColumn(staff, staff.permissions);
     },
     beforeOpen: (details) async {
       await customStatement('PRAGMA foreign_keys = ON');
@@ -148,7 +149,9 @@ class AppDatabase extends _$AppDatabase {
   // ---------- Nhân viên ----------
   Future<bool> hasOwner() async {
     final q = select(staff)
-      ..where((s) => s.role.equals('owner') & s.deleted.equals(false))
+      ..where(
+        (s) => s.role.isIn(const ['owner', 'admin']) & s.deleted.equals(false),
+      )
       ..limit(1);
     return (await q.getSingleOrNull()) != null;
   }
@@ -866,7 +869,8 @@ WHERE track_stock = 1
             ]))
           .watch();
 
-  /// Sửa thông tin nhân viên. Trả về lỗi nếu thao tác làm quán không còn chủ quán nào.
+  /// Sửa thông tin nhân viên. Trả về lỗi nếu thao tác làm quán không còn người quản lý nào.
+  /// [permissions]: null = giữ nguyên, '' = theo vai trò, còn lại = danh sách quyền riêng.
   Future<String?> updateStaff(
     String id, {
     required String name,
@@ -875,19 +879,27 @@ WHERE track_stock = 1
     required int hourlyRate,
     required bool active,
     String? newPinHash,
+    String? permissions,
   }) async {
-    if (role != 'owner' || !active) {
-      final owners =
+    final cur = await (select(
+      staff,
+    )..where((s) => s.id.equals(id))).getSingleOrNull();
+    if (cur?.role == 'admin' && (role != 'admin' || !active)) {
+      return 'Không thể đổi vai trò hoặc cho nghỉ tài khoản Admin';
+    }
+    if ((role != 'owner' && role != 'admin') || !active) {
+      final managers =
           await (select(staff)..where(
                 (s) =>
-                    s.role.equals('owner') &
+                    s.role.isIn(const ['owner', 'admin']) &
                     s.active.equals(true) &
                     s.deleted.equals(false) &
                     s.id.equals(id).not(),
               ))
               .get();
-      if (owners.isEmpty)
-        return 'Quán phải còn ít nhất một chủ quán đang hoạt động';
+      if (managers.isEmpty) {
+        return 'Quán phải còn ít nhất một Admin hoặc chủ quán đang hoạt động';
+      }
     }
     await (update(staff)..where((s) => s.id.equals(id))).write(
       StaffCompanion(
@@ -897,11 +909,40 @@ WHERE track_stock = 1
         hourlyRate: Value(hourlyRate),
         active: Value(active),
         pinHash: newPinHash == null ? const Value.absent() : Value(newPinHash),
+        permissions: permissions == null
+            ? const Value.absent()
+            : Value(permissions.isEmpty ? null : permissions),
         updatedAt: Value(DateTime.now()),
         synced: const Value(false),
       ),
     );
     return null;
+  }
+
+  /// Tài khoản quán (email) là Admin. Bản cũ chưa có Admin: nâng chủ quán tạo đầu tiên lên Admin.
+  Future<StaffData?> ensureAdmin() async {
+    final admin =
+        await (select(staff)
+              ..where((s) => s.role.equals('admin') & s.deleted.equals(false))
+              ..limit(1))
+            .getSingleOrNull();
+    if (admin != null) return admin;
+    final rows = await customSelect(
+      "SELECT id FROM staff WHERE role = 'owner' AND deleted = 0 "
+      'ORDER BY active DESC, rowid LIMIT 1',
+      readsFrom: {staff},
+    ).get();
+    if (rows.isEmpty) return null;
+    final id = rows.first.read<String>('id');
+    await (update(staff)..where((s) => s.id.equals(id))).write(
+      StaffCompanion(
+        role: const Value('admin'),
+        active: const Value(true),
+        updatedAt: Value(DateTime.now()),
+        synced: const Value(false),
+      ),
+    );
+    return (select(staff)..where((s) => s.id.equals(id))).getSingle();
   }
 
   // ---------- Ca làm việc ----------

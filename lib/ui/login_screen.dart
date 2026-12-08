@@ -138,7 +138,7 @@ class _LoginScreenState extends State<LoginScreen>
     );
   }
 
-  /// Tài khoản quán (email) đang dùng trên máy + nút đổi tài khoản / đăng ký mới.
+  /// Tài khoản quán (email) đang dùng trên máy + nút đổi tài khoản.
   Widget _shopAccount() {
     final sync = context.watch<SyncService>();
     if (!sync.configured) return const SizedBox.shrink();
@@ -165,7 +165,7 @@ class _LoginScreenState extends State<LoginScreen>
           label: Text(
             email != null
                 ? 'Đăng xuất / đổi tài khoản quán'
-                : 'Đăng nhập / đăng ký tài khoản quán',
+                : 'Đăng nhập tài khoản quán',
           ),
           onPressed: () => _switchAccount(sync, email != null),
         ),
@@ -175,7 +175,7 @@ class _LoginScreenState extends State<LoginScreen>
 
   Future<void> _switchAccount(SyncService sync, bool connected) async {
     if (!connected) {
-      // Chưa có tài khoản: đăng ký / đăng nhập, dữ liệu trên máy được đưa lên tài khoản đó.
+      // Chưa có tài khoản: đăng nhập, dữ liệu trên máy được đưa lên tài khoản đó.
       await Navigator.push(
         context,
         MaterialPageRoute(
@@ -199,7 +199,7 @@ class _LoginScreenState extends State<LoginScreen>
         content: Text(
           connected
               ? 'Dữ liệu quán đã lưu trên server, đăng nhập lại là có lại. '
-                    'Máy này sẽ xóa dữ liệu quán hiện tại rồi về màn Đăng nhập / Đăng ký.'
+                    'Máy này sẽ xóa dữ liệu quán hiện tại rồi về màn Đăng nhập.'
                     '${pending > 0 ? '\n\nCòn $pending thay đổi chưa đồng bộ, app sẽ thử đẩy lên trước. Nếu đang mất mạng, các thay đổi này sẽ mất.' : ''}'
               : 'Máy này đang dùng không có tài khoản: dữ liệu chỉ nằm trên máy. '
                     'Đăng nhập tài khoản quán khác sẽ XÓA dữ liệu hiện tại trên máy.',
@@ -320,15 +320,19 @@ class _LoginScreenState extends State<LoginScreen>
                                 ),
                               ),
                             ),
-                            if (s.role == 'owner')
-                              const Positioned(
+                            if (s.role != 'staff')
+                              Positioned(
                                 right: -2,
                                 bottom: -2,
                                 child: CircleAvatar(
                                   radius: 11,
-                                  backgroundColor: Color(0xFFFFC107),
+                                  backgroundColor: s.role == 'admin'
+                                      ? const Color(0xFFD32F2F)
+                                      : const Color(0xFFFFC107),
                                   child: Icon(
-                                    Icons.star,
+                                    s.role == 'admin'
+                                        ? Icons.shield
+                                        : Icons.star,
                                     size: 14,
                                     color: Colors.white,
                                   ),
@@ -347,7 +351,7 @@ class _LoginScreenState extends State<LoginScreen>
                           ),
                         ),
                         Text(
-                          s.role == 'owner' ? 'Chủ quán' : 'Nhân viên',
+                          s.role == 'admin' ? 'Admin' : roleLabel(s.role),
                           style: TextStyle(
                             fontSize: 12,
                             color: Colors.grey.shade600,

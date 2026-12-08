@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 
@@ -50,18 +50,80 @@ class StockAlert {
   Future<void> test() =>
       _say(['Thử loa cảnh báo. Cà phê sữa sắp hết hàng, còn 3 ly']);
 
+  /// Máy có giọng đọc tiếng Việt không (null = chưa kiểm tra được).
+  bool? hasVietnamese;
+
+  /// Tốc độ đọc chậm hơn bình thường cho dễ nghe trong quán ồn.
+  /// Android: plugin nhân đôi số này (0.38 -> 0.76 lần tốc độ thường). Web: 1.0 là thường.
+  static double get slowRate => kIsWeb ? 0.75 : 0.38;
+
+  Future<void> _prepare(FlutterTts tts) async {
+    if (_ttsReady) return;
+    _ttsReady = true;
+    try {
+      // Nhiều máy (VD Samsung) dùng bộ đọc mặc định không có tiếng Việt:
+      // nếu vậy chuyển sang bộ đọc Google (thường có sẵn tiếng Việt).
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+        if (await tts.isLanguageAvailable('vi-VN') != true) {
+          final engines = (await tts.getEngines as List?) ?? const [];
+          if (engines.contains('com.google.android.tts')) {
+            await tts.setEngine('com.google.android.tts');
+          }
+        }
+      }
+      // Trình duyệt tải danh sách giọng chậm: chờ tối đa ~3 giây.
+      var voices = const <dynamic>[];
+      for (var i = 0; i < 15; i++) {
+        voices = (await tts.getVoices as List?) ?? const [];
+        if (voices.isNotEmpty) break;
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+      }
+      Map? vi;
+      for (final v in voices) {
+        if (v is Map &&
+            '${v['locale']}'
+                .toLowerCase()
+                .replaceAll('_', '-')
+                .startsWith('vi')) {
+          vi = v;
+          // Ưu tiên giọng máy có sẵn (không cần mạng).
+          if (v['network_required'] != '1') break;
+        }
+      }
+      await tts.setLanguage('vi-VN');
+      if (vi != null) {
+        await tts.setVoice({
+          'name': '${vi['name']}',
+          'locale': '${vi['locale']}',
+        });
+      }
+      hasVietnamese =
+          vi != null || await tts.isLanguageAvailable('vi-VN') == true;
+      await tts.setSpeechRate(slowRate);
+      await tts.setPitch(1.0);
+      await tts.setVolume(1.0);
+      await tts.awaitSpeakCompletion(true);
+    } catch (e) {
+      debugPrint('Không chuẩn bị được giọng đọc: $e');
+    }
+  }
+
+  /// Kiểm tra máy có giọng tiếng Việt (cho màn Cài đặt).
+  Future<bool?> checkVietnamese() async {
+    try {
+      await _prepare(_tts ??= FlutterTts());
+    } catch (_) {}
+    return hasVietnamese;
+  }
+
   Future<void> _say(List<String> lines) async {
     try {
       await SystemSound.play(SystemSoundType.alert);
       final tts = _tts ??= FlutterTts();
-      if (!_ttsReady) {
-        await tts.setLanguage('vi-VN');
-        await tts.setSpeechRate(0.5);
-        await tts.awaitSpeakCompletion(true);
-        _ttsReady = true;
-      }
+      await _prepare(tts);
       for (final l in lines) {
-        await tts.speak(l);
+        await tts.speak('Chú ý. $l.');
+        await Future<void>.delayed(const Duration(milliseconds: 700));
       }
     } catch (e) {
       debugPrint('Không phát được cảnh báo: $e');

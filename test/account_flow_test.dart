@@ -29,37 +29,24 @@ Widget app(AppDatabase db, AuthService auth, SyncService sync) => MultiProvider(
 );
 
 void main() {
-  testWidgets(
-    'máy mới: hiện đăng ký/đăng nhập, bấm dùng thử thì sang tạo chủ quán',
-    (tester) async {
-      await tester.binding.setSurfaceSize(const Size(390, 844));
-      final db = AppDatabase(NativeDatabase.memory());
-      final sync = SyncService(db);
-      await tester.pumpWidget(app(db, AuthService(db), sync));
-      await settle(tester);
-      expect(find.byType(AccountScreen), findsOneWidget);
+  testWidgets('máy mới: chỉ có Đăng nhập tài khoản quán, không có Đăng ký', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    final db = AppDatabase(NativeDatabase.memory());
+    final sync = SyncService(db);
+    await tester.pumpWidget(app(db, AuthService(db), sync));
+    await settle(tester);
+    expect(find.byType(AccountScreen), findsOneWidget);
+    expect(find.text('Đăng ký mới'), findsNothing);
+    expect(find.textContaining('Dùng thử'), findsNothing);
+    expect(find.text('Đăng nhập tài khoản quán'), findsOneWidget);
 
-      await tester.tap(find.text('Đăng ký mới'));
-      await tester.pump();
-      expect(find.text('Tên quán'), findsOneWidget);
-      expect(find.text('Nhập lại mật khẩu'), findsOneWidget);
-
-      // Bấm tạo tài khoản khi chưa nhập gì -> báo lỗi tại chỗ, không gọi mạng.
-      await tester.tap(find.text('Tạo tài khoản'));
-      await tester.pump();
-      expect(find.text('Nhập tên quán'), findsOneWidget);
-      expect(find.text('Email không hợp lệ'), findsOneWidget);
-
-      await tester.ensureVisible(find.textContaining('Dùng thử'));
-      await tester.tap(find.textContaining('Dùng thử'));
-      await settle(tester);
-      expect(find.byType(SetupOwnerScreen), findsOneWidget);
-      expect(
-        await tester.runAsync(() => db.getSetting('account_mode')),
-        'offline',
-      );
-    },
-  );
+    // Bấm đăng nhập khi chưa nhập gì -> báo lỗi tại chỗ, không gọi mạng.
+    await tester.tap(find.widgetWithText(FilledButton, 'Đăng nhập'));
+    await tester.pump();
+    expect(find.text('Email không hợp lệ'), findsOneWidget);
+  });
 
   testWidgets('đã có chủ quán trên máy: vào thẳng màn hình nhập PIN', (
     tester,

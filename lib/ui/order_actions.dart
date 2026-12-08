@@ -12,15 +12,32 @@ import 'theme.dart';
 /// Các thao tác trong màn hình gọi món (dùng chung cho máy tính tiền và điện thoại):
 /// hủy hóa đơn, giảm giá, chuyển bàn, gộp bàn, in tạm tính, số khách, khách hàng.
 
+/// Báo người đang dùng không có quyền làm thao tác này (Admin cấp quyền trong mục Nhân viên).
+void noPermission(BuildContext context, String what) {
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(
+      backgroundColor: AppColors.danger,
+      content: Text(
+        'Bạn không có quyền $what. Nhờ Admin cấp quyền trong mục Nhân viên.',
+      ),
+    ),
+  );
+}
+
 Future<void> cancelOrderAction(
   BuildContext context,
   Order order,
   List<OrderItem> items,
 ) async {
   final db = context.read<AppDatabase>();
-  final staffId = context.read<AuthService>().current?.id;
+  final auth = context.read<AuthService>();
+  final staffId = auth.current?.id;
   final nav = Navigator.of(context);
   String? reason;
+  if (items.isNotEmpty && !auth.can(Permission.cancelOrder)) {
+    noPermission(context, 'hủy hóa đơn');
+    return;
+  }
   if (items.isNotEmpty) {
     reason = await showDialog<String>(
       context: context,
@@ -239,6 +256,10 @@ Future<void> discountAction(
   OrderExtra? extra,
 ) async {
   final db = context.read<AppDatabase>();
+  if (!context.read<AuthService>().can(Permission.discount)) {
+    noPermission(context, 'giảm giá');
+    return;
+  }
   final result = await showDialog<(int, int)>(
     context: context,
     builder: (_) => _DiscountDialog(

@@ -13,6 +13,8 @@ import 'package:quan_cafe/ui/account_screen.dart';
 import 'package:quan_cafe/ui/sales_history_screen.dart';
 import 'package:quan_cafe/ui/attendance_screen.dart';
 import 'package:quan_cafe/ui/home_screen.dart';
+import 'package:quan_cafe/ui/staff_screen.dart';
+import 'package:quan_cafe/ui/stock_screen.dart';
 import 'package:quan_cafe/ui/login_screen.dart';
 import 'package:quan_cafe/ui/order_screen.dart';
 import 'package:quan_cafe/ui/report_screen.dart';
@@ -39,6 +41,7 @@ void main() {
   late AppDatabase db;
   late AuthService auth;
   late String order7;
+  late String anId;
 
   Future<void> seed(WidgetTester tester) async {
     await tester.runAsync(() async {
@@ -48,7 +51,7 @@ void main() {
       final owner = await auth.createStaff(
         name: 'Lâm',
         pin: '1234',
-        role: Role.owner,
+        role: Role.admin,
         hourlyRate: 0,
       );
       final an = await auth.createStaff(
@@ -57,6 +60,8 @@ void main() {
         role: Role.staff,
         hourlyRate: 25000,
       );
+      anId = an.id;
+      await auth.createStaff(name: 'Chị Yến', pin: '3333', role: Role.owner);
       final binh = await auth.createStaff(
         name: 'Bình',
         pin: '2222',
@@ -76,6 +81,7 @@ void main() {
         (tra, 'Trà tắc', 15000, false, 0.0),
         (roots[0].id, 'Coca', 15000, true, 4.0),
         (roots[0].id, 'Sting', 15000, true, 24.0),
+        (roots[0].id, 'Sữa tươi', 15000, true, 0.0),
         (roots[1].id, 'Cơm gà xối mỡ', 45000, false, 0.0),
         (roots[2].id, 'Hướng dương', 15000, true, 30.0),
       ]) {
@@ -184,6 +190,11 @@ void main() {
     '7_dang_ky_tai_khoan': (phone, () => const AccountScreen()),
     '8_lich_su_ban': (tablet, () => const SalesHistoryScreen()),
     '9_lich_su_ban_dien_thoai': (phone, () => const SalesHistoryScreen()),
+    'a_nhan_su': (phone, () => const StaffScreen()),
+    'b_ho_so_nhan_vien': (phone, () => StaffDetailScreen(staffId: anId)),
+    'c_nhap_kho': (phone, () => const StockScreen()),
+    'd_trang_chinh_dt': (phone, () => const HomeScreen()),
+    'e_dang_nhap_tk': (phone, () => const AccountScreen()),
   };
   for (final e in cases.entries) {
     testWidgets(e.key, (tester) async {

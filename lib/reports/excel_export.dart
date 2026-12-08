@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:excel/excel.dart';
 
+import '../auth/auth_service.dart' show roleLabel;
 import '../data/database.dart';
 import '../printing/escpos.dart' show paymentLabels;
 import '../ui/common.dart';
@@ -217,7 +218,7 @@ class ExcelExport {
       if (h == null && sl == null && !st.active) continue;
       s1.appendRow([
         _t(st.name),
-        _t(st.role == 'owner' ? 'Chủ quán' : 'Nhân viên'),
+        _t(roleLabel(st.role)),
         _i(h?.sessions ?? 0),
         _d(h?.hours ?? 0),
         _i(st.hourlyRate),

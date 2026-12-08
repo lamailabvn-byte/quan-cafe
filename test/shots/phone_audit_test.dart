@@ -209,10 +209,6 @@ void main() {
 
   final cases =
       <String, (Widget Function(), Future<void> Function(WidgetTester)?)>{
-        'dang_ky': (
-          () => const AccountScreen(),
-          (t) => tapText(t, 'Đăng ký mới'),
-        ),
         'dang_nhap_tk': (() => const AccountScreen(), null),
         'tao_chu_quan': (() => const SetupOwnerScreen(), null),
         'chon_nguoi_pin': (() => const LoginScreen(), null),

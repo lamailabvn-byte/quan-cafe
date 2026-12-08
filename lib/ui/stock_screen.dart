@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../auth/auth_service.dart';
 import '../data/database.dart';
 import '../printing/money.dart';
+import 'blink.dart';
 import 'common.dart';
 
 /// Nhập kho: danh sách sắp hết + lịch sử nhập hàng.
@@ -19,10 +20,32 @@ class StockScreen extends StatelessWidget {
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Nhập kho'),
-          bottom: const TabBar(
+          bottom: TabBar(
             tabs: [
-              Tab(text: 'Sắp hết hàng'),
-              Tab(text: 'Lịch sử nhập'),
+              Tab(
+                child: StreamBuilder<List<Product>>(
+                  stream: db.watchLowStock(),
+                  builder: (context, snap) {
+                    final n = snap.data?.length ?? 0;
+                    return Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Flexible(
+                          child: Text(
+                            'Hết hàng',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        if (n > 0) ...[
+                          const SizedBox(width: 6),
+                          Badge(label: Text('$n')),
+                        ],
+                      ],
+                    );
+                  },
+                ),
+              ),
+              const Tab(text: 'Lịch sử nhập'),
             ],
           ),
         ),
@@ -42,23 +65,78 @@ class StockScreen extends StatelessWidget {
                     child: Text('Không có món nào sắp hết 👍'),
                   );
                 }
+                final out = list.where((p) => p.stockQty <= 0).length;
                 return ListView(
-                  padding: const EdgeInsets.only(bottom: 96),
+                  padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
                   children: [
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      margin: const EdgeInsets.only(bottom: 8),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFFEBEE),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.warning_amber,
+                            color: Color(0xFFC62828),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              [
+                                if (out > 0) '$out món ĐÃ HẾT',
+                                if (list.length - out > 0)
+                                  '${list.length - out} món sắp hết',
+                              ].join(' · '),
+                              style: const TextStyle(
+                                color: Color(0xFFC62828),
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                     for (final p in list)
-                      ListTile(
-                        leading: Icon(
-                          Icons.warning_amber,
-                          color: p.stockQty <= 0 ? Colors.red : Colors.orange,
-                        ),
-                        title: Text(p.name),
-                        subtitle: Text(
-                          'Còn ${fmtQty(p.stockQty)} ${p.unit} (cảnh báo khi ≤ ${fmtQty(p.lowStockThreshold)})',
-                        ),
-                        trailing: FilledButton.tonal(
-                          onPressed: () =>
-                              showStockEntryDialog(context, product: p),
-                          child: const Text('Nhập'),
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: BlinkRed(
+                          enabled: p.stockQty <= 0,
+                          child: ListTile(
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            tileColor: p.stockQty <= 0
+                                ? null
+                                : const Color(0xFFFFF3E0),
+                            leading: Icon(
+                              p.stockQty <= 0
+                                  ? Icons.error
+                                  : Icons.warning_amber,
+                              color: p.stockQty <= 0
+                                  ? const Color(0xFFB71C1C)
+                                  : Colors.orange,
+                            ),
+                            title: Text(
+                              p.stockQty <= 0 ? '${p.name} - HẾT HÀNG' : p.name,
+                              style: TextStyle(
+                                fontWeight: FontWeight.w700,
+                                color: p.stockQty <= 0
+                                    ? const Color(0xFFB71C1C)
+                                    : null,
+                              ),
+                            ),
+                            subtitle: Text(
+                              'Còn ${fmtQty(p.stockQty)} ${p.unit} (cảnh báo khi ≤ ${fmtQty(p.lowStockThreshold)})',
+                            ),
+                            trailing: FilledButton.tonal(
+                              onPressed: () =>
+                                  showStockEntryDialog(context, product: p),
+                              child: const Text('Nhập'),
+                            ),
+                          ),
                         ),
                       ),
                   ],

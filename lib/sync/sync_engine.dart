@@ -20,8 +20,13 @@ class SyncEngine {
   /// thì đẩy lên không kèm các cột này để đồng bộ không bị dừng.
   static const optionalColumns = {
     'orders': {'cancel_reason', 'cancelled_by'},
+    'staff': {'permissions'},
   };
   static final _serverMissing = <String>{};
+
+  /// Server chưa chạy file nâng cấp Admin (ràng buộc role chỉ cho owner/staff):
+  /// tạm giữ tài khoản Admin trên máy, các dòng khác vẫn đồng bộ bình thường.
+  static bool _serverNoAdmin = false;
 
   /// Thứ tự bảng theo khóa ngoại: bảng cha trước.
   List<TableInfo<Table, dynamic>> get tables => [
@@ -86,37 +91,60 @@ DELETE FROM shifts WHERE synced = 0
     if (name == 'categories') data = _parentsFirst(data);
     final payload = [for (final r in data) _toRemote(t, r)];
     final optional = optionalColumns[name] ?? const <String>{};
+    bool held(Map<String, dynamic> r) =>
+        name == 'staff' && _serverNoAdmin && r['role'] == 'admin';
+    final heldIds = <Object?>{};
     for (var i = 0; i < payload.length; i += pageSize) {
       final page = payload.sublist(i, (i + pageSize).clamp(0, payload.length));
       List<Map<String, dynamic>> strip() => [
         for (final r in page)
-          {
-            for (final e in r.entries)
-              if (!_serverMissing.contains('$name.${e.key}')) e.key: e.value,
-          },
+          if (!held(r))
+            {
+              for (final e in r.entries)
+                if (!_serverMissing.contains('$name.${e.key}')) e.key: e.value,
+            },
       ];
-      try {
-        await remote.upsert(name, strip());
-      } catch (e) {
-        final msg = e.toString();
-        final missing = optional.where(
-          (c) => msg.contains(c) && !_serverMissing.contains('$name.$c'),
-        );
-        if (missing.isEmpty) rethrow;
-        _serverMissing.addAll(optional.map((c) => '$name.$c'));
-        await remote.upsert(name, strip());
+      for (var attempt = 0; ; attempt++) {
+        try {
+          final out = strip();
+          if (out.isNotEmpty) await remote.upsert(name, out);
+          break;
+        } catch (e) {
+          final msg = e.toString();
+          if (attempt >= 2) rethrow;
+          final missing = optional.where(
+            (c) => msg.contains(c) && !_serverMissing.contains('$name.$c'),
+          );
+          if (missing.isNotEmpty) {
+            _serverMissing.addAll(optional.map((c) => '$name.$c'));
+            continue;
+          }
+          if (name == 'staff' &&
+              !_serverNoAdmin &&
+              msg.contains('role') &&
+              msg.contains('check')) {
+            _serverNoAdmin = true;
+            continue;
+          }
+          rethrow;
+        }
       }
+      heldIds.addAll([
+        for (final r in page)
+          if (held(r)) r['id'],
+      ]);
     }
     // Chỉ đánh dấu đã đồng bộ nếu dòng không bị sửa trong lúc đang đẩy.
     await db.batch((b) {
       for (final r in data) {
+        if (heldIds.contains(r['id'])) continue;
         b.customStatement(
           'UPDATE $name SET synced = 1 WHERE id = ? AND updated_at = ?',
           [r['id'], r['updated_at']],
         );
       }
     });
-    return data.length;
+    return data.length - heldIds.length;
   }
 
   Map<String, dynamic> _toRemote(

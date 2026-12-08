@@ -26,6 +26,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final _tables = TextEditingController();
   final _updateUrl = TextEditingController();
   bool _voice = true;
+  bool? _viVoice;
   bool _attendanceDevice = false;
   String? _printer;
   String _paper = '58';
@@ -375,11 +376,32 @@ class _SettingsScreenState extends State<SettingsScreen> {
               Align(
                 alignment: Alignment.centerLeft,
                 child: OutlinedButton.icon(
-                  onPressed: () => context.read<StockAlert?>()?.test(),
+                  onPressed: () async {
+                    final alert = context.read<StockAlert?>();
+                    await alert?.test();
+                    final ok = alert?.hasVietnamese;
+                    if (mounted) setState(() => _viVoice = ok);
+                  },
                   icon: const Icon(Icons.volume_up),
                   label: const Text('Thử loa'),
                 ),
               ),
+              if (_viVoice == false)
+                Container(
+                  margin: const EdgeInsets.only(top: 8),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFEBEE),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Text(
+                    'Máy này chưa có giọng đọc tiếng Việt nên đọc sai giọng. Cách cài: '
+                    'Cài đặt điện thoại > Quản lý chung > Chuyển văn bản thành giọng nói > '
+                    'chọn "Google" > bấm bánh răng > Cài đặt dữ liệu giọng nói > Tiếng Việt > tải về. '
+                    'Trên máy tính: dùng Chrome/Edge bản mới.',
+                    style: TextStyle(color: Color(0xFFC62828)),
+                  ),
+                ),
               const SizedBox(height: 24),
               const _SyncSection(),
               const SizedBox(height: 24),

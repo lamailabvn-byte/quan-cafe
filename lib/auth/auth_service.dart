@@ -6,7 +6,14 @@ import 'package:flutter/foundation.dart';
 
 import '../data/database.dart';
 
-enum Role { owner, staff }
+enum Role { admin, owner, staff }
+
+/// Tên vai trò hiển thị.
+String roleLabel(String role) => switch (role) {
+  'admin' => 'Quản trị viên (Admin)',
+  'owner' => 'Chủ quán',
+  _ => 'Nhân viên',
+};
 
 /// Đăng nhập bằng PIN, chạy hoàn toàn trên máy (không cần mạng).
 class AuthService extends ChangeNotifier {
@@ -26,6 +33,7 @@ class AuthService extends ChangeNotifier {
     notifyListeners();
     try {
       final id = await db.getSetting('session_staff');
+      await db.ensureAdmin();
       if (id != null && id.isNotEmpty) {
         _current =
             await (db.select(db.staff)..where(
@@ -45,7 +53,10 @@ class AuthService extends ChangeNotifier {
   }
 
   bool get isLoggedIn => _current != null;
-  bool get isOwner => _current?.role == 'owner';
+  bool get isAdmin => _current?.role == 'admin';
+
+  /// Admin hoặc chủ quán: xem được dữ liệu của mọi người (chấm công, lịch).
+  bool get isOwner => isAdmin || _current?.role == 'owner';
 
   /// PIN được băm kèm id nhân viên làm "muối" nên 2 người cùng PIN vẫn khác hash.
   static String hashPin(String staffId, String pin) =>
@@ -95,24 +106,30 @@ class AuthService extends ChangeNotifier {
     return true;
   }
 
-  /// Vừa đăng nhập tài khoản quán (email + mật khẩu) thì vào luôn với quyền chủ quán,
-  /// không hỏi chọn người / PIN nữa. Trả về false nếu quán chưa có chủ quán.
-  Future<bool> loginOwnerByAccount() async {
-    final owner =
-        await (db.select(db.staff)
-              ..where(
-                (t) =>
-                    t.role.equals('owner') &
-                    t.active.equals(true) &
-                    t.deleted.equals(false),
-              )
-              ..limit(1))
-            .getSingleOrNull();
-    if (owner == null) return false;
-    _current = owner;
-    await db.setSetting('session_staff', owner.id);
+  /// Vừa đăng nhập tài khoản quán (email + mật khẩu) thì vào luôn với quyền Admin,
+  /// không hỏi chọn người / PIN nữa. Trả về false nếu quán chưa có ai quản lý.
+  Future<bool> loginAdminByAccount() async {
+    final admin = await db.ensureAdmin();
+    if (admin == null) return false;
+    _current = admin;
+    await db.setSetting('session_staff', admin.id);
     notifyListeners();
     return true;
+  }
+
+  /// Nạp lại thông tin người đang đăng nhập (sau khi Admin sửa quyền).
+  Future<void> refreshCurrent() async {
+    final id = _current?.id;
+    if (id == null) return;
+    final s = await (db.select(
+      db.staff,
+    )..where((t) => t.id.equals(id))).getSingleOrNull();
+    if (s == null || !s.active || s.deleted) {
+      logout();
+      return;
+    }
+    _current = s;
+    notifyListeners();
   }
 
   void logout() {
@@ -121,25 +138,65 @@ class AuthService extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Chỉ chủ quán được vào các màn hình quản lý (nhập món, nhân viên, báo cáo).
   bool can(Permission p) {
-    if (_current == null) return false;
-    if (isOwner) return true;
-    return const {
+    final c = _current;
+    if (c == null) return false;
+    return permissionsOf(c).contains(p);
+  }
+
+  /// Quyền mặc định theo vai trò (Admin có tất cả).
+  static Set<Permission> defaultPermissions(String role) => switch (role) {
+    'admin' => Permission.values.toSet(),
+    'owner' => const {
       Permission.sell,
+      Permission.cancelOrder,
+      Permission.discount,
       Permission.checkIn,
       Permission.pickShift,
-    }.contains(p);
+      Permission.manageMenu,
+      Permission.manageStock,
+      Permission.viewReports,
+    },
+    _ => const {
+      Permission.sell,
+      Permission.cancelOrder,
+      Permission.discount,
+      Permission.checkIn,
+      Permission.pickShift,
+    },
+  };
+
+  /// Quyền thực tế của một người: Admin luôn đủ quyền; người khác theo danh sách riêng
+  /// Admin đã chọn, chưa chọn thì theo vai trò.
+  static Set<Permission> permissionsOf(StaffData s) {
+    if (s.role == 'admin') return Permission.values.toSet();
+    final raw = s.permissions;
+    if (raw == null || raw.trim().isEmpty) return defaultPermissions(s.role);
+    final names = raw.split(',').map((e) => e.trim()).toSet();
+    return {
+      for (final p in Permission.values)
+        if (names.contains(p.name)) p,
+    };
   }
+
+  static String encodePermissions(Set<Permission> ps) => [
+    for (final p in Permission.values)
+      if (ps.contains(p)) p.name,
+  ].join(',');
 }
 
 enum Permission {
-  sell,
-  checkIn,
-  pickShift,
-  manageMenu,
-  manageStock,
-  manageStaff,
-  viewReports,
-  manageSettings,
+  sell('Bán hàng'),
+  cancelOrder('Hủy hóa đơn'),
+  discount('Giảm giá'),
+  checkIn('Chấm công'),
+  pickShift('Xem / đăng ký lịch làm'),
+  manageMenu('Nhập món, sửa giá'),
+  manageStock('Nhập kho'),
+  viewReports('Xem doanh thu, báo cáo'),
+  manageStaff('Quản lý nhân sự'),
+  manageSettings('Cài đặt máy in, tài khoản quán');
+
+  const Permission(this.label);
+  final String label;
 }

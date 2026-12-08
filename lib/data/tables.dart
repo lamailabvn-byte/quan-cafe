@@ -47,7 +47,9 @@ class StockEntries extends Table with SyncColumns {
 /// Chủ quán và nhân viên. Đăng nhập bằng mã PIN để dùng được cả khi mất mạng.
 class Staff extends Table with SyncColumns {
   TextColumn get name => text().withLength(min: 1, max: 100)();
-  TextColumn get role => text()(); // 'owner' | 'staff'
+  TextColumn get role => text()(); // 'admin' | 'owner' | 'staff'
+  /// Quyền riêng của từng người (tên quyền cách nhau dấu phẩy). Trống = theo vai trò.
+  TextColumn get permissions => text().nullable()();
   TextColumn get pinHash => text()();
   TextColumn get phone => text().nullable()();
   IntColumn get hourlyRate => integer().withDefault(const Constant(0))();

@@ -5,7 +5,7 @@ import '../auth/auth_service.dart';
 import '../sync/sync_service.dart';
 import 'theme.dart';
 
-/// Màn hình đầu tiên: đăng ký / đăng nhập tài khoản quán để dữ liệu được lưu lên mạng
+/// Màn hình đầu tiên: đăng nhập tài khoản quán (do Admin cấp) để dữ liệu được lưu lên mạng
 /// (đổi máy, cài lại app vẫn còn dữ liệu).
 class AccountScreen extends StatefulWidget {
   const AccountScreen({super.key, this.allowSkip = true});
@@ -16,12 +16,9 @@ class AccountScreen extends StatefulWidget {
 }
 
 class _AccountScreenState extends State<AccountScreen> {
-  bool _register = false;
   final _form = GlobalKey<FormState>();
   final _email = TextEditingController();
   final _password = TextEditingController();
-  final _password2 = TextEditingController();
-  final _shop = TextEditingController();
   bool _busy = false;
   bool _showPw = false;
   String? _error;
@@ -36,12 +33,10 @@ class _AccountScreenState extends State<AccountScreen> {
       _error = null;
       _info = null;
     });
-    final msg = _register
-        ? await sync.signUp(_email.text, _password.text, _shop.text)
-        : await sync.connect(_email.text, _password.text, _shop.text);
+    final msg = await sync.connect(_email.text, _password.text, '');
     if (!mounted) return;
-    // Đã vào được tài khoản quán: vào thẳng với quyền chủ quán, không hỏi PIN nữa.
-    if (sync.connected && await auth.loginOwnerByAccount()) {
+    // Đã vào được tài khoản quán: vào thẳng với quyền Admin, không hỏi PIN nữa.
+    if (sync.connected && await auth.loginAdminByAccount()) {
       if (mounted && Navigator.canPop(context)) {
         Navigator.of(context).popUntil((r) => r.isFirst);
       }
@@ -54,12 +49,7 @@ class _AccountScreenState extends State<AccountScreen> {
     }
     setState(() {
       _busy = false;
-      if (msg != null && msg.startsWith('CONFIRM:')) {
-        _info = msg.substring(8);
-        _register = false;
-      } else {
-        _error = msg;
-      }
+      _error = msg?.startsWith('CONFIRM:') == true ? msg!.substring(8) : msg;
     });
   }
 
@@ -121,38 +111,15 @@ class _AccountScreenState extends State<AccountScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            SegmentedButton<bool>(
-                              showSelectedIcon: false,
-                              segments: const [
-                                ButtonSegment(
-                                  value: false,
-                                  label: Text('Đăng nhập'),
-                                ),
-                                ButtonSegment(
-                                  value: true,
-                                  label: Text('Đăng ký mới'),
-                                ),
-                              ],
-                              selected: {_register},
-                              onSelectionChanged: (s) => setState(() {
-                                _register = s.first;
-                                _error = null;
-                              }),
+                            const Text(
+                              'Đăng nhập tài khoản quán',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
                             const SizedBox(height: 16),
-                            if (_register) ...[
-                              TextFormField(
-                                controller: _shop,
-                                decoration: const InputDecoration(
-                                  labelText: 'Tên quán',
-                                  prefixIcon: Icon(Icons.storefront),
-                                ),
-                                validator: (v) => (v ?? '').trim().isEmpty
-                                    ? 'Nhập tên quán'
-                                    : null,
-                              ),
-                              const SizedBox(height: 12),
-                            ],
                             TextFormField(
                               controller: _email,
                               keyboardType: TextInputType.emailAddress,
@@ -187,20 +154,6 @@ class _AccountScreenState extends State<AccountScreen> {
                                   ? 'Mật khẩu ít nhất 6 ký tự'
                                   : null,
                             ),
-                            if (_register) ...[
-                              const SizedBox(height: 12),
-                              TextFormField(
-                                controller: _password2,
-                                obscureText: !_showPw,
-                                decoration: const InputDecoration(
-                                  labelText: 'Nhập lại mật khẩu',
-                                  prefixIcon: Icon(Icons.lock_outline),
-                                ),
-                                validator: (v) => v == _password.text
-                                    ? null
-                                    : 'Mật khẩu không khớp',
-                              ),
-                            ],
                             if (_error != null)
                               Padding(
                                 padding: const EdgeInsets.only(top: 12),
@@ -225,23 +178,17 @@ class _AccountScreenState extends State<AccountScreen> {
                             FilledButton(
                               onPressed: _busy ? null : _submit,
                               child: Text(
-                                _busy
-                                    ? 'Đang xử lý...'
-                                    : _register
-                                    ? 'Tạo tài khoản'
-                                    : 'Đăng nhập',
+                                _busy ? 'Đang xử lý...' : 'Đăng nhập',
                               ),
                             ),
-                            if (!_register)
-                              TextButton(
-                                onPressed: _forgot,
-                                child: const Text('Quên mật khẩu?'),
-                              ),
+                            TextButton(
+                              onPressed: _forgot,
+                              child: const Text('Quên mật khẩu?'),
+                            ),
                             const SizedBox(height: 4),
                             Text(
-                              _register
-                                  ? 'Mỗi quán một tài khoản. Các máy khác của quán đăng nhập cùng tài khoản để dùng chung dữ liệu.'
-                                  : 'Đăng nhập để lấy lại dữ liệu quán khi cài lại app hoặc dùng máy mới.',
+                              'Tài khoản quán do Admin cấp. Đăng nhập xong vào thẳng quyền Admin; '
+                              'nhân viên, chủ quán dùng tên + mã PIN Admin tạo trong mục Nhân viên.',
                               style: TextStyle(
                                 fontSize: 12,
                                 color: Colors.grey.shade700,
@@ -253,16 +200,6 @@ class _AccountScreenState extends State<AccountScreen> {
                       ),
                     ),
                   ),
-                  if (widget.allowSkip)
-                    TextButton(
-                      onPressed: () =>
-                          context.read<SyncService>().setOfflineMode(true),
-                      child: const Text(
-                        'Dùng thử không cần tài khoản (dữ liệu chỉ lưu trên máy này)',
-                        style: TextStyle(color: Colors.white),
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
                 ],
               ),
             ),
