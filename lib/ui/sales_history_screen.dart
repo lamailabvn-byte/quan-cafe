@@ -1,3 +1,6 @@
+import 'wipe_test_data.dart';
+import '../auth/auth_service.dart';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -230,7 +233,10 @@ class _SalesHistoryScreenState extends State<SalesHistoryScreen> {
                                         day: dayOnly(r.time),
                                         records: list,
                                       ),
-                                    _SaleTile(record: r),
+                                    _SaleTile(
+                                      record: r,
+                                      onDeleted: () => setState(_reload),
+                                    ),
                                   ],
                                 );
                               },
@@ -345,8 +351,9 @@ class _DayHeader extends StatelessWidget {
 }
 
 class _SaleTile extends StatelessWidget {
-  const _SaleTile({required this.record});
+  const _SaleTile({required this.record, this.onDeleted});
   final SaleRecord record;
+  final VoidCallback? onDeleted;
 
   @override
   Widget build(BuildContext context) {
@@ -358,7 +365,9 @@ class _SaleTile extends StatelessWidget {
       margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
-        onTap: () => showSaleDetail(context, record),
+        onTap: () async {
+          if (await showSaleDetail(context, record) == true) onDeleted?.call();
+        },
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: Row(
@@ -420,6 +429,23 @@ class _SaleTile extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(color: Colors.grey.shade700),
                     ),
+                    if (record.voided > 0)
+                      Text(
+                        'Đã bớt ${record.voided} món (bấm xem lý do)',
+                        style: const TextStyle(
+                          color: AppColors.danger,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    if (record.cancelled)
+                      Text(
+                        'Lý do hủy: ${o.cancelReason ?? 'không ghi'}'
+                        '${record.cancelledByName != null ? ' · ${record.cancelledByName}' : ''}',
+                        style: const TextStyle(
+                          color: AppColors.danger,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -444,9 +470,9 @@ class _SaleTile extends StatelessWidget {
 }
 
 /// Chi tiết một đơn: món, số lượng, đơn giá, thành tiền, giảm giá, cách trả; in lại hoá đơn.
-Future<void> showSaleDetail(BuildContext context, SaleRecord r) {
+Future<bool?> showSaleDetail(BuildContext context, SaleRecord r) {
   final o = r.order;
-  return showModalBottomSheet(
+  return showModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
@@ -521,6 +547,11 @@ Future<void> showSaleDetail(BuildContext context, SaleRecord r) {
                     'Thu tiền',
                     '${fmtTime(o.paidAt!)} ${fmtDate(o.paidAt!)}',
                   ),
+                if (r.cancelled) ...[
+                  line('Lý do hủy', o.cancelReason ?? 'không ghi'),
+                  if (r.cancelledByName != null)
+                    line('Người hủy', r.cancelledByName!),
+                ],
                 if (o.paymentMethod != null)
                   line(
                     'Thanh toán',
@@ -545,20 +576,56 @@ Future<void> showSaleDetail(BuildContext context, SaleRecord r) {
                       ]),
                   ],
                 ),
+                FutureBuilder(
+                  future: db.voidsOf(o.id),
+                  builder: (_, snap) {
+                    final v = snap.data ?? const [];
+                    if (v.isEmpty) return const SizedBox.shrink();
+                    return Container(
+                      margin: const EdgeInsets.only(top: 12),
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFFEBEE),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: AppColors.danger, width: 2),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Món đã bớt / xóa',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: AppColors.danger,
+                            ),
+                          ),
+                          for (final (x, who) in v)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 6),
+                              child: Text(
+                                '${fmtTime(x.at)}  -${x.quantity} ${x.productName}'
+                                ' (${formatMoney(x.unitPrice * x.quantity)}đ)\n'
+                                'Người bớt: $who · Lý do: ${x.reason}',
+                              ),
+                            ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
                 const Divider(height: 24),
                 line('Tạm tính', '${formatMoney(o.subtotal)}đ'),
                 if (o.discount > 0)
                   line('Giảm giá', '-${formatMoney(o.discount)}đ'),
                 line('TỔNG', '${formatMoney(o.total)}đ', big: true),
                 const SizedBox(height: 16),
-                if (!r.cancelled && printer.supported)
+                if (!r.cancelled)
                   FilledButton.icon(
                     icon: const Icon(Icons.print),
                     label: const Text('In lại hoá đơn'),
                     onPressed: () async {
                       final m = ScaffoldMessenger.of(ctx);
-                      final name = await db.getSetting('printer_name');
-                      if (name == null || name.isEmpty) {
+                      if (!await printer.ready()) {
                         m.showSnackBar(
                           const SnackBar(
                             content: Text('Chưa chọn máy in trong Cài đặt'),
@@ -567,9 +634,11 @@ Future<void> showSaleDetail(BuildContext context, SaleRecord r) {
                         return;
                       }
                       try {
-                        await printer.printReceipt(o.id);
+                        final r = await printer.printReceipt(o.id);
                         m.showSnackBar(
-                          const SnackBar(content: Text('Đã gửi lệnh in')),
+                          SnackBar(
+                            content: Text(r == 'Đã in' ? 'Đã gửi lệnh in' : r),
+                          ),
                         );
                       } catch (e) {
                         m.showSnackBar(
@@ -578,6 +647,22 @@ Future<void> showSaleDetail(BuildContext context, SaleRecord r) {
                       }
                     },
                   ),
+                if (ctx.read<AuthService?>()?.isOwner ?? false) ...[
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.danger,
+                      side: const BorderSide(color: AppColors.danger),
+                    ),
+                    icon: const Icon(Icons.delete_outline),
+                    label: const Text('Xóa đơn này'),
+                    onPressed: () async {
+                      if (await deleteOrderAction(ctx, o) && ctx.mounted) {
+                        Navigator.pop(ctx, true);
+                      }
+                    },
+                  ),
+                ],
               ],
             ),
           ),

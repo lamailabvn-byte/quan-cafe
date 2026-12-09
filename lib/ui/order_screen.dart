@@ -1,16 +1,21 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:qr_flutter/qr_flutter.dart';
+
+import '../payment/vietqr.dart';
+import '../printing/escpos.dart' show removeDiacritics;
 
 import '../data/database.dart';
-import '../printing/escpos.dart' show paymentLabels;
 import '../printing/money.dart';
 import '../printing/printer_service.dart';
-import '../alerts/stock_alert.dart';
 import 'menu_picker.dart';
+import 'order_actions.dart';
+import 'order_pos.dart' show PosOrderLayout;
 import 'theme.dart';
 
-/// Gọi món cho một bàn: bên trái chọn món, bên phải hóa đơn của bàn.
+/// Gọi món cho một bàn. Máy tính tiền / màn hình ngang: giao diện giống phần mềm
+/// cũ của quán (nút thao tác, hóa đơn, nhóm món, lưới món). Điện thoại: gọn 1 cột.
 class OrderScreen extends StatelessWidget {
   const OrderScreen({super.key, required this.orderId});
   final String orderId;
@@ -34,152 +39,101 @@ class OrderScreen extends StatelessWidget {
             body: Center(child: CircularProgressIndicator()),
           );
         }
-        return StreamBuilder<List<OrderItem>>(
-          stream: db.watchOrderItems(orderId),
-          builder: (context, iSnap) {
-            final items = iSnap.data ?? [];
-            int qtyOf(String pid) => items
-                .where((i) => i.productId == pid)
-                .fold(0, (s, i) => s + i.quantity);
-            final picker = MenuPicker(
-              quantityOf: qtyOf,
-              onPick: (p) => db.addItem(orderId, p),
-            );
-            final bill = _BillPanel(order: order, items: items);
-            return Scaffold(
-              appBar: AppBar(
-                title: Text(order.tableLabel ?? 'Đơn hàng'),
-                actions: [
-                  IconButton(
-                    tooltip: 'Chuyển / gộp bàn',
-                    icon: const Icon(Icons.swap_horiz),
-                    onPressed: () => _moveTable(context, order),
+        return StreamBuilder<OrderExtra?>(
+          stream: db.watchOrderExtra(orderId),
+          builder: (context, eSnap) => StreamBuilder<List<OrderItem>>(
+            stream: db.watchOrderItems(orderId),
+            builder: (context, iSnap) {
+              final items = iSnap.data ?? [];
+              final extra = eSnap.data;
+              final wide = MediaQuery.sizeOf(context).width >= 900;
+              if (wide) {
+                return Scaffold(
+                  body: PosOrderLayout(
+                    order: order,
+                    items: items,
+                    extra: extra,
                   ),
-                  IconButton(
-                    tooltip: 'Hủy đơn',
-                    icon: const Icon(Icons.delete_outline),
-                    onPressed: () => _cancel(context, order, items),
-                  ),
-                ],
-              ),
-              body: LayoutBuilder(
-                builder: (context, c) {
-                  if (c.maxWidth >= 800) {
-                    return Row(
-                      children: [
-                        Expanded(child: picker),
-                        SizedBox(width: 400, child: bill),
-                      ],
-                    );
-                  }
-                  return Column(
-                    children: [
-                      Expanded(child: picker),
-                      _MiniBill(order: order, items: items),
-                    ],
-                  );
-                },
-              ),
-            );
-          },
+                );
+              }
+              return _phone(context, db, order, items, extra);
+            },
+          ),
         );
       },
     );
   }
 
-  Future<void> _cancel(
+  Widget _phone(
     BuildContext context,
+    AppDatabase db,
     Order order,
     List<OrderItem> items,
-  ) async {
-    final db = context.read<AppDatabase>();
-    final nav = Navigator.of(context);
-    if (items.isNotEmpty) {
-      final ok = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: Text('Hủy đơn ${order.tableLabel}?'),
-          content: const Text('Tất cả món đã gọi của bàn này sẽ bị xóa.'),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Không'),
-            ),
-            FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Hủy đơn'),
-            ),
-          ],
-        ),
-      );
-      if (ok != true) return;
-    }
-    await db.cancelOrder(order.id);
-    nav.pop();
-  }
-
-  Future<void> _moveTable(BuildContext context, Order order) async {
-    final db = context.read<AppDatabase>();
-    final nav = Navigator.of(context);
-    final count = int.tryParse(await db.getSetting('table_count') ?? '') ?? 40;
-    final open = {
-      for (final o in await db.watchOpenOrders().first) o.tableLabel,
-    };
-    if (!context.mounted) return;
-    final target = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Chuyển ${order.tableLabel} sang'),
-        content: SizedBox(
-          width: 420,
-          child: GridView.extent(
-            shrinkWrap: true,
-            maxCrossAxisExtent: 76,
-            mainAxisSpacing: 6,
-            crossAxisSpacing: 6,
-            children: [
-              for (var i = 1; i <= count; i++)
-                if ('Bàn $i' != order.tableLabel)
-                  Material(
-                    color: open.contains('Bàn $i')
-                        ? AppColors.tableBusy
-                        : AppColors.tableFree,
-                    borderRadius: BorderRadius.circular(10),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(10),
-                      onTap: () => Navigator.pop(ctx, 'Bàn $i'),
-                      child: Center(
-                        child: Text(
-                          '$i',
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            color: open.contains('Bàn $i')
-                                ? Colors.white
-                                : AppColors.primary,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-            ],
-          ),
-        ),
+    OrderExtra? extra,
+  ) {
+    int qtyOf(String pid) => items
+        .where((i) => i.productId == pid)
+        .fold(0, (s, i) => s + i.quantity);
+    final has = items.isNotEmpty;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(order.tableLabel ?? 'Đơn hàng'),
         actions: [
-          const Text(
-            'Bàn xanh đậm đang có khách: món sẽ được gộp vào.  ',
-            style: TextStyle(fontSize: 12),
+          IconButton(
+            tooltip: 'Số khách',
+            icon: Badge(
+              label: Text('${extra?.guests ?? 1}'),
+              child: const Icon(Icons.people_alt_outlined),
+            ),
+            onPressed: () => guestsAction(context, order, extra),
           ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Đóng'),
+          PopupMenuButton<String>(
+            onSelected: (v) => switch (v) {
+              'customer' => customerAction(context, order, extra),
+              'discount' => discountAction(context, order, extra),
+              'move' => moveTableAction(context, order),
+              'merge' => mergeTableAction(context, order),
+              'labels' => printLabelsAction(context, order, items),
+              'cancel' => cancelOrderAction(context, order, items),
+              _ => null,
+            },
+            itemBuilder: (_) => [
+              const PopupMenuItem(value: 'customer', child: Text('Khách hàng')),
+              PopupMenuItem(
+                value: 'discount',
+                enabled: has,
+                child: const Text('Giảm giá'),
+              ),
+              PopupMenuItem(
+                value: 'move',
+                enabled: order.tableLabel?.startsWith('Bàn') ?? false,
+                child: const Text('Chuyển bàn'),
+              ),
+              const PopupMenuItem(value: 'merge', child: Text('Gộp bàn')),
+              PopupMenuItem(
+                value: 'labels',
+                enabled: has,
+                child: const Text('In tem dán / phiếu'),
+              ),
+              const PopupMenuItem(value: 'cancel', child: Text('Hủy hóa đơn')),
+            ],
           ),
         ],
       ),
+      body: Column(
+        children: [
+          Expanded(
+            child: MenuPicker(
+              quantityOf: qtyOf,
+              onPick: (p) async {
+                await pickProductAction(context, order, p, qtyOf(p.id));
+              },
+            ),
+          ),
+          _MiniBill(order: order, items: items),
+        ],
+      ),
     );
-    if (target == null) return;
-    final newId = await db.moveOrder(order.id, target);
-    nav.pushReplacement(OrderScreen.route(newId));
   }
 }
 
@@ -220,7 +174,7 @@ class _BillPanel extends StatelessWidget {
             ),
           ),
           Container(
-            color: const Color(0xFFE3F2FD),
+            color: const Color(0xFFE9EEF8),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             child: const Row(
               children: [
@@ -298,12 +252,7 @@ class _BillPanel extends StatelessWidget {
   }
 
   Widget _row(BuildContext context, AppDatabase db, OrderItem it) {
-    Future<void> setQty(int q) async {
-      final p = await (db.select(
-        db.products,
-      )..where((t) => t.id.equals(it.productId))).getSingle();
-      await db.setItemQuantity(order.id, p, q);
-    }
+    Future<void> setQty(int q) => changeLineQtyAction(context, it, q);
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
@@ -320,8 +269,12 @@ class _BillPanel extends StatelessWidget {
                 ),
                 Text(
                   '${formatMoney(it.unitPrice)}đ',
-                  style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: const Color(0xFF3F4A66),
+                  ),
                 ),
+                LineTools(it),
               ],
             ),
           ),
@@ -383,7 +336,7 @@ class _Totals extends StatelessWidget {
       margin: const EdgeInsets.all(12),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: const Color(0xFFF2F6FC),
+        color: const Color(0xFFDFE5EF),
         borderRadius: BorderRadius.circular(12),
       ),
       child: Row(
@@ -393,12 +346,20 @@ class _Totals extends StatelessWidget {
             style: TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.bold,
-              color: Color(0xFF0D2B52),
+              color: Color(0xFF0B2260),
             ),
           ),
           const Spacer(),
+          if (order.discount > 0)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: Text(
+                'giảm ${formatMoney(order.discount)}',
+                style: const TextStyle(color: AppColors.danger),
+              ),
+            ),
           Text(
-            '${formatMoney(order.subtotal)}đ',
+            '${formatMoney(order.total)}đ',
             style: const TextStyle(
               fontSize: 22,
               fontWeight: FontWeight.bold,
@@ -474,7 +435,7 @@ class _MiniBill extends StatelessWidget {
                             style: TextStyle(fontSize: 12),
                           ),
                           Text(
-                            '${formatMoney(order.subtotal)}đ',
+                            '${formatMoney(order.total)}đ',
                             style: const TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.bold,
@@ -509,7 +470,6 @@ Future<void> showPayment(BuildContext context, Order order) async {
   final db = context.read<AppDatabase>();
   final nav = Navigator.of(context);
   final messenger = ScaffoldMessenger.of(context);
-  final alert = context.read<StockAlert?>();
   final paid = await showDialog<bool>(
     context: context,
     builder: (_) => _PaymentDialog(order: order),
@@ -524,10 +484,10 @@ Future<void> showPayment(BuildContext context, Order order) async {
   });
   var msg = '';
   final printer = PrinterService(db);
-  final printerName = await db.getSetting('printer_name');
-  if (printer.supported && (printerName?.isNotEmpty ?? false)) {
+  if (await printer.ready()) {
     try {
-      await printer.printReceipt(order.id);
+      final r = await printer.printReceipt(order.id);
+      if (r != 'Đã in') msg = '. $r';
     } catch (e) {
       msg = '. Không in được: $e';
     }
@@ -535,7 +495,6 @@ Future<void> showPayment(BuildContext context, Order order) async {
   final o = await db.watchOrder(order.id).first;
   msg = 'Đã thu ${formatMoney(o?.total ?? 0)}đ - ${order.tableLabel ?? ''}$msg';
   messenger.showSnackBar(SnackBar(content: Text(msg)));
-  await alert?.checkNow();
 }
 
 class _PaymentDialog extends StatefulWidget {
@@ -547,7 +506,9 @@ class _PaymentDialog extends StatefulWidget {
 }
 
 class _PaymentDialogState extends State<_PaymentDialog> {
-  final _discount = TextEditingController();
+  late final _discount = TextEditingController(
+    text: widget.order.discount > 0 ? '${widget.order.discount}' : '',
+  );
   final _given = TextEditingController();
   String _method = 'cash';
   bool _busy = false;
@@ -568,35 +529,64 @@ class _PaymentDialogState extends State<_PaymentDialog> {
     return (s.toList()..sort()).take(5).toList();
   }
 
+  Widget _methodCard(String key, String label, IconData icon, Color color) {
+    final on = _method == key;
+    return Expanded(
+      child: Material(
+        color: on ? color : Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: () => setState(() => _method = key),
+          child: Container(
+            height: 96,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: on ? color : Colors.grey.shade300,
+                width: 2,
+              ),
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, size: 34, color: on ? Colors.white : color),
+                const SizedBox(height: 6),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 16,
+                    color: on ? Colors.white : color,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final change = _givenAmount - _total;
     return AlertDialog(
-      title: Text('Tính tiền ${widget.order.tableLabel ?? ''}'),
+      title: Text('Thanh toán ${widget.order.tableLabel ?? ''}'),
       content: SizedBox(
-        width: 420,
+        width: 440,
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _line('Tạm tính', widget.order.subtotal),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _discount,
-                keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                decoration: const InputDecoration(
-                  labelText: 'Giảm giá (đ)',
-                  isDense: true,
-                ),
-                onChanged: (_) => setState(() {}),
-              ),
-              const SizedBox(height: 10),
+              _line('Tiền hàng', widget.order.subtotal),
+              if (_disc > 0) _line('Giảm giá', -_disc),
+              const SizedBox(height: 8),
               Container(
-                padding: const EdgeInsets.all(12),
+                padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  gradient: AppColors.headerGradient,
+                  color: const Color(0xFFB71C1C),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Row(
@@ -617,7 +607,7 @@ class _PaymentDialogState extends State<_PaymentDialog> {
                           '${formatMoney(_total)}đ',
                           style: const TextStyle(
                             color: Colors.white,
-                            fontSize: 24,
+                            fontSize: 28,
                             fontWeight: FontWeight.bold,
                           ),
                         ),
@@ -626,30 +616,37 @@ class _PaymentDialogState extends State<_PaymentDialog> {
                   ],
                 ),
               ),
-              const SizedBox(height: 12),
-              SegmentedButton<String>(
-                showSelectedIcon: false,
-                segments: [
-                  for (final e in paymentLabels.entries.take(2))
-                    ButtonSegment(
-                      value: e.key,
-                      label: Text(e.value),
-                      icon: Icon(
-                        e.key == 'cash' ? Icons.payments : Icons.qr_code,
-                      ),
-                    ),
+              const SizedBox(height: 14),
+              const Text(
+                'Khách trả bằng',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  _methodCard(
+                    'cash',
+                    'TIỀN MẶT',
+                    Icons.payments,
+                    AppColors.success,
+                  ),
+                  const SizedBox(width: 10),
+                  _methodCard(
+                    'transfer',
+                    'CHUYỂN KHOẢN',
+                    Icons.qr_code_2,
+                    AppColors.primary,
+                  ),
                 ],
-                selected: {_method},
-                onSelectionChanged: (s) => setState(() => _method = s.first),
               ),
               if (_method == 'cash') ...[
-                const SizedBox(height: 12),
+                const SizedBox(height: 14),
                 TextField(
                   controller: _given,
                   keyboardType: TextInputType.number,
                   inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                   decoration: const InputDecoration(
-                    labelText: 'Khách đưa (đ)',
+                    labelText: 'Khách đưa (đ) - không bắt buộc',
                     isDense: true,
                   ),
                   onChanged: (_) => setState(() {}),
@@ -679,7 +676,7 @@ class _PaymentDialogState extends State<_PaymentDialog> {
                         Text(
                           '${formatMoney(change.abs())}đ',
                           style: TextStyle(
-                            fontSize: 20,
+                            fontSize: 22,
                             fontWeight: FontWeight.bold,
                             color: change >= 0
                                 ? AppColors.success
@@ -689,34 +686,60 @@ class _PaymentDialogState extends State<_PaymentDialog> {
                       ],
                     ),
                   ),
+              ] else ...[
+                const SizedBox(height: 12),
+                TransferQr(
+                  amount: _total,
+                  info: '${widget.order.tableLabel ?? ''} ${widget.order.code}',
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    'Kiểm tra tiền đã vào tài khoản rồi mới bấm Thanh toán.',
+                    style: TextStyle(color: Colors.grey.shade700),
+                  ),
+                ),
               ],
             ],
           ),
         ),
       ),
+      actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context, false),
           child: const Text('Quay lại'),
         ),
-        FilledButton.icon(
-          style: FilledButton.styleFrom(backgroundColor: AppColors.secondary),
-          icon: const Icon(Icons.print),
-          label: const Text('Thu tiền & in'),
-          onPressed:
-              _busy ||
-                  (_method == 'cash' && _given.text.isNotEmpty && change < 0)
-              ? null
-              : () async {
-                  setState(() => _busy = true);
-                  final nav = Navigator.of(context);
-                  await context.read<AppDatabase>().payOrder(
-                    widget.order.id,
-                    discount: _disc,
-                    paymentMethod: _method,
-                  );
-                  nav.pop(true);
-                },
+        SizedBox(
+          height: 52,
+          child: FilledButton.icon(
+            style: FilledButton.styleFrom(
+              backgroundColor: _method == 'cash'
+                  ? AppColors.success
+                  : AppColors.primary,
+            ),
+            icon: const Icon(Icons.check_circle),
+            label: Text(
+              _method == 'cash'
+                  ? 'Thanh toán tiền mặt'
+                  : 'Thanh toán chuyển khoản',
+              style: const TextStyle(fontSize: 16),
+            ),
+            onPressed:
+                _busy ||
+                    (_method == 'cash' && _given.text.isNotEmpty && change < 0)
+                ? null
+                : () async {
+                    setState(() => _busy = true);
+                    final nav = Navigator.of(context);
+                    await context.read<AppDatabase>().payOrder(
+                      widget.order.id,
+                      discount: _disc,
+                      paymentMethod: _method,
+                    );
+                    nav.pop(true);
+                  },
+          ),
         ),
       ],
     );
@@ -729,3 +752,67 @@ class _PaymentDialogState extends State<_PaymentDialog> {
     ),
   );
 }
+
+/// Mã QR chuyển khoản (VietQR) có sẵn số tiền. Chưa cài tài khoản ngân hàng thì nhắc vào Cài đặt.
+class TransferQr extends StatelessWidget {
+  const TransferQr({super.key, required this.amount, this.info});
+  final int amount;
+  final String? info;
+
+  @override
+  Widget build(BuildContext context) {
+    final db = context.read<AppDatabase>();
+    return FutureBuilder<Map<String, String>>(
+      future: db.allSettings(),
+      builder: (context, snap) {
+        if (!snap.hasData) return const SizedBox(height: 40);
+        final s = snap.data!;
+        final bin = s['bank_bin'] ?? '';
+        final acc = s['bank_account'] ?? '';
+        if (bin.isEmpty || acc.isEmpty) {
+          return Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFFF3E0),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: const Text(
+              'Muốn hiện mã QR chuyển khoản có sẵn số tiền: vào Cài đặt > '
+              'Tài khoản ngân hàng, nhập ngân hàng và số tài khoản.',
+            ),
+          );
+        }
+        final data = VietQr.build(
+          bin: bin,
+          account: acc,
+          amount: amount,
+          info: removeDiacritics(info ?? ''),
+        );
+        return Center(
+          child: Column(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  border: Border.all(color: const Color(0xFFD9E0EE)),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: QrImageView(data: data, size: 200),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                '${VietQr.bankName(bin)} · $acc',
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+              if ((s['bank_holder'] ?? '').isNotEmpty)
+                Text(s['bank_holder']!.toUpperCase()),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Dòng ghi chú dưới tên món: bấm để thêm / sửa ghi chú.

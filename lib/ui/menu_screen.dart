@@ -138,7 +138,12 @@ class _CategoryNode extends StatelessWidget {
               ),
               subtitle: Text(
                 [
-                  '${formatMoney(p.price)}đ / ${p.unit}',
+                  if (p.isTopping)
+                    'TOPPING +${formatMoney(p.price)}đ'
+                  else
+                    '${formatMoney(p.price)}đ / ${p.unit}',
+                  if (p.priceM != null) 'M ${formatMoney(p.priceM!)}đ',
+                  if (p.priceL != null) 'L ${formatMoney(p.priceL!)}đ',
                   if (p.trackStock)
                     'kho: ${p.stockQty.toStringAsFixed(p.stockQty % 1 == 0 ? 0 : 1)}',
                   if (!p.active) 'đang ẩn',
@@ -230,8 +235,11 @@ class _ProductDialogState extends State<_ProductDialog> {
   late final _threshold = TextEditingController(
     text: _fmt(p?.lowStockThreshold ?? 5),
   );
+  late final _priceM = TextEditingController(text: p?.priceM?.toString());
+  late final _priceL = TextEditingController(text: p?.priceL?.toString());
   late bool _track = p?.trackStock ?? false;
   late bool _active = p?.active ?? true;
+  late bool _topping = p?.isTopping ?? false;
 
   static String _fmt(double v) =>
       v % 1 == 0 ? v.toInt().toString() : v.toString();
@@ -249,6 +257,9 @@ class _ProductDialogState extends State<_ProductDialog> {
       stockQty: p == null ? double.tryParse(_stock.text) ?? 0 : null,
       lowStockThreshold: double.tryParse(_threshold.text) ?? 5,
       active: _active,
+      priceM: _topping ? null : int.tryParse(_priceM.text),
+      priceL: _topping ? null : int.tryParse(_priceL.text),
+      isTopping: _topping,
     );
     if (mounted) Navigator.pop(context);
   }
@@ -288,7 +299,11 @@ class _ProductDialogState extends State<_ProductDialog> {
                         inputFormatters: [
                           FilteringTextInputFormatter.digitsOnly,
                         ],
-                        decoration: const InputDecoration(labelText: 'Giá (đ)'),
+                        decoration: InputDecoration(
+                          labelText: _topping
+                              ? 'Giá topping (đ)'
+                              : 'Giá tại chỗ (đ)',
+                        ),
                         validator: (v) =>
                             int.tryParse(v ?? '') == null ? 'Nhập giá' : null,
                       ),
@@ -302,6 +317,42 @@ class _ProductDialogState extends State<_ProductDialog> {
                     ),
                   ],
                 ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Đây là topping'),
+                  subtitle: const Text(
+                    'Trân châu, thạch, kem cheese... thêm vào món khác, '
+                    'không hiện trong thực đơn',
+                  ),
+                  value: _topping,
+                  onChanged: (v) => setState(() => _topping = v),
+                ),
+                if (!_topping) ...[
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      for (final (c, label) in [
+                        (_priceM, 'Mang về size M'),
+                        (_priceL, 'Mang về size L'),
+                      ]) ...[
+                        Expanded(
+                          child: TextFormField(
+                            controller: c,
+                            keyboardType: TextInputType.number,
+                            inputFormatters: [
+                              FilteringTextInputFormatter.digitsOnly,
+                            ],
+                            decoration: InputDecoration(
+                              labelText: label,
+                              hintText: 'Bỏ trống = không size',
+                            ),
+                          ),
+                        ),
+                        if (c == _priceM) const SizedBox(width: 12),
+                      ],
+                    ],
+                  ),
+                ],
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   title: const Text('Theo dõi kho'),

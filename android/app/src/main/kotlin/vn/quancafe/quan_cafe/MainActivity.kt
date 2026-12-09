@@ -13,6 +13,10 @@ import android.hardware.usb.UsbManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.net.Uri
+import android.provider.Settings
+import androidx.core.content.FileProvider
+import java.io.File
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -42,6 +46,37 @@ class MainActivity : FlutterActivity() {
                     }
                 }
                 else -> result.notImplemented()
+            }
+        }
+        // Tự cập nhật: mở màn hình cài APK vừa tải (cài đè, cùng khóa ký nên giữ dữ liệu).
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "quan_cafe/updater").setMethodCallHandler { call, result ->
+            if (call.method != "install") {
+                result.notImplemented()
+                return@setMethodCallHandler
+            }
+            val path = call.argument<String>("path")
+            if (path == null) {
+                result.error("ARGS", "Thiếu file", null)
+                return@setMethodCallHandler
+            }
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+                    // Lần đầu: Android bắt bật "Cho phép cài ứng dụng từ nguồn này".
+                    startActivity(
+                        Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))
+                    )
+                    result.error("PERMISSION", "Bật 'Cho phép cài từ nguồn này' cho Coffee Yến Lan rồi bấm Cập nhật lại", null)
+                    return@setMethodCallHandler
+                }
+                val uri = FileProvider.getUriForFile(this, "$packageName.updates", File(path))
+                val intent = Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(uri, "application/vnd.android.package-archive")
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                startActivity(intent)
+                result.success(true)
+            } catch (e: Exception) {
+                result.error("INSTALL", e.message, null)
             }
         }
     }
@@ -87,7 +122,7 @@ class MainActivity : FlutterActivity() {
             send(device, data, result)
             return
         }
-        // Lần đầu: Android hỏi "Cho phép Quán Cafe truy cập thiết bị USB?"
+        // Lần đầu: Android hỏi "Cho phép Coffee Yến Lan truy cập thiết bị USB?"
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(ctx: Context, intent: Intent) {
                 if (intent.action != permissionAction) return

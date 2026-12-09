@@ -11,3 +11,23 @@ const supabaseAnonKey = String.fromEnvironment(
 
 bool get supabaseConfigured =>
     supabaseUrl.isNotEmpty && supabaseAnonKey.isNotEmpty;
+
+/// Phiên bản app (khớp với "version:" trong pubspec.yaml). Dùng để kiểm tra bản mới.
+const appVersion = '1.18.0';
+const appBuild = 32;
+
+/// Nơi để file update/version.json và file APK mới (cùng chỗ với bản web).
+const defaultUpdateBase = 'https://yenlancoffee.9-an-au.workers.dev';
+
+/// Tên app hiện trên màn hình, icon, bill.
+const appName = 'Coffee Yến Lan';
+
+/// Tên quán: bản cũ lưu sẵn 'Quán Cafe' thì coi như chưa đặt, dùng tên app.
+String shopDisplayName(String? s) {
+  final t = (s ?? '').trim();
+  return t.isEmpty ||
+          t.toLowerCase() == 'quán cafe' ||
+          t.toLowerCase() == 'quan cafe'
+      ? appName
+      : t;
+}

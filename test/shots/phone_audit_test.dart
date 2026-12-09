@@ -145,13 +145,17 @@ void main() {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     final old = FlutterError.onError;
-    FlutterError.onError = (d) => problems.add('$name: ${d.exceptionAsString().split('\n').first}');
+    FlutterError.onError = (d) =>
+        problems.add('$name: ${d.exceptionAsString().split('\n').first}');
     Future<void> settle() async {
       for (var i = 0; i < 6; i++) {
-        await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 60)));
+        await tester.runAsync(
+          () => Future.delayed(const Duration(milliseconds: 60)),
+        );
         await tester.pump(const Duration(milliseconds: 100));
       }
     }
+
     await tester.pumpWidget(
       MultiProvider(
         providers: [
@@ -165,7 +169,8 @@ void main() {
             textTheme: buildTheme().textTheme.apply(fontFamily: 'Roboto'),
           ),
           builder: (c, child) => MediaQuery(
-            data: MediaQuery.of(c).copyWith(textScaler: TextScaler.linear(scale)),
+            data: MediaQuery.of(c)
+                .copyWith(textScaler: TextScaler.linear(scale)),
             child: child!,
           ),
           home: screen,
@@ -178,7 +183,10 @@ void main() {
         await action(tester);
         await settle();
       }
-      await expectLater(find.byType(MaterialApp), matchesGoldenFile('audit/$name.png'));
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('audit/$name.png'),
+      );
     } catch (e) {
       problems.add('$name: LỖI KỊCH BẢN $e');
     } finally {
@@ -199,48 +207,73 @@ void main() {
     if (f.evaluate().isNotEmpty) await t.tap(f.first, warnIfMissed: false);
   }
 
-  final cases = <String, (Widget Function(), Future<void> Function(WidgetTester)?)>{
-    'dang_ky': (() => const AccountScreen(), (t) => tapText(t, 'Đăng ký mới')),
-    'dang_nhap_tk': (() => const AccountScreen(), null),
-    'tao_chu_quan': (() => const SetupOwnerScreen(), null),
-    'chon_nguoi_pin': (() => const LoginScreen(), null),
-    'trang_chinh': (() => const HomeScreen(), null),
-    'so_do_ban': (() => const TablesScreen(), null),
-    'goi_mon': (() => OrderScreen(orderId: order7), null),
-    'goi_mon_bill': (() => OrderScreen(orderId: order7), (t) async {
-      final f = find.textContaining('TỔNG');
-      if (f.evaluate().isNotEmpty) await t.tap(f.first, warnIfMissed: false);
-    }),
-    'tinh_tien': (() => OrderScreen(orderId: order7), (t) => tapText(t, 'Tính tiền')),
-    'nhap_mon': (() => const MenuScreen(), null),
-    'nhap_mon_them': (() => const MenuScreen(), fab),
-    'nhap_kho': (() => const StockScreen(), null),
-    'nhap_kho_lich_su': (() => const StockScreen(), (t) => tapText(t, 'Lịch sử nhập')),
-    'nhap_kho_them': (() => const StockScreen(), fab),
-    'nhan_vien': (() => const StaffScreen(), null),
-    'nhan_vien_them': (() => const StaffScreen(), fab),
-    'lich_lam': (() => const ScheduleScreen(), null),
-    'lich_lam_them': (() => const ScheduleScreen(), fab),
-    'ca_lam': (() => const ShiftsScreen(), null),
-    'cham_cong': (() => const AttendanceScreen(), null),
-    'cham_cong_thang': (() => const AttendanceScreen(), (t) => tapText(t, 'Giờ công tháng')),
-    'bao_cao': (() => const ReportScreen(), null),
-    'bao_cao_nv': (() => const ReportScreen(), (t) => tapText(t, 'Nhân viên')),
-    'lich_su_ban': (() => const SalesHistoryScreen(), null),
-    'lich_su_ban_chi_tiet': (() => const SalesHistoryScreen(), (t) => t.tap(find.byType(Card).at(1), warnIfMissed: false)),
-    'cai_dat': (() => const SettingsScreen(), null),
-  };
+  final cases =
+      <String, (Widget Function(), Future<void> Function(WidgetTester)?)>{
+        'dang_nhap_tk': (() => const AccountScreen(), null),
+        'tao_chu_quan': (() => const SetupOwnerScreen(), null),
+        'chon_nguoi_pin': (() => const LoginScreen(), null),
+        'trang_chinh': (() => const HomeScreen(), null),
+        'so_do_ban': (() => const TablesScreen(), null),
+        'goi_mon': (() => OrderScreen(orderId: order7), null),
+        'goi_mon_bill': (
+          () => OrderScreen(orderId: order7),
+          (t) async {
+            final f = find.textContaining('TỔNG');
+            if (f.evaluate().isNotEmpty)
+              await t.tap(f.first, warnIfMissed: false);
+          },
+        ),
+        'tinh_tien': (
+          () => OrderScreen(orderId: order7),
+          (t) => tapText(t, 'Tính tiền'),
+        ),
+        'nhap_mon': (() => const MenuScreen(), null),
+        'nhap_mon_them': (() => const MenuScreen(), fab),
+        'nhap_kho': (() => const StockScreen(), null),
+        'nhap_kho_lich_su': (
+          () => const StockScreen(),
+          (t) => tapText(t, 'Lịch sử nhập'),
+        ),
+        'nhap_kho_them': (() => const StockScreen(), fab),
+        'nhan_vien': (() => const StaffScreen(), null),
+        'nhan_vien_them': (() => const StaffScreen(), fab),
+        'lich_lam': (() => const ScheduleScreen(), null),
+        'lich_lam_them': (() => const ScheduleScreen(), fab),
+        'ca_lam': (() => const ShiftsScreen(), null),
+        'cham_cong': (() => const AttendanceScreen(), null),
+        'cham_cong_thang': (
+          () => const AttendanceScreen(),
+          (t) => tapText(t, 'Giờ công tháng'),
+        ),
+        'bao_cao': (() => const ReportScreen(), null),
+        'bao_cao_nv': (
+          () => const ReportScreen(),
+          (t) => tapText(t, 'Nhân viên'),
+        ),
+        'lich_su_ban': (() => const SalesHistoryScreen(), null),
+        'lich_su_ban_chi_tiet': (
+          () => const SalesHistoryScreen(),
+          (t) => t.tap(find.byType(Card).at(1), warnIfMissed: false),
+        ),
+        'cai_dat': (() => const SettingsScreen(), null),
+      };
   for (final scale in [1.0, 1.3]) {
     for (final e in cases.entries) {
       final name = '${e.key}_${(scale * 100).round()}';
-      testWidgets(name, (tester) async {
-        await seed(tester);
-        await shot(tester, name, e.value.$1(), scale, e.value.$2);
-      }, skip: !enabled, timeout: const Timeout(Duration(seconds: 60)));
+      testWidgets(
+        name,
+        (tester) async {
+          await seed(tester);
+          await shot(tester, name, e.value.$1(), scale, e.value.$2);
+        },
+        skip: !enabled,
+        timeout: const Timeout(Duration(seconds: 60)),
+      );
     }
   }
   tearDownAll(() {
     if (!enabled) return;
-    File('test/shots/audit/problems.txt').writeAsStringSync(problems.join('\n'));
+    File('test/shots/audit/problems.txt')
+        .writeAsStringSync(problems.join('\n'));
   });
 }

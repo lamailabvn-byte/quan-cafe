@@ -1,0 +1,9 @@
+// Cấu hình Cloudflare Worker chứa bản web (chỉ file tĩnh, không có code chạy).
+// Tên "yenlancoffee" phải giữ nguyên: đổi tên là ra địa chỉ web mới.
+{
+  "name": "yenlancoffee",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./build/web"
+  }
+}

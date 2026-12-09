@@ -25,7 +25,7 @@ class _SetupOwnerScreenState extends State<SetupOwnerScreen> {
     final owner = await auth.createStaff(
       name: _name.text,
       pin: _pin.text,
-      role: Role.owner,
+      role: Role.admin,
     );
     // Máy tạo tài khoản chủ quán là máy của quán: cho phép nhân viên chấm công tại đây.
     await auth.db.setSetting('attendance_device', '1');
@@ -45,13 +45,13 @@ class _SetupOwnerScreenState extends State<SetupOwnerScreen> {
               padding: const EdgeInsets.all(24),
               children: [
                 Text(
-                  'Chào mừng! Tạo tài khoản chủ quán',
+                  'Chào mừng! Tạo tài khoản Admin (quản trị viên)',
                   style: Theme.of(context).textTheme.headlineSmall,
                 ),
                 const SizedBox(height: 24),
                 TextFormField(
                   controller: _name,
-                  decoration: const InputDecoration(labelText: 'Tên chủ quán'),
+                  decoration: const InputDecoration(labelText: 'Tên Admin'),
                   validator: (v) =>
                       (v == null || v.trim().isEmpty) ? 'Nhập tên' : null,
                 ),

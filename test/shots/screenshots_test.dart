@@ -13,13 +13,22 @@ import 'package:quan_cafe/ui/account_screen.dart';
 import 'package:quan_cafe/ui/sales_history_screen.dart';
 import 'package:quan_cafe/ui/attendance_screen.dart';
 import 'package:quan_cafe/ui/home_screen.dart';
+import 'package:quan_cafe/ui/staff_screen.dart';
+import 'package:quan_cafe/ui/stock_screen.dart';
+import 'package:quan_cafe/ui/login_screen.dart';
 import 'package:quan_cafe/ui/order_screen.dart';
 import 'package:quan_cafe/ui/report_screen.dart';
+import 'package:quan_cafe/ui/cash_book_screen.dart';
+import 'package:quan_cafe/ui/wipe_test_data.dart';
+import 'package:quan_cafe/ui/stock_alert_listener.dart';
+import 'package:quan_cafe/ui/schedule_screen.dart';
+import 'package:quan_cafe/ui/order_actions.dart' show showAddDialog;
 import 'package:quan_cafe/ui/tables_screen.dart';
 import 'package:quan_cafe/ui/theme.dart';
 
 Future<void> _loadFonts() async {
-  final cache = '/home/user/flutter/bin/cache/artifacts/material_fonts';
+  final root = Platform.environment['FLUTTER_ROOT'] ?? '/home/user/flutter';
+  final cache = '$root/bin/cache/artifacts/material_fonts';
   ByteData bytes(String f) =>
       ByteData.view(File('$cache/$f').readAsBytesSync().buffer);
   final roboto = FontLoader('Roboto');
@@ -32,11 +41,37 @@ Future<void> _loadFonts() async {
   )..addFont(Future.value(bytes('MaterialIcons-Regular.otf')))).load();
 }
 
+Future<Product> p0(AppDatabase db, String id) =>
+    (db.select(db.products)..where((t) => t.id.equals(id))).getSingle();
+
+class _DialogHost extends StatefulWidget {
+  const _DialogHost(this.open);
+  final void Function(BuildContext) open;
+  @override
+  State<_DialogHost> createState() => _DialogHostState();
+}
+
+class _DialogHostState extends State<_DialogHost> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => widget.open(context));
+  }
+
+  @override
+  Widget build(BuildContext context) => const Scaffold();
+}
+
 void main() {
   final enabled = Platform.environment['SHOTS'] == '1';
   late AppDatabase db;
   late AuthService auth;
   late String order7;
+  late String anId;
+  late String binhId;
+  late String takeaway2;
+  late Product traSua;
+  late List<Product> tops;
 
   Future<void> seed(WidgetTester tester) async {
     await tester.runAsync(() async {
@@ -46,21 +81,26 @@ void main() {
       final owner = await auth.createStaff(
         name: 'Lâm',
         pin: '1234',
-        role: Role.owner,
+        role: Role.admin,
         hourlyRate: 0,
       );
       final an = await auth.createStaff(
         name: 'An',
         pin: '1111',
         role: Role.staff,
+        username: 'an.nv',
+        password: 'matkhau1',
         hourlyRate: 25000,
       );
+      anId = an.id;
+      await auth.createStaff(name: 'Chị Yến', pin: '3333', role: Role.owner);
       final binh = await auth.createStaff(
         name: 'Bình',
         pin: '2222',
         role: Role.staff,
         hourlyRate: 23000,
       );
+      binhId = binh.id;
       final roots = await db.rootCategories();
       final cf = await db.addCategory('Cà phê', parentId: roots[0].id);
       final tra = await db.addCategory('Trà', parentId: roots[0].id);
@@ -74,6 +114,7 @@ void main() {
         (tra, 'Trà tắc', 15000, false, 0.0),
         (roots[0].id, 'Coca', 15000, true, 4.0),
         (roots[0].id, 'Sting', 15000, true, 24.0),
+        (roots[0].id, 'Sữa tươi', 15000, true, 0.0),
         (roots[1].id, 'Cơm gà xối mỡ', 45000, false, 0.0),
         (roots[2].id, 'Hướng dương', 15000, true, 30.0),
       ]) {
@@ -110,14 +151,76 @@ void main() {
         'Trà đào cam sả': 1,
         'Hướng dương': 1,
       });
+      await db.setOrderGuests(order7, 3);
+      await db.setOrderCustomer(order7, 'Anh Tuấn');
+      await db.setOrderDiscount(order7, percent: 10);
       await table('Bàn 3', {'Cà phê đen': 2});
       await table('Bàn 12', {'Cơm gà xối mỡ': 3, 'Trà tắc': 3});
       await table('Bàn 18', {'Bạc xỉu': 1});
       await table('Mang về 1', {'Cà phê muối': 2});
+      final ts = await db.saveProduct(
+        categoryId: tra,
+        name: 'Trà sữa',
+        price: 25000,
+        priceM: 28000,
+        priceL: 35000,
+      );
+      traSua = await p0(db, ts);
+      for (final (n, pr) in [
+        ('Trân châu', 5000),
+        ('Thạch', 5000),
+        ('Kem cheese', 10000),
+      ]) {
+        await db.saveProduct(
+          categoryId: tra,
+          name: n,
+          price: pr,
+          isTopping: true,
+        );
+      }
+      tops = await db.toppings();
+      takeaway2 = await db.openOrderFor('Mang về 2', an.id);
+      await db.addVariant(
+        takeaway2,
+        traSua,
+        size: 'L',
+        toppings: [tops[2], tops[1]],
+        quantity: 2,
+      );
+      await db.addVariant(takeaway2, traSua, size: 'M');
+      await db.addVariant(takeaway2, await p('Bạc xỉu'), toppings: [tops[0]]);
+      for (final (k, c, a) in [
+        ('chi', 'Đá', 60000),
+        ('chi', 'Sữa', 250000),
+        ('chi', 'Điện', 450000),
+        ('thu', 'Bán ve chai', 35000),
+      ]) {
+        await db.addExpense(kind: k, category: c, amount: a);
+      }
+      await db.addStock(productId: ids['Coca']!, quantity: 24, unitCost: 8000);
+      await db.saveShift(
+        name: 'Cuối tuần',
+        start: '07:00',
+        end: '22:00',
+        days: '6,7',
+      );
       final now = DateTime.now();
       await db.checkIn(an.id, at: now.subtract(const Duration(hours: 5)));
       await db.checkIn(binh.id, at: now.subtract(const Duration(hours: 9)));
       await db.checkOut(binh.id, at: now.subtract(const Duration(hours: 2)));
+      await db.addAdjustment(
+        staffId: binh.id,
+        month: now,
+        kind: 'thuong',
+        amount: 100000,
+        note: 'Chăm chỉ',
+      );
+      await db.addAdjustment(
+        staffId: binh.id,
+        month: now,
+        kind: 'ung',
+        amount: 50000,
+      );
       await db.setSetting('attendance_device', '1');
       await auth.login(owner.id, '1234');
     });
@@ -138,7 +241,7 @@ void main() {
         providers: [
           Provider<AppDatabase>.value(value: db),
           ChangeNotifierProvider.value(value: auth),
-              ChangeNotifierProvider(create: (_) => SyncService(db)),
+          ChangeNotifierProvider(create: (_) => SyncService(db)),
         ],
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
@@ -164,15 +267,67 @@ void main() {
   const tablet = Size(1280, 800);
   const phone = Size(400, 860);
   final cases = <String, (Size, Widget Function())>{
+    '0_dang_nhap_dien_thoai': (phone, () => const LoginScreen()),
     '1_trang_chinh': (tablet, () => const HomeScreen()),
     '2_so_do_ban': (tablet, () => const TablesScreen()),
     '3_goi_mon_ban7': (tablet, () => OrderScreen(orderId: order7)),
+    '3b_goi_mon_pos_1024': (
+      const Size(1024, 768),
+      () => OrderScreen(orderId: order7),
+    ),
+    '2b_so_do_ban_1024': (const Size(1024, 768), () => const TablesScreen()),
     '4_goi_mon_dien_thoai': (phone, () => OrderScreen(orderId: order7)),
     '5_cham_cong': (tablet, () => const AttendanceScreen()),
     '6_bao_cao': (tablet, () => const ReportScreen()),
     '7_dang_ky_tai_khoan': (phone, () => const AccountScreen()),
     '8_lich_su_ban': (tablet, () => const SalesHistoryScreen()),
     '9_lich_su_ban_dien_thoai': (phone, () => const SalesHistoryScreen()),
+    '2c_so_do_ban_1900': (const Size(1900, 930), () => const TablesScreen()),
+    '3c_goi_mon_1900': (
+      const Size(1900, 930),
+      () => OrderScreen(orderId: order7),
+    ),
+    'a_nhan_su': (phone, () => const StaffScreen()),
+    'b_ho_so_nhan_vien': (phone, () => StaffDetailScreen(staffId: anId)),
+    'c_nhap_kho': (phone, () => const StockScreen()),
+    'd_trang_chinh_dt': (phone, () => const HomeScreen()),
+    'e_dang_nhap_tk': (phone, () => const AccountScreen()),
+    'f_so_thu_chi': (phone, () => const CashBookScreen()),
+    'j_bao_het_hang': (
+      const Size(1024, 768),
+      () => _DialogHost(
+        (c) => showDialog(
+          context: c,
+          builder: (_) => StockAlertDialog(
+            products: [traSua.copyWith(name: 'Coca', stockQty: 0, unit: 'lon')],
+          ),
+        ),
+      ),
+    ),
+    'k_lich_lam': (phone, () => const ScheduleScreen()),
+    'l_so_thu_chi_ds': (phone, () => const CashBookScreen(initialTab: 1)),
+    'i_xoa_du_lieu_thu': (phone, () => _DialogHost((c) => showWipeDialog(c))),
+    'g_mang_ve_size': (tablet, () => OrderScreen(orderId: takeaway2)),
+    'm_them_mon_tai_cho': (
+      phone,
+      () => _DialogHost((c) => showAddDialog(c, traSua, tops, tableLabel: 'Bàn 3')),
+    ),
+    'n_bang_luong': (
+      const Size(1024, 768),
+      () => const Scaffold(body: MonthlyHoursView()),
+    ),
+    'n2_phieu_luong': (
+      phone,
+      () => Scaffold(body: MonthlyHoursView(staffId: binhId)),
+    ),
+    'o_len_lich': (
+      phone,
+      () => const Scaffold(body: ShiftsPanel(showSchedule: true)),
+    ),
+    'h_chon_size': (
+      phone,
+      () => _DialogHost((c) => showAddDialog(c, traSua, tops, takeaway: true)),
+    ),
   };
   for (final e in cases.entries) {
     testWidgets(e.key, (tester) async {

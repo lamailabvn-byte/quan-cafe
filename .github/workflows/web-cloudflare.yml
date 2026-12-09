@@ -1,0 +1,79 @@
+# Build bản web và đưa lên Cloudflare (Worker "yenlancoffee",
+# https://yenlancoffee.9-an-au.workers.dev/).
+#
+# KHÔNG tự chạy khi đẩy code: quán đang bán, chỉ cập nhật buổi tối sau khi đóng cửa.
+# Cách chạy: GitHub > tab Actions > "Đưa web lên Cloudflare" > Run workflow.
+#
+# Cần 2 secret trong Settings > Secrets and variables > Actions:
+#   CLOUDFLARE_API_TOKEN   (token mẫu "Edit Cloudflare Workers")
+#   CLOUDFLARE_ACCOUNT_ID  (Account ID trong trang Workers & Pages)
+name: Đưa web lên Cloudflare
+
+on:
+  workflow_dispatch:
+    inputs:
+      notes:
+        description: "Ghi chú bản mới (hiện trên máy nhân viên khi báo có bản mới)"
+        required: false
+        default: ""
+
+concurrency:
+  group: web-cloudflare
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.1
+          cache: true
+
+      - run: flutter pub get
+
+      - name: Build web
+        run: flutter build web --release --no-web-resources-cdn
+
+      - name: Tạo update/version.json (máy đang mở web sẽ biết có bản mới)
+        env:
+          NOTES: ${{ inputs.notes }}
+        run: |
+          VER=$(grep '^version:' pubspec.yaml | sed 's/version: *//; s/+.*//')
+          BUILD=$(grep '^version:' pubspec.yaml | sed 's/.*+//')
+          mkdir -p build/web/update
+          jq -n --argjson build "$BUILD" --arg version "$VER" --arg notes "$NOTES" \
+            '{build: $build, version: $version, apk: "update/QuanCafe.apk", notes: $notes}' \
+            > build/web/update/version.json
+          cat build/web/update/version.json
+          echo "### Bản web $VER (build $BUILD)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Kiểm tra trước khi đưa lên
+        run: |
+          rm -f build/web/.last_build_id
+          # Cloudflare chỉ nhận file tối đa 25 MiB.
+          BIG=$(find build/web -type f -size +25M)
+          if [ -n "$BIG" ]; then echo "File quá 25 MiB: $BIG"; exit 1; fi
+          # Không còn trỏ về trang Netlify cũ.
+          if grep -rIl -i 'netlify' build/web; then echo "Bản build còn nhắc tới Netlify"; exit 1; fi
+          test -f build/web/tools/QuanCafe-In.zip
+          du -sh build/web
+
+      - name: Đưa lên Cloudflare
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: deploy
+
+      - name: Kiểm tra web đã lên bản mới
+        run: |
+          sleep 10
+          curl -fsS "https://yenlancoffee.9-an-au.workers.dev/update/version.json?t=$(date +%s)"

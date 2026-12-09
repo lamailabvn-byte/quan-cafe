@@ -29,7 +29,7 @@ class _MenuPickerState extends State<MenuPicker> {
     return StreamBuilder<List<Category>>(
       stream: db.watchCategories(),
       builder: (context, catSnap) => StreamBuilder<List<Product>>(
-        stream: db.watchProducts(onlyActive: true),
+        stream: db.watchProducts(onlyActive: true, forSale: true),
         builder: (context, prodSnap) {
           if (!catSnap.hasData || !prodSnap.hasData) {
             return const Center(child: CircularProgressIndicator());
@@ -146,14 +146,21 @@ class _MenuPickerState extends State<MenuPicker> {
   Widget _card(Product p, ColorScheme scheme) {
     final inOrder = widget.quantityOf?.call(p.id) ?? 0;
     final soldOut = p.trackStock && p.stockQty - inOrder <= 0;
-    final low = p.trackStock && p.stockQty <= p.lowStockThreshold;
+    final low = p.trackStock && p.stockQty - inOrder <= p.lowStockThreshold;
     return Material(
-      color: inOrder > 0 ? const Color(0xFFE3F2FD) : Colors.white,
-      borderRadius: BorderRadius.circular(14),
+      color: low
+          ? const Color(0xFFFFEBEE)
+          : (inOrder > 0 ? const Color(0xFFE9EEF8) : Colors.white),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: low
+            ? const BorderSide(color: AppColors.danger, width: 2)
+            : BorderSide.none,
+      ),
       elevation: 1,
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
-        onTap: soldOut ? null : () => widget.onPick(p),
+        onTap: () => widget.onPick(p),
         child: Stack(
           children: [
             Padding(
@@ -173,7 +180,7 @@ class _MenuPickerState extends State<MenuPicker> {
                           fontSize: 15,
                           color: soldOut
                               ? Colors.grey
-                              : const Color(0xFF0D2B52),
+                              : const Color(0xFF0B2260),
                         ),
                       ),
                     ),

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:drift/drift.dart' as drift show TableUpdate;
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -22,6 +23,148 @@ class SyncService extends ChangeNotifier {
 
   static const interval = Duration(minutes: 1);
 
+  // ---------- Đồng bộ nhanh ----------
+  // Có thay đổi trên máy: đẩy lên sau ~1 giây. Máy khác thay đổi: Supabase báo
+  // qua kênh thời gian thực, kéo về ngay. Vẫn giữ đồng bộ 1 phút/lần để dự phòng.
+  static const fastTables = [
+    'orders',
+    'order_items',
+    'products',
+    'stock_entries',
+    'attendance',
+    'cash_closings',
+    'expenses',
+    'staff',
+    'item_voids',
+    'shop_config',
+    'shifts',
+    'shift_registrations',
+    'categories',
+    'pay_adjustments',
+  ];
+  StreamSubscription<Set<drift.TableUpdate>>? _localSub;
+  RealtimeChannel? _channel;
+  String? _channelShop;
+  Timer? _kickTimer;
+  bool _again = false;
+  final _queuedPull = <String>{};
+  bool _queuedFull = false;
+
+  /// Kênh thời gian thực đang chạy (máy khác đổi gì thấy ngay trong 1-2 giây).
+  bool realtimeOn = false;
+
+  void _startFast() {
+    _localSub ??= db.tableUpdates().listen((_) {
+      if (!connected) return;
+      _kick(const Duration(milliseconds: 300), onlyIfUnsynced: true);
+    });
+    final client = _client;
+    final sid = shopId;
+    if (client == null || sid == null || !connected) return;
+    if (_channel != null && _channelShop == sid) return;
+    _stopRealtime();
+    try {
+      var ch = client.channel('shop-$sid');
+      for (final t in fastTables) {
+        ch = ch.onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: t,
+          filter: PostgresChangeFilter(
+            type: PostgresChangeFilterType.eq,
+            column: 'shop_id',
+            value: sid,
+          ),
+          callback: (p) => _onRemote(t, p.newRecord),
+        );
+      }
+      _channel = ch
+        ..subscribe((status, err) {
+          final on = status == RealtimeSubscribeStatus.subscribed;
+          if (on != realtimeOn) {
+            realtimeOn = on;
+            notifyListeners();
+          }
+          // Vừa nối lại kênh: kéo đủ một lượt để không sót thay đổi lúc mất kết nối.
+          if (on) _kick(const Duration(milliseconds: 500), full: true);
+        });
+      _channelShop = sid;
+    } catch (e) {
+      debugPrint('Không mở được kênh thời gian thực: $e');
+    }
+  }
+
+  /// Máy khác vừa lưu: ghi thẳng dòng đó vào máy cho màn hình đổi ngay,
+  /// rồi kéo riêng bảng đó để chắc chắn đủ dữ liệu.
+  Future<void> _onRemote(String table, Map<String, dynamic> row) async {
+    final client = _client;
+    final sid = shopId;
+    if (client != null && sid != null && row.isNotEmpty) {
+      await SyncEngine(db, SupabaseRemote(client), sid).applyRow(table, row);
+    }
+    _kick(const Duration(milliseconds: 600), pullTable: table);
+  }
+
+  void _stopRealtime() {
+    final ch = _channel;
+    _channel = null;
+    _channelShop = null;
+    realtimeOn = false;
+    if (ch != null) {
+      try {
+        _client?.removeChannel(ch);
+      } catch (_) {}
+    }
+  }
+
+  /// Hẹn một lượt đồng bộ nhanh. Nhiều lần gọi sát nhau gộp thành một lượt:
+  /// chỉ đẩy lên (máy này vừa đổi), kéo vài bảng (máy khác vừa đổi) hoặc đầy đủ.
+  void _kick(
+    Duration delay, {
+    bool onlyIfUnsynced = false,
+    String? pullTable,
+    bool full = false,
+  }) {
+    if (full) _queuedFull = true;
+    if (pullTable != null) _queuedPull.add(pullTable);
+    _kickTimer?.cancel();
+    _kickTimer = Timer(delay, () async {
+      if (!connected) return;
+      if (_running) {
+        _again = true;
+        return;
+      }
+      final fullNow = _queuedFull;
+      final pulls = {..._queuedPull};
+      _queuedFull = false;
+      _queuedPull.clear();
+      if (!fullNow && pulls.isEmpty) {
+        if (onlyIfUnsynced && await db.unsyncedCount() == 0) return;
+        await _sync(pushOnly: true);
+      } else {
+        await _sync(pullOnly: fullNow ? null : pulls);
+      }
+    });
+  }
+
+  /// Kết nối Supabase (null khi chưa cấu hình / đang chạy thử).
+  SupabaseClient? get client => _client;
+
+  /// Đồng bộ ngay và chờ xong (đợi lượt đang chạy xong trước). Dùng trước khi gửi lệnh in.
+  Future<void> syncAndWait({
+    Duration timeout = const Duration(seconds: 12),
+  }) async {
+    final end = DateTime.now().add(timeout);
+    while (_running && DateTime.now().isBefore(end)) {
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+    }
+    if (_running) return;
+    await syncNow().timeout(
+      end.difference(DateTime.now()) + const Duration(seconds: 1),
+      onTimeout: () {},
+    );
+  }
+
   bool get configured => supabaseConfigured;
   bool get running => _running;
   SupabaseClient? get _client {
@@ -32,8 +175,21 @@ class SyncService extends ChangeNotifier {
       return null; // chưa khởi tạo (chạy thử / test)
     }
   }
-  String? get accountEmail => _client?.auth.currentUser?.email;
-  bool get connected => accountEmail != null && shopId != null;
+
+  String? get accountEmail {
+    final e = _client?.auth.currentUser?.email;
+    return e == null || e.isEmpty ? null : e;
+  }
+
+  /// Máy vào quán bằng tên đăng nhập của nhân viên / chủ quán (không phải email Admin).
+  bool get isStaffDevice =>
+      _client?.auth.currentUser != null && accountEmail == null;
+
+  /// Dòng mô tả tài khoản đang dùng trên máy.
+  String? get accountLabel =>
+      accountEmail ?? (isStaffDevice ? 'máy nhân viên (tên đăng nhập)' : null);
+
+  bool get connected => _client?.auth.currentUser != null && shopId != null;
 
   /// 'offline' khi người dùng chọn dùng không cần tài khoản.
   String? accountMode;
@@ -51,7 +207,10 @@ class SyncService extends ChangeNotifier {
     if (!configured) return 'App chưa được cấu hình Supabase';
     try {
       final res = await _client!.auth.signUp(
-          email: email.trim(), password: password, data: {'shop_name': shopName.trim()});
+        email: email.trim(),
+        password: password,
+        data: {'shop_name': shopName.trim()},
+      );
       if (res.session == null) {
         return 'CONFIRM:Đã gửi email xác nhận tới ${email.trim()}. '
             'Mở email, bấm vào link xác nhận rồi quay lại chọn Đăng nhập.';
@@ -59,7 +218,8 @@ class SyncService extends ChangeNotifier {
       return await _afterSignIn(shopName);
     } on AuthException catch (e) {
       final m = e.message.toLowerCase();
-      if (m.contains('already registered') || m.contains('already been registered')) {
+      if (m.contains('already registered') ||
+          m.contains('already been registered')) {
         return 'Email này đã có tài khoản, hãy chọn Đăng nhập';
       }
       if (m.contains('password')) return 'Mật khẩu cần ít nhất 6 ký tự';
@@ -72,12 +232,18 @@ class SyncService extends ChangeNotifier {
   Future<String?> _afterSignIn(String shopName) async {
     // Tên quán nhập lúc đăng ký được lưu kèm tài khoản (dùng khi phải xác nhận email rồi mới đăng nhập).
     if (shopName.trim().isEmpty) {
-      shopName = (_client!.auth.currentUser?.userMetadata?['shop_name'] as String?) ?? '';
+      shopName =
+          (_client!.auth.currentUser?.userMetadata?['shop_name'] as String?) ??
+          '';
     }
-    if (shopName.trim().isNotEmpty && (await db.getSetting('shop_name') ?? '').isEmpty) {
+    if (shopName.trim().isNotEmpty &&
+        (await db.getSetting('shop_name') ?? '').isEmpty) {
       await db.setSetting('shop_name', shopName.trim());
     }
-    final id = await _client!.rpc('ensure_shop', params: {'p_name': shopName}) as String;
+    final id = await _client!.rpc(
+      'ensure_shop',
+      params: {'p_name': shopName},
+    ) as String;
     await db.setSetting('remote_shop_id', id);
     shopId = id;
     accountMode = null;
@@ -104,6 +270,7 @@ class SyncService extends ChangeNotifier {
     _timer = Timer.periodic(interval, (_) => syncNow());
     notifyListeners();
     unawaited(syncNow());
+    _startFast();
   }
 
   Future<String?> connect(
@@ -113,7 +280,10 @@ class SyncService extends ChangeNotifier {
   ) async {
     if (!configured) return 'App chưa được cấu hình Supabase';
     try {
-      await _client!.auth.signInWithPassword(email: email.trim(), password: password);
+      await _client!.auth.signInWithPassword(
+        email: email.trim(),
+        password: password,
+      );
       return await _afterSignIn(shopName);
     } on AuthException catch (e) {
       if (e.message.contains('Invalid login')) return 'Sai email hoặc mật khẩu';
@@ -126,13 +296,118 @@ class SyncService extends ChangeNotifier {
     }
   }
 
+  /// Nhân viên / chủ quán đăng nhập bằng tên đăng nhập + mật khẩu trên máy chưa vào quán
+  /// (hoặc để gắn máy với người vừa đăng nhập). Server kiểm tra mật khẩu rồi cho máy
+  /// vào quán. Trả về null nếu thành công, hoặc câu báo lỗi.
+  Future<String?> staffLogin(String username, String password) async {
+    final client = _client;
+    if (!configured || client == null) {
+      return 'App chưa được cấu hình Supabase';
+    }
+    try {
+      if (client.auth.currentUser == null) {
+        await client.auth.signInAnonymously();
+      }
+      final res = await client.rpc(
+        'staff_login',
+        params: {'p_username': username.trim(), 'p_password': password},
+      );
+      final row =
+          (res is List ? (res.isEmpty ? null : res.first) : res) as Map?;
+      if (row == null || row['shop_id'] == null) {
+        return 'Sai tên đăng nhập hoặc mật khẩu';
+      }
+      final sid = row['shop_id'] as String;
+      final old = await db.getSetting('remote_shop_id');
+      if (old != null && old.isNotEmpty && old != sid) {
+        // Máy đang chứa dữ liệu quán khác: đẩy nốt rồi xóa để không trộn dữ liệu.
+        await syncNow();
+        await db.resetLocalShopData();
+      }
+      await db.setSetting('remote_shop_id', sid);
+      shopId = sid;
+      accountMode = null;
+      await db.setSetting('account_mode', '');
+      notifyListeners();
+      await syncNow();
+      return lastError;
+    } on AuthException catch (e) {
+      if (e.message.toLowerCase().contains('anonymous')) {
+        return 'Server chưa bật đăng nhập cho nhân viên. Admin vào Supabase > '
+            'Authentication > Sign In / Providers, bật "Allow anonymous sign-ins".';
+      }
+      return e.message;
+    } on PostgrestException catch (e) {
+      if (e.message.contains('staff_login') || e.code == 'PGRST202') {
+        return 'Server chưa cập nhật. Admin cần chạy file nâng cấp SQL mới nhất.';
+      }
+      if (e.message.contains('SAI_DANG_NHAP')) {
+        return 'Sai tên đăng nhập hoặc mật khẩu';
+      }
+      if (e.message.contains('DA_NGHI')) {
+        return 'Tài khoản này đã bị khóa. Liên hệ Admin.';
+      }
+      return e.message;
+    } catch (e) {
+      return 'Không kết nối được, kiểm tra mạng: $e';
+    }
+  }
+
+  /// Hỏi server xem tên đăng nhập đã có người dùng chưa (ở mọi quán). null = không hỏi được.
+  Future<bool?> usernameTaken(String username, String staffId) async {
+    if (!connected) return null;
+    try {
+      final r = await _client!.rpc(
+        'username_taken',
+        params: {'p_username': username.trim(), 'p_staff_id': staffId},
+      );
+      return r == true;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> disconnect() async {
+    _stopRealtime();
     await _client?.auth.signOut();
     notifyListeners();
   }
 
+  /// Đổi tài khoản quán: đẩy nốt dữ liệu lên, thoát tài khoản, xóa dữ liệu quán cũ trên máy
+  /// để không bị trộn sang quán mới. Sau đó app hiện màn Đăng nhập / Đăng ký tài khoản quán.
+  Future<void> switchShopAccount() async {
+    await syncNow();
+    try {
+      await _client?.auth.signOut();
+    } catch (_) {}
+    _stopRealtime();
+    shopId = null;
+    accountMode = null;
+    lastSyncAt = null;
+    lastError = null;
+    await db.resetLocalShopData();
+    notifyListeners();
+  }
+
+  /// Đồng bộ đầy đủ (đẩy lên + kéo tất cả bảng).
   Future<void> syncNow() async {
-    if (_running || !connected) return;
+    if (_running) {
+      _queuedFull = true;
+      _again = true;
+      return;
+    }
+    await _sync();
+  }
+
+  Future<void> _sync({Set<String>? pullOnly, bool pushOnly = false}) async {
+    if (_running) {
+      if (pullOnly == null && !pushOnly) _queuedFull = true;
+      if (pullOnly != null) _queuedPull.addAll(pullOnly);
+      _again = true;
+      return;
+    }
+    if (!connected) return;
+    _startFast();
     _running = true;
     notifyListeners();
     try {
@@ -140,7 +415,7 @@ class SyncService extends ChangeNotifier {
         db,
         SupabaseRemote(_client!),
         shopId!,
-      ).run();
+      ).run(pullOnly: pullOnly, pushOnly: pushOnly);
       lastSyncAt = DateTime.now();
       lastError = null;
     } catch (e) {
@@ -149,12 +424,19 @@ class SyncService extends ChangeNotifier {
     } finally {
       _running = false;
       notifyListeners();
+      if (_again) {
+        _again = false;
+        _kick(const Duration(milliseconds: 200), onlyIfUnsynced: true);
+      }
     }
   }
 
   @override
   void dispose() {
     _timer?.cancel();
+    _kickTimer?.cancel();
+    _localSub?.cancel();
+    _stopRealtime();
     super.dispose();
   }
 }

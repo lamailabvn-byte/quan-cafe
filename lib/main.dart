@@ -7,12 +7,17 @@ import 'alerts/stock_alert.dart';
 import 'auth/auth_service.dart';
 import 'config.dart';
 import 'data/database.dart';
+import 'sync/print_relay.dart';
 import 'sync/sync_service.dart';
 import 'ui/home_screen.dart';
 import 'ui/account_screen.dart';
 import 'ui/login_screen.dart';
 import 'ui/setup_owner_screen.dart';
+import 'ui/shift_lock_watcher.dart';
+import 'ui/stock_alert_listener.dart';
 import 'ui/theme.dart';
+
+final navigatorKey = GlobalKey<NavigatorState>();
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -22,13 +27,17 @@ Future<void> main() async {
   final db = AppDatabase();
   final sync = SyncService(db)..start();
   final stockAlert = StockAlert(db)..load();
+  final printRelay = PrintRelay(db, sync);
+  final auth = AuthService(db)..restore();
+  auth.addListener(() => printRelay.refresh());
   runApp(
     MultiProvider(
       providers: [
         Provider<AppDatabase>.value(value: db),
-        ChangeNotifierProvider(create: (_) => AuthService(db)),
+        ChangeNotifierProvider.value(value: auth),
         ChangeNotifierProvider.value(value: sync),
         Provider<StockAlert?>.value(value: stockAlert),
+        ChangeNotifierProvider<PrintRelay?>.value(value: printRelay),
       ],
       child: const QuanCafeApp(),
     ),
@@ -41,7 +50,7 @@ class QuanCafeApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Quán Cafe',
+      title: appName,
       debugShowCheckedModeBanner: false,
       locale: const Locale('vi'),
       supportedLocales: const [Locale('vi'), Locale('en')],
@@ -51,6 +60,15 @@ class QuanCafeApp extends StatelessWidget {
         GlobalCupertinoLocalizations.delegate,
       ],
       theme: buildTheme(),
+      navigatorKey: navigatorKey,
+      builder: (context, child) => ShiftLockWatcher(
+        navigatorKey: navigatorKey,
+        child: StockAlertListener(
+          alert: context.read<StockAlert?>(),
+          navigatorKey: navigatorKey,
+          child: child ?? const SizedBox.shrink(),
+        ),
+      ),
       home: const RootGate(),
     );
   }
@@ -76,9 +94,17 @@ class _RootGateState extends State<RootGate> {
   Widget build(BuildContext context) {
     final auth = context.watch<AuthService>();
     final sync = context.watch<SyncService>();
+    if (auth.restoring) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
     if (auth.isLoggedIn) return const HomeScreen();
     // Kiểm tra lại mỗi khi trạng thái đăng nhập / đồng bộ thay đổi.
-    final key = (sync.connected, sync.lastSyncAt, sync.offlineMode, sync.running);
+    final key = (
+      sync.connected,
+      sync.lastSyncAt,
+      sync.offlineMode,
+      sync.running,
+    );
     if (key != _key || _hasOwner == null) {
       _key = key;
       _hasOwner = context.read<AppDatabase>().hasOwner();
@@ -86,16 +112,22 @@ class _RootGateState extends State<RootGate> {
     return FutureBuilder<bool>(
       future: _hasOwner,
       builder: (context, snap) {
-        if (!snap.hasData || (sync.connected && sync.lastSyncAt == null && sync.lastError == null)) {
+        if (!snap.hasData ||
+            (sync.connected &&
+                sync.lastSyncAt == null &&
+                sync.lastError == null)) {
           return Scaffold(
             body: Center(
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                const CircularProgressIndicator(),
-                if (sync.connected) ...[
-                  const SizedBox(height: 12),
-                  const Text('Đang tải dữ liệu quán...'),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const CircularProgressIndicator(),
+                  if (sync.connected) ...[
+                    const SizedBox(height: 12),
+                    const Text('Đang tải dữ liệu quán...'),
+                  ],
                 ],
-              ]),
+              ),
             ),
           );
         }

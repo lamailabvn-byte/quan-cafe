@@ -16,6 +16,28 @@ class SyncEngine {
 
   static const pageSize = 500;
 
+  /// Cột mới thêm sau này. Nếu server chưa chạy file nâng cấp (supabase/migrations)
+  /// thì đẩy lên không kèm các cột này để đồng bộ không bị dừng.
+  static const optionalColumns = {
+    'orders': {'cancel_reason', 'cancelled_by'},
+    'staff': {
+      'permissions',
+      'username',
+      'password_hash',
+      'pay_mode',
+      'shift_rate',
+    },
+    'attendance': {'paid_from', 'edit_log'},
+    'products': {'price_m', 'price_l', 'is_topping'},
+    'order_items': {'variant'},
+    'shifts': {'days'},
+  };
+  static final _serverMissing = <String>{};
+
+  /// Server chưa chạy file nâng cấp Admin (ràng buộc role chỉ cho owner/staff):
+  /// tạm giữ tài khoản Admin trên máy, các dòng khác vẫn đồng bộ bình thường.
+  static bool _serverNoAdmin = false;
+
   /// Thứ tự bảng theo khóa ngoại: bảng cha trước.
   List<TableInfo<Table, dynamic>> get tables => [
     db.categories,
@@ -27,26 +49,114 @@ class SyncEngine {
     db.attendance,
     db.orders,
     db.orderItems,
+    db.cashClosings,
+    db.expenses,
+    db.itemVoids,
+    db.shopConfig,
+    db.payAdjustments,
+    db.activityLog,
   ];
 
-  Future<SyncResult> run() async {
+  /// Bảng mới thêm sau: server chưa chạy file nâng cấp thì tạm bỏ qua, không làm dừng đồng bộ.
+  static const optionalTables = {
+    'cash_closings',
+    'expenses',
+    'item_voids',
+    'shop_config',
+    'pay_adjustments',
+    'activity_log',
+  };
+  static final _serverMissingTables = <String>{};
+
+  static bool _isMissingTable(Object e, String name) {
+    final m = e.toString();
+    return m.contains(name) &&
+        (m.contains('does not exist') ||
+            m.contains('PGRST205') ||
+            m.contains('schema cache'));
+  }
+
+  /// [pullOnly]: chỉ kéo các bảng này (đồng bộ nhanh khi máy khác vừa đổi).
+  /// [pushOnly]: chỉ đẩy thay đổi trên máy lên, không kéo.
+  /// Lần đầu nối máy vào quán thì luôn đồng bộ đầy đủ.
+  Future<SyncResult> run({Set<String>? pullOnly, bool pushOnly = false}) async {
+    if (await db.getSetting('sync_shop_id') != shopId) return _full();
+    var pushed = 0, pulled = 0;
+    for (final t in tables) {
+      pushed += await _optional(t, () => _push(t));
+    }
+    if (pushOnly) return SyncResult(pushed, 0);
+    final want = pullOnly == null
+        ? tables
+        : tables.where((t) => pullOnly.contains(t.actualTableName)).toList();
+    for (final t in want) {
+      pulled += await _optional(t, () => _pull(t));
+    }
+    if (pullOnly == null ||
+        pullOnly.any(
+          (n) => const {
+            'products',
+            'stock_entries',
+            'orders',
+            'order_items',
+          }.contains(n),
+        )) {
+      await db.recomputeStock();
+    }
+    return SyncResult(pushed, pulled);
+  }
+
+  /// Ghi thẳng một dòng Supabase vừa báo về (kênh thời gian thực) để màn hình
+  /// đổi ngay, không đợi kéo cả bảng. Lỗi (VD đơn chưa về mà món đã về) thì bỏ qua,
+  /// lượt kéo ngay sau đó sẽ lấy đủ.
+  Future<bool> applyRow(String table, Map<String, dynamic> row) async {
+    if (row.isEmpty || row['id'] == null) return false;
+    if (row['shop_id'] != null && row['shop_id'] != shopId) return false;
+    final t = tables.where((x) => x.actualTableName == table).firstOrNull;
+    if (t == null) return false;
+    try {
+      await _upsertLocal(t, [_toLocal(t, row)]);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<SyncResult> _full() async {
     var pushed = 0, pulled = 0;
     // Lần đầu nối máy vào quán: kéo dữ liệu quán về trước, bỏ danh mục/ca mặc định bị trùng.
     if (await db.getSetting('sync_shop_id') != shopId) {
       for (final t in tables) {
-        pulled += await _pull(t);
+        pulled += await _optional(t, () => _pull(t));
       }
       await _dropDuplicateDefaults();
       await db.setSetting('sync_shop_id', shopId);
     }
     for (final t in tables) {
-      pushed += await _push(t);
+      pushed += await _optional(t, () => _push(t));
     }
     for (final t in tables) {
-      pulled += await _pull(t);
+      pulled += await _optional(t, () => _pull(t));
     }
     await db.recomputeStock();
     return SyncResult(pushed, pulled);
+  }
+
+  Future<int> _optional(
+    TableInfo<Table, dynamic> t,
+    Future<int> Function() run,
+  ) async {
+    final name = t.actualTableName;
+    if (_serverMissingTables.contains(name)) return 0;
+    try {
+      return await run();
+    } catch (e) {
+      if (optionalTables.contains(name) && _isMissingTable(e, name)) {
+        _serverMissingTables.add(name);
+        return 0;
+      }
+      rethrow;
+    }
   }
 
   /// Máy mới tự tạo sẵn 3 mục Cha và 3 ca. Nếu quán trên server đã có mục/ca cùng tên
@@ -78,22 +188,65 @@ DELETE FROM shifts WHERE synced = 0
     var data = rows.map((r) => r.data).toList();
     if (name == 'categories') data = _parentsFirst(data);
     final payload = [for (final r in data) _toRemote(t, r)];
+    final optional = optionalColumns[name] ?? const <String>{};
+    bool held(Map<String, dynamic> r) =>
+        name == 'staff' &&
+        _serverNoAdmin &&
+        (r['role'] == 'admin' || r['role'] == 'pos');
+    final heldIds = <Object?>{};
     for (var i = 0; i < payload.length; i += pageSize) {
-      await remote.upsert(
-        name,
-        payload.sublist(i, (i + pageSize).clamp(0, payload.length)),
-      );
+      final page = payload.sublist(i, (i + pageSize).clamp(0, payload.length));
+      List<Map<String, dynamic>> strip() => [
+        for (final r in page)
+          if (!held(r))
+            {
+              for (final e in r.entries)
+                if (!_serverMissing.contains('$name.${e.key}')) e.key: e.value,
+            },
+      ];
+      for (var attempt = 0; ; attempt++) {
+        try {
+          final out = strip();
+          if (out.isNotEmpty) await remote.upsert(name, out);
+          break;
+        } catch (e) {
+          final msg = e.toString();
+          if (attempt >= optional.length + 2) rethrow;
+          final missing = optional
+              .where(
+                (c) => msg.contains(c) && !_serverMissing.contains('$name.$c'),
+              )
+              .toList();
+          if (missing.isNotEmpty) {
+            _serverMissing.addAll(missing.map((c) => '$name.$c'));
+            continue;
+          }
+          if (name == 'staff' &&
+              !_serverNoAdmin &&
+              msg.contains('role') &&
+              msg.contains('check')) {
+            _serverNoAdmin = true;
+            continue;
+          }
+          rethrow;
+        }
+      }
+      heldIds.addAll([
+        for (final r in page)
+          if (held(r)) r['id'],
+      ]);
     }
     // Chỉ đánh dấu đã đồng bộ nếu dòng không bị sửa trong lúc đang đẩy.
     await db.batch((b) {
       for (final r in data) {
+        if (heldIds.contains(r['id'])) continue;
         b.customStatement(
           'UPDATE $name SET synced = 1 WHERE id = ? AND updated_at = ?',
           [r['id'], r['updated_at']],
         );
       }
     });
-    return data.length;
+    return data.length - heldIds.length;
   }
 
   Map<String, dynamic> _toRemote(

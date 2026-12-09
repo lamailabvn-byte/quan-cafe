@@ -1,10 +1,18 @@
+import 'wipe_test_data.dart';
+
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../payment/vietqr.dart';
+
 import '../alerts/stock_alert.dart';
+import '../config.dart';
 import '../data/database.dart';
+import '../update/update_service.dart';
 import '../printing/printer_service.dart';
 import '../sync/sync_service.dart';
+import '../sync/print_relay.dart';
 import 'common.dart';
 
 /// Cài đặt quán và máy in hóa đơn.
@@ -21,11 +29,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final _phone = TextEditingController();
   final _footer = TextEditingController();
   final _tables = TextEditingController();
+  final _bankAccount = TextEditingController();
+  final _bankHolder = TextEditingController();
+  String _bankBin = '';
+  final _updateUrl = TextEditingController();
   bool _voice = true;
+  bool? _viVoice;
   bool _attendanceDevice = false;
   String? _printer;
   String _paper = '58';
   bool _drawer = false;
+  bool _dark = true;
+  bool _printHost = false;
+  String _labelPrinter = '';
+  String _labelMode = 'tspl';
+  String _labelSize = '40x30';
   List<PrinterChoice> _printers = [];
   bool _loaded = false;
   late final PrinterService _ps = PrinterService(context.read<AppDatabase>());
@@ -43,14 +61,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
       printers = await _ps.listPrinters();
     } catch (_) {}
     setState(() {
-      _name.text = s['shop_name'] ?? 'Quán Cafe';
+      _name.text = shopDisplayName(s['shop_name']);
       _address.text = s['shop_address'] ?? '';
       _phone.text = s['shop_phone'] ?? '';
       _footer.text = s['receipt_footer'] ?? 'Cảm ơn quý khách, hẹn gặp lại!';
+      _bankBin = s['bank_bin'] ?? '';
+      _bankAccount.text = s['bank_account'] ?? '';
+      _bankHolder.text = s['bank_holder'] ?? '';
       _printer = s['printer_name'];
       _paper = s['paper_width'] ?? '58';
       _drawer = s['open_drawer'] == '1';
+      _dark = s['print_dark'] != '0';
+      _printHost = s['print_host'] == '1';
+      _labelPrinter = s['label_printer_name'] ?? '';
+      _labelMode = s['label_mode'] ?? 'tspl';
+      _labelSize = '${s['label_width'] ?? '40'}x${s['label_height'] ?? '30'}';
       _tables.text = s['table_count'] ?? '40';
+      _updateUrl.text = s['update_url'] ?? defaultUpdateBase;
       _voice = s['stock_voice'] != '0';
       _attendanceDevice = s['attendance_device'] == '1';
       _printers = printers;
@@ -61,29 +88,88 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _save() async {
     final db = context.read<AppDatabase>();
     final alert = context.read<StockAlert?>();
+    final relay = context.read<PrintRelay?>();
     await db.setSetting('shop_name', _name.text.trim());
     await db.setSetting('shop_address', _address.text.trim());
     await db.setSetting('shop_phone', _phone.text.trim());
     await db.setSetting('receipt_footer', _footer.text.trim());
+    await db.setSetting('bank_bin', _bankBin);
+    await db.setSetting(
+      'bank_account',
+      _bankAccount.text.replaceAll(RegExp(r'\s'), ''),
+    );
+    await db.setSetting('bank_holder', _bankHolder.text.trim());
     await db.setSetting('printer_name', _printer ?? '');
     await db.setSetting('paper_width', _paper);
     await db.setSetting('open_drawer', _drawer ? '1' : '0');
+    await db.setSetting('print_dark', _dark ? '1' : '0');
+    await db.setSetting('print_host', _printHost ? '1' : '0');
+    await relay?.refresh();
+    await db.setSetting('label_printer_name', _labelPrinter);
+    await db.setSetting('label_mode', _labelMode);
+    final size = _labelSize.split('x');
+    await db.setSetting('label_width', size[0]);
+    await db.setSetting('label_height', size[1]);
     final n = int.tryParse(_tables.text);
     if (n != null && n > 0 && n <= 200)
       await db.setSetting('table_count', '$n');
     await alert?.setEnabled(_voice);
     await db.setSetting('attendance_device', _attendanceDevice ? '1' : '0');
+    await db.setSetting('update_url', _updateUrl.text.trim());
+  }
+
+  Future<void> _checkUpdate() async {
+    final m = ScaffoldMessenger.of(context);
+    await _save();
+    if (!mounted) return;
+    final up = UpdateService(context.read<AppDatabase>());
+    try {
+      final info = await up.check();
+      if (!mounted) return;
+      if (info == null) {
+        m.showSnackBar(const SnackBar(content: Text('Đang dùng bản mới nhất')));
+      } else {
+        await up.prompt(context, info);
+      }
+    } catch (e) {
+      m.showSnackBar(SnackBar(content: Text('Không kiểm tra được: $e')));
+    }
   }
 
   Future<void> _testPrint() async {
     final m = ScaffoldMessenger.of(context);
     await _save();
     try {
+      if ((_printer ?? '').isEmpty && await _ps.ready()) {
+        final r = await _ps.printTestRemote();
+        m.showSnackBar(SnackBar(content: Text(r)));
+        return;
+      }
       await _ps.printTest();
       m.showSnackBar(const SnackBar(content: Text('Đã gửi lệnh in thử')));
     } catch (e) {
       m.showSnackBar(SnackBar(content: Text('Lỗi: $e')));
     }
+  }
+
+  Future<void> _testLabel() async {
+    final m = ScaffoldMessenger.of(context);
+    await _save();
+    try {
+      await _ps.printTestLabel();
+      m.showSnackBar(const SnackBar(content: Text('Đã gửi lệnh in thử tem')));
+    } catch (e) {
+      m.showSnackBar(SnackBar(content: Text('Lỗi: $e')));
+    }
+  }
+
+  String _relayStatus() {
+    final r = context.watch<PrintRelay?>();
+    if (r == null || !_printHost) return '';
+    if (r.lastError != null)
+      return '\nLần in giúp gần nhất bị lỗi: ${r.lastError}';
+    if (r.printed > 0) return '\nĐã in giúp ${r.printed} lệnh từ lúc mở app.';
+    return '';
   }
 
   Future<void> _refreshPrinters() async {
@@ -137,21 +223,97 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ),
               const SizedBox(height: 24),
+              Text(
+                'Tài khoản ngân hàng (mã QR chuyển khoản)',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Khách chọn chuyển khoản thì hiện mã QR có sẵn số tiền; phiếu tạm tính in kèm mã. '
+                'Nhập trên từng máy dùng để tính tiền.',
+                style: TextStyle(color: Colors.grey.shade700, fontSize: 13),
+              ),
+              const SizedBox(height: 8),
+              DropdownButtonFormField<String>(
+                initialValue: _bankBin,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Ngân hàng'),
+                items: [
+                  const DropdownMenuItem(value: '', child: Text('Chưa chọn')),
+                  for (final (bin, name) in VietQr.banks)
+                    DropdownMenuItem(value: bin, child: Text(name)),
+                ],
+                onChanged: (v) => setState(() => _bankBin = v ?? ''),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _bankAccount,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'Số tài khoản'),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _bankHolder,
+                textCapitalization: TextCapitalization.characters,
+                decoration: const InputDecoration(
+                  labelText: 'Tên chủ tài khoản (không bắt buộc)',
+                ),
+              ),
+              const SizedBox(height: 24),
+              Text(
+                'Phiên bản & cập nhật',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(child: Text('Đang dùng bản $appVersion')),
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.system_update),
+                    label: const Text('Kiểm tra bản mới'),
+                    onPressed: _checkUpdate,
+                  ),
+                ],
+              ),
+              if (!kIsWeb) ...[
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _updateUrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Địa chỉ lấy bản mới (trang web của quán)',
+                    isDense: true,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 24),
               Text('Máy in', style: Theme.of(context).textTheme.titleMedium),
+              if (kIsWeb)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 8),
+                  child: Text(
+                    'Bản web in qua app QuanCafe-In trên máy tính tiền Windows '
+                    '(chạy được cả Win 7). Tải về: <địa chỉ trang web>/tools/QuanCafe-In.zip, '
+                    'giải nén rồi chạy CaiDat.bat 1 lần.',
+                  ),
+                ),
               if (!_ps.supported)
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 8),
                   child: Text(
-                    'Thiết bị này không in trực tiếp được. Hóa đơn được in ở máy tính tiền.',
+                    'Thiết bị này không in trực tiếp được. Bấm In thì lệnh tự gửi sang máy tính tiền.',
                   ),
                 )
               else ...[
                 DropdownButtonFormField<String>(
-                  initialValue: (_printer?.isEmpty ?? true) ? null : _printer,
+                  initialValue: (_printer?.isEmpty ?? true) ? '' : _printer,
                   decoration: const InputDecoration(
                     labelText: 'Chọn máy in hóa đơn',
                   ),
                   items: [
+                    const DropdownMenuItem(
+                      value: '',
+                      child: Text('Không có (gửi lệnh in sang máy tính tiền)'),
+                    ),
                     for (final e in printerItems.entries)
                       DropdownMenuItem(value: e.key, child: Text(e.value)),
                   ],
@@ -191,10 +353,94 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   value: _drawer,
                   onChanged: (v) => setState(() => _drawer = v),
                 ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('In đậm (chữ rõ hơn)'),
+                  subtitle: const Text('Tắt nếu phiếu in ra quá đậm, nhòe'),
+                  value: _dark,
+                  onChanged: (v) => setState(() => _dark = v),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Máy này in giúp các máy khác'),
+                  subtitle: Text(
+                    'Bật ở máy tính tiền có cắm máy in. Điện thoại, máy chưa chọn '
+                    'máy in bấm In thì lệnh tự chuyển sang máy này in (cần mở app).'
+                    '${_relayStatus()}',
+                  ),
+                  value: _printHost,
+                  onChanged: (v) => setState(() => _printHost = v),
+                ),
                 OutlinedButton.icon(
                   onPressed: _testPrint,
                   icon: const Icon(Icons.print),
                   label: const Text('In thử'),
+                ),
+                const SizedBox(height: 24),
+                Text(
+                  'Máy in tem dán ly',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 8),
+                DropdownButtonFormField<String>(
+                  initialValue: _labelPrinter,
+                  decoration: const InputDecoration(
+                    labelText: 'Chọn máy in tem',
+                  ),
+                  items: [
+                    const DropdownMenuItem(
+                      value: '',
+                      child: Text('Dùng chung máy in hóa đơn'),
+                    ),
+                    if (_labelPrinter.isNotEmpty &&
+                        !_printers.any((p) => p.key == _labelPrinter))
+                      DropdownMenuItem(
+                        value: _labelPrinter,
+                        child: Text('$_labelPrinter (chưa cắm)'),
+                      ),
+                    for (final p in _printers)
+                      DropdownMenuItem(value: p.key, child: Text(p.label)),
+                  ],
+                  onChanged: (v) => setState(() => _labelPrinter = v ?? ''),
+                ),
+                if (_labelPrinter.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  SegmentedButton<String>(
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(
+                        value: 'tspl',
+                        label: Text('Máy in tem (TSPL)'),
+                      ),
+                      ButtonSegment(
+                        value: 'escpos',
+                        label: Text('Máy in bill (ESC/POS)'),
+                      ),
+                    ],
+                    selected: {_labelMode},
+                    onSelectionChanged: (s) =>
+                        setState(() => _labelMode = s.first),
+                  ),
+                  if (_labelMode == 'tspl') ...[
+                    const SizedBox(height: 12),
+                    SegmentedButton<String>(
+                      showSelectedIcon: false,
+                      segments: const [
+                        ButtonSegment(value: '40x30', label: Text('40x30mm')),
+                        ButtonSegment(value: '50x30', label: Text('50x30mm')),
+                        ButtonSegment(value: '35x25', label: Text('35x25mm')),
+                      ],
+                      selected: {_labelSize},
+                      onSelectionChanged: (s) =>
+                          setState(() => _labelSize = s.first),
+                    ),
+                  ],
+                ],
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: _testLabel,
+                  icon: const Icon(Icons.label_outline),
+                  label: const Text('In thử tem'),
                 ),
               ],
               const SizedBox(height: 24),
@@ -228,13 +474,44 @@ class _SettingsScreenState extends State<SettingsScreen> {
               Align(
                 alignment: Alignment.centerLeft,
                 child: OutlinedButton.icon(
-                  onPressed: () => context.read<StockAlert?>()?.test(),
+                  onPressed: () async {
+                    final alert = context.read<StockAlert?>();
+                    await alert?.test();
+                    final ok = alert?.hasVietnamese;
+                    if (mounted) setState(() => _viVoice = ok);
+                  },
                   icon: const Icon(Icons.volume_up),
                   label: const Text('Thử loa'),
                 ),
               ),
+              if (_viVoice == false && kIsWeb)
+                const Padding(
+                  padding: EdgeInsets.only(top: 8),
+                  child: Text(
+                    'Máy này không có sẵn giọng tiếng Việt nên app đọc bằng giọng Việt '
+                    'của Google qua mạng. Mất mạng thì phát câu báo ghi âm sẵn.',
+                  ),
+                ),
+              if (_viVoice == false && !kIsWeb)
+                Container(
+                  margin: const EdgeInsets.only(top: 8),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFEBEE),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Text(
+                    'Máy này chưa có giọng đọc tiếng Việt nên đọc sai giọng. Cách cài: '
+                    'Cài đặt điện thoại > Quản lý chung > Chuyển văn bản thành giọng nói > '
+                    'chọn "Google" > bấm bánh răng > Cài đặt dữ liệu giọng nói > Tiếng Việt > tải về. '
+                    'Trên máy tính: dùng Chrome/Edge bản mới.',
+                    style: TextStyle(color: Color(0xFFC62828)),
+                  ),
+                ),
               const SizedBox(height: 24),
               const _SyncSection(),
+              const SizedBox(height: 24),
+              const WipeTestDataCard(),
               const SizedBox(height: 24),
               FilledButton(
                 onPressed: () async {
@@ -307,7 +584,7 @@ class _SyncSectionState extends State<_SyncSection> {
                       await context.read<AppDatabase>().getSetting(
                         'shop_name',
                       ) ??
-                      'Quán Cafe';
+                      appName;
                   final err = await sync.connect(
                     _email.text,
                     _password.text,
@@ -331,7 +608,7 @@ class _SyncSectionState extends State<_SyncSection> {
             sync.lastError == null ? Icons.cloud_done : Icons.cloud_off,
             color: sync.lastError == null ? Colors.green : Colors.red,
           ),
-          title: Text(sync.accountEmail!),
+          title: Text(sync.accountLabel ?? ''),
           subtitle: Text(
             sync.running
                 ? 'Đang đồng bộ...'
@@ -341,6 +618,19 @@ class _SyncSectionState extends State<_SyncSection> {
                 ? 'Chưa đồng bộ'
                 : 'Đồng bộ lúc ${fmtTime(sync.lastSyncAt!)}'
                       ' (gửi ${sync.lastResult?.pushed ?? 0}, nhận ${sync.lastResult?.pulled ?? 0})',
+          ),
+        ),
+        ListTile(
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          leading: Icon(
+            Icons.bolt,
+            color: sync.realtimeOn ? Colors.green : Colors.orange,
+          ),
+          title: Text(
+            sync.realtimeOn
+                ? 'Đồng bộ nhanh: đang bật (máy khác thấy trong 1-2 giây)'
+                : 'Đồng bộ nhanh: chưa bật, đang đồng bộ 1 phút/lần',
           ),
         ),
         Wrap(

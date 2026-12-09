@@ -7,6 +7,7 @@ import '../printing/escpos.dart' show paymentLabels;
 import '../printing/money.dart';
 import '../reports/excel_export.dart';
 import 'common.dart';
+import 'attendance_screen.dart' show staffHoursLine;
 import 'theme.dart';
 
 /// Báo cáo (chỉ chủ quán): tab Quán và tab Nhân viên, mỗi tab xuất được Excel.
@@ -33,6 +34,7 @@ class _ReportScreenState extends State<ReportScreen>
         start: DateTime(today.year, today.month),
         end: tomorrow,
       ),
+      'year' => DateTimeRange(start: DateTime(today.year), end: tomorrow),
       'lastMonth' => DateTimeRange(
         start: DateTime(today.year, today.month - 1),
         end: DateTime(today.year, today.month),
@@ -136,6 +138,7 @@ class _ReportScreenState extends State<ReportScreen>
                   ('week', 'Tuần này'),
                   ('month', 'Tháng này'),
                   ('lastMonth', 'Tháng trước'),
+                  ('year', 'Năm nay'),
                 ])
                   Padding(
                     padding: const EdgeInsets.only(right: 8),
@@ -201,7 +204,7 @@ Widget _statCard(
               style: const TextStyle(
                 fontSize: 20,
                 fontWeight: FontWeight.bold,
-                color: Color(0xFF0D2B52),
+                color: Color(0xFF0B2260),
               ),
             ),
           ),
@@ -227,17 +230,25 @@ class _ShopTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final db = context.read<AppDatabase>();
     return FutureBuilder<
-      (SalesReport, List<(StockEntry, Product)>, List<Product>)
+      (
+        SalesReport,
+        List<(StockEntry, Product)>,
+        List<Product>,
+        List<CashRow>,
+        List<CashRow>,
+      )
     >(
       future: (() async => (
         await db.salesReport(range.start, range.end),
         await db.stockEntriesBetween(range.start, range.end),
         await db.lowStockProducts(),
+        await db.revenueByPeriod(range.start, range.end),
+        await db.revenueByPeriod(range.start, range.end, monthly: true),
       ))(),
       builder: (context, snap) {
         if (!snap.hasData)
           return const Center(child: CircularProgressIndicator());
-        final (sales, entries, low) = snap.data!;
+        final (sales, entries, low, daily, monthly) = snap.data!;
         final importCost = entries.fold<int>(
           0,
           (s, e) => s + (e.$1.unitCost * e.$1.quantity).round(),
@@ -284,6 +295,12 @@ class _ShopTab extends StatelessWidget {
                 ),
               ],
             ),
+            if (monthly.length > 1) ...[
+              _title('Tiền thu theo tháng'),
+              CashTable(rows: monthly, monthly: true),
+            ],
+            _title('Tiền thu theo ngày'),
+            CashTable(rows: daily),
             _title('Món bán chạy'),
             if (sales.topProducts.isEmpty)
               const Card(child: ListTile(title: Text('Chưa có đơn nào'))),
@@ -426,8 +443,8 @@ class _StaffTab extends StatelessWidget {
                               ),
                             ),
                             Text(
-                              '${byId[s.id]?.sessions ?? 0} lượt · ${fmtHours(byId[s.id]?.hours ?? 0)}'
-                              ' · thu ${sales[s.id]?.$1 ?? 0} đơn (${formatMoney(sales[s.id]?.$2 ?? 0)}đ)',
+                              '${byId[s.id] == null ? '0 lượt' : staffHoursLine(byId[s.id]!)}'
+                              '\nThu ${sales[s.id]?.$1 ?? 0} đơn (${formatMoney(sales[s.id]?.$2 ?? 0)}đ)',
                               style: TextStyle(
                                 color: Colors.grey.shade700,
                                 fontSize: 13,
@@ -459,6 +476,89 @@ class _StaffTab extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+}
+
+/// Bảng kiểm két: mỗi dòng 1 ngày (hoặc 1 tháng), tách tiền mặt / chuyển khoản.
+class CashTable extends StatelessWidget {
+  const CashTable({super.key, required this.rows, this.monthly = false});
+  final List<CashRow> rows;
+  final bool monthly;
+
+  @override
+  Widget build(BuildContext context) {
+    if (rows.isEmpty) {
+      return const Card(child: ListTile(title: Text('Chưa có đơn nào')));
+    }
+    int sum(int Function(CashRow) f) => rows.fold(0, (a, r) => a + f(r));
+    TableRow row(List<String> c, {bool head = false, bool total = false}) =>
+        TableRow(
+          decoration: BoxDecoration(
+            color: head
+                ? AppColors.primary
+                : total
+                ? const Color(0xFFE9EEF8)
+                : null,
+          ),
+          children: [
+            for (var i = 0; i < c.length; i++)
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 9,
+                ),
+                child: Text(
+                  c[i],
+                  textAlign: i == 0 ? TextAlign.left : TextAlign.right,
+                  style: TextStyle(
+                    color: head ? Colors.white : null,
+                    fontWeight: head || total ? FontWeight.bold : null,
+                  ),
+                ),
+              ),
+          ],
+        );
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 560),
+          child: Table(
+            border: TableBorder(
+              horizontalInside: BorderSide(color: Colors.grey.shade200),
+            ),
+            columnWidths: const {0: FlexColumnWidth(1.3)},
+            children: [
+              row([
+                monthly ? 'Tháng' : 'Ngày',
+                'Đơn',
+                'Tiền mặt',
+                'Chuyển khoản',
+                'Tổng thu',
+              ], head: true),
+              for (final r in rows.reversed)
+                row([
+                  monthly
+                      ? '${two(r.period.month)}/${r.period.year}'
+                      : '${weekdayNames[r.period.weekday - 1]} ${fmtDate(r.period)}',
+                  '${r.count}',
+                  formatMoney(r.cash),
+                  formatMoney(r.transfer + r.other),
+                  formatMoney(r.total),
+                ]),
+              row([
+                'TỔNG',
+                '${sum((r) => r.count)}',
+                formatMoney(sum((r) => r.cash)),
+                formatMoney(sum((r) => r.transfer + r.other)),
+                formatMoney(sum((r) => r.total)),
+              ], total: true),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
