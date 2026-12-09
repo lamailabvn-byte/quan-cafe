@@ -300,3 +300,22 @@ drop trigger if exists keep_newer on pay_adjustments;
 create trigger keep_newer before update on pay_adjustments for each row execute function keep_newer();
 drop trigger if exists stamp_insert on pay_adjustments;
 create trigger stamp_insert before insert on pay_adjustments for each row execute function stamp_server_time();
+
+-- Bản 1.17: nhật ký thao tác (ai thêm/bớt/sửa giá món, giảm giá, bán, hủy, nhập kho, thu chi).
+create table if not exists activity_log (
+  id uuid primary key, shop_id uuid not null references shops(id),
+  at timestamptz not null, staff_id uuid, action text not null, detail text not null,
+  table_label text, order_id uuid, amount bigint,
+  updated_at timestamptz not null default now(), deleted boolean not null default false,
+  server_updated_at timestamptz not null default now()
+);
+alter table activity_log enable row level security;
+drop policy if exists shop_access on activity_log;
+create policy shop_access on activity_log for all
+  using (is_shop_member(shop_id)) with check (is_shop_member(shop_id));
+grant select, insert, update, delete on activity_log to authenticated;
+create index if not exists activity_log_sync_idx on activity_log (shop_id, server_updated_at);
+drop trigger if exists keep_newer on activity_log;
+create trigger keep_newer before update on activity_log for each row execute function keep_newer();
+drop trigger if exists stamp_insert on activity_log;
+create trigger stamp_insert before insert on activity_log for each row execute function stamp_server_time();

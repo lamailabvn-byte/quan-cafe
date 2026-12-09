@@ -472,7 +472,15 @@ class ExcelExport {
       true,
     );
     final sh = x['Các khoản thu chi'];
-    _header(sh, ['Thời gian', 'Loại', 'Khoản', 'Số tiền', 'Ghi chú']);
+    _header(sh, [
+      'Thời gian',
+      'Loại',
+      'Khoản',
+      'Số tiền',
+      'Ghi chú',
+      'Người nhập',
+    ]);
+    final who = {for (final s in await db.watchAllStaff().first) s.id: s.name};
     for (final e in await db.watchExpenses(from, to).first) {
       sh.appendRow([
         _t(_dt(e.at)),
@@ -480,6 +488,7 @@ class ExcelExport {
         _t(e.category),
         _i(e.kind == 'thu' ? e.amount : -e.amount),
         _t(e.note ?? ''),
+        _t(who[e.staffId] ?? ''),
       ]);
     }
     return Uint8List.fromList(x.encode()!);

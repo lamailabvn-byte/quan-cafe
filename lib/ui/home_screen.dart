@@ -20,6 +20,7 @@ import 'staff_screen.dart';
 import 'stock_screen.dart';
 import 'tables_screen.dart';
 import 'today_screen.dart';
+import 'activity_log_screen.dart';
 import 'settings_screen.dart';
 
 /// Trang chính: hiện các chức năng theo quyền.
@@ -29,80 +30,93 @@ class HomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthService>();
-    final items = <(Permission, IconData, String, Widget Function())>[
-      (
-        Permission.sell,
-        Icons.point_of_sale,
-        'Bán hàng',
-        () => const TablesScreen(),
-      ),
-      (
-        Permission.sell,
-        Icons.lock_clock,
-        'Chốt ca',
-        () => const CloseShiftScreen(),
-      ),
-      (
-        Permission.checkIn,
-        Icons.fingerprint,
-        'Chấm công',
-        () => const AttendanceScreen(),
-      ),
-      (
-        Permission.pickShift,
-        Icons.calendar_month,
-        'Lịch làm việc',
-        () => const ScheduleScreen(),
-      ),
-      (
-        Permission.manageMenu,
-        Icons.restaurant_menu,
-        'Nhập món',
-        () => const MenuScreen(),
-      ),
-      (
-        Permission.manageStock,
-        Icons.inventory_2,
-        'Nhập kho',
-        () => const StockScreen(),
-      ),
-      (
-        Permission.manageStaff,
-        Icons.badge,
-        'Nhân viên',
-        () => const StaffScreen(),
-      ),
-      (
-        Permission.viewReports,
-        Icons.insights,
-        'Doanh thu hôm nay',
-        () => const TodayScreen(),
-      ),
-      (
-        Permission.viewReports,
-        Icons.receipt_long,
-        'Lịch sử bán',
-        () => const SalesHistoryScreen(),
-      ),
-      (
-        Permission.cashBook,
-        Icons.account_balance_wallet,
-        'Sổ thu chi',
-        () => const CashBookScreen(),
-      ),
-      (
-        Permission.viewReports,
-        Icons.bar_chart,
-        'Báo cáo',
-        () => const ReportScreen(),
-      ),
-      (
-        Permission.manageSettings,
-        Icons.settings,
-        'Cài đặt',
-        () => const SettingsScreen(),
-      ),
-    ].where((i) => auth.can(i.$1)).toList();
+    final items =
+        <(Permission, IconData, String, Widget Function())>[
+              (
+                Permission.sell,
+                Icons.point_of_sale,
+                'Bán hàng',
+                () => const TablesScreen(),
+              ),
+              (
+                Permission.sell,
+                Icons.lock_clock,
+                'Chốt ca',
+                () => const CloseShiftScreen(),
+              ),
+              (
+                Permission.checkIn,
+                Icons.fingerprint,
+                'Chấm công',
+                () => const AttendanceScreen(),
+              ),
+              (
+                Permission.pickShift,
+                Icons.calendar_month,
+                'Lịch làm việc',
+                () => const ScheduleScreen(),
+              ),
+              (
+                Permission.manageMenu,
+                Icons.restaurant_menu,
+                'Nhập món',
+                () => const MenuScreen(),
+              ),
+              (
+                Permission.manageStock,
+                Icons.inventory_2,
+                'Nhập kho',
+                () => const StockScreen(),
+              ),
+              (
+                Permission.manageStaff,
+                Icons.badge,
+                'Nhân viên',
+                () => const StaffScreen(),
+              ),
+              (
+                Permission.viewReports,
+                Icons.insights,
+                'Doanh thu hôm nay',
+                () => const TodayScreen(),
+              ),
+              (
+                Permission.viewReports,
+                Icons.receipt_long,
+                'Lịch sử bán',
+                () => const SalesHistoryScreen(),
+              ),
+              (
+                Permission.viewReports,
+                Icons.manage_search,
+                'Nhật ký thao tác',
+                () => const ActivityLogScreen(),
+              ),
+              (
+                Permission.cashBook,
+                Icons.account_balance_wallet,
+                'Sổ thu chi',
+                () => const CashBookScreen(),
+              ),
+              (
+                Permission.viewReports,
+                Icons.bar_chart,
+                'Báo cáo',
+                () => const ReportScreen(),
+              ),
+              (
+                Permission.manageSettings,
+                Icons.settings,
+                'Cài đặt',
+                () => const SettingsScreen(),
+              ),
+            ]
+            .where(
+              (i) =>
+                  auth.can(i.$1) &&
+                  (i.$3 != 'Nhật ký thao tác' || auth.isOwner),
+            )
+            .toList();
 
     const accents = [
       Color(0xFF163A96),
@@ -148,8 +162,10 @@ class HomeScreen extends StatelessWidget {
                         Positioned.fill(
                           child: InkWell(
                             onTap: () async {
-                              if (i.$3 == 'Bán hàng' &&
-                                  !await canSellNow(context)) {
+                              // Nhân viên chưa vào ca chỉ mở được Chấm công, Lịch làm việc.
+                              if (i.$1 != Permission.checkIn &&
+                                  i.$1 != Permission.pickShift &&
+                                  !await canSellNow(context, what: i.$3)) {
                                 return;
                               }
                               if (!context.mounted) return;
@@ -275,9 +291,12 @@ class _Header extends StatelessWidget {
   }
 }
 
-/// Nhân viên chỉ vào Bán hàng khi đang trong ca (đã vào ca, chưa ra ca).
-/// Admin và chủ quán vào lúc nào cũng được.
-Future<bool> canSellNow(BuildContext context) async {
+/// Nhân viên chỉ thao tác (bán hàng, nhập kho, thu chi...) khi đang trong ca.
+/// Admin, chủ quán và Máy bán hàng vào lúc nào cũng được.
+Future<bool> canSellNow(
+  BuildContext context, {
+  String what = 'Bán hàng',
+}) async {
   final auth = context.read<AuthService>();
   final me = auth.current;
   if (me == null) return false;
@@ -295,7 +314,7 @@ Future<bool> canSellNow(BuildContext context) async {
       icon: const Icon(Icons.lock_clock, size: 40, color: Color(0xFFC62828)),
       title: const Text('Chưa vào ca'),
       content: Text(
-        '${me.name} đang ngoài ca nên chưa vào Bán hàng được. '
+        '${me.name} đang ngoài ca nên chưa vào $what được. '
         'Quét mã Vào ca trong mục Chấm công trước nha.',
       ),
       actions: [

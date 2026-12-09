@@ -21,9 +21,15 @@ class AuthService extends ChangeNotifier {
   AuthService(this.db);
 
   final AppDatabase db;
-  StaffData? _current;
+  StaffData? _cur;
 
-  StaffData? get current => _current;
+  StaffData? get _current => _cur;
+  set _current(StaffData? s) {
+    _cur = s;
+    db.actorId = s?.id; // ghi nhật ký thao tác theo người đang dùng máy
+  }
+
+  StaffData? get current => _cur;
 
   /// Đang đọc lại phiên đăng nhập cũ khi mở app.
   bool restoring = false;

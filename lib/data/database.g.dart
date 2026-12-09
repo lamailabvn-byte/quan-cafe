@@ -9662,6 +9662,655 @@ class PayAdjustmentsCompanion extends UpdateCompanion<PayAdjustment> {
   }
 }
 
+class $ActivityLogTable extends ActivityLog
+    with TableInfo<$ActivityLogTable, ActivityLogData> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ActivityLogTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  static const VerificationMeta _deletedMeta = const VerificationMeta(
+    'deleted',
+  );
+  @override
+  late final GeneratedColumn<bool> deleted = GeneratedColumn<bool>(
+    'deleted',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("deleted" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _syncedMeta = const VerificationMeta('synced');
+  @override
+  late final GeneratedColumn<bool> synced = GeneratedColumn<bool>(
+    'synced',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("synced" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _atMeta = const VerificationMeta('at');
+  @override
+  late final GeneratedColumn<DateTime> at = GeneratedColumn<DateTime>(
+    'at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _staffIdMeta = const VerificationMeta(
+    'staffId',
+  );
+  @override
+  late final GeneratedColumn<String> staffId = GeneratedColumn<String>(
+    'staff_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _actionMeta = const VerificationMeta('action');
+  @override
+  late final GeneratedColumn<String> action = GeneratedColumn<String>(
+    'action',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _detailMeta = const VerificationMeta('detail');
+  @override
+  late final GeneratedColumn<String> detail = GeneratedColumn<String>(
+    'detail',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _tableLabelMeta = const VerificationMeta(
+    'tableLabel',
+  );
+  @override
+  late final GeneratedColumn<String> tableLabel = GeneratedColumn<String>(
+    'table_label',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _orderIdMeta = const VerificationMeta(
+    'orderId',
+  );
+  @override
+  late final GeneratedColumn<String> orderId = GeneratedColumn<String>(
+    'order_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _amountMeta = const VerificationMeta('amount');
+  @override
+  late final GeneratedColumn<int> amount = GeneratedColumn<int>(
+    'amount',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    updatedAt,
+    deleted,
+    synced,
+    at,
+    staffId,
+    action,
+    detail,
+    tableLabel,
+    orderId,
+    amount,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'activity_log';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<ActivityLogData> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    if (data.containsKey('deleted')) {
+      context.handle(
+        _deletedMeta,
+        deleted.isAcceptableOrUnknown(data['deleted']!, _deletedMeta),
+      );
+    }
+    if (data.containsKey('synced')) {
+      context.handle(
+        _syncedMeta,
+        synced.isAcceptableOrUnknown(data['synced']!, _syncedMeta),
+      );
+    }
+    if (data.containsKey('at')) {
+      context.handle(_atMeta, at.isAcceptableOrUnknown(data['at']!, _atMeta));
+    } else if (isInserting) {
+      context.missing(_atMeta);
+    }
+    if (data.containsKey('staff_id')) {
+      context.handle(
+        _staffIdMeta,
+        staffId.isAcceptableOrUnknown(data['staff_id']!, _staffIdMeta),
+      );
+    }
+    if (data.containsKey('action')) {
+      context.handle(
+        _actionMeta,
+        action.isAcceptableOrUnknown(data['action']!, _actionMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_actionMeta);
+    }
+    if (data.containsKey('detail')) {
+      context.handle(
+        _detailMeta,
+        detail.isAcceptableOrUnknown(data['detail']!, _detailMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_detailMeta);
+    }
+    if (data.containsKey('table_label')) {
+      context.handle(
+        _tableLabelMeta,
+        tableLabel.isAcceptableOrUnknown(data['table_label']!, _tableLabelMeta),
+      );
+    }
+    if (data.containsKey('order_id')) {
+      context.handle(
+        _orderIdMeta,
+        orderId.isAcceptableOrUnknown(data['order_id']!, _orderIdMeta),
+      );
+    }
+    if (data.containsKey('amount')) {
+      context.handle(
+        _amountMeta,
+        amount.isAcceptableOrUnknown(data['amount']!, _amountMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  ActivityLogData map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ActivityLogData(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+      deleted: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}deleted'],
+      )!,
+      synced: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}synced'],
+      )!,
+      at: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}at'],
+      )!,
+      staffId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}staff_id'],
+      ),
+      action: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}action'],
+      )!,
+      detail: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}detail'],
+      )!,
+      tableLabel: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}table_label'],
+      ),
+      orderId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}order_id'],
+      ),
+      amount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}amount'],
+      ),
+    );
+  }
+
+  @override
+  $ActivityLogTable createAlias(String alias) {
+    return $ActivityLogTable(attachedDatabase, alias);
+  }
+}
+
+class ActivityLogData extends DataClass implements Insertable<ActivityLogData> {
+  final String id;
+  final DateTime updatedAt;
+  final bool deleted;
+  final bool synced;
+  final DateTime at;
+  final String? staffId;
+  final String action;
+  final String detail;
+  final String? tableLabel;
+  final String? orderId;
+  final int? amount;
+  const ActivityLogData({
+    required this.id,
+    required this.updatedAt,
+    required this.deleted,
+    required this.synced,
+    required this.at,
+    this.staffId,
+    required this.action,
+    required this.detail,
+    this.tableLabel,
+    this.orderId,
+    this.amount,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    map['deleted'] = Variable<bool>(deleted);
+    map['synced'] = Variable<bool>(synced);
+    map['at'] = Variable<DateTime>(at);
+    if (!nullToAbsent || staffId != null) {
+      map['staff_id'] = Variable<String>(staffId);
+    }
+    map['action'] = Variable<String>(action);
+    map['detail'] = Variable<String>(detail);
+    if (!nullToAbsent || tableLabel != null) {
+      map['table_label'] = Variable<String>(tableLabel);
+    }
+    if (!nullToAbsent || orderId != null) {
+      map['order_id'] = Variable<String>(orderId);
+    }
+    if (!nullToAbsent || amount != null) {
+      map['amount'] = Variable<int>(amount);
+    }
+    return map;
+  }
+
+  ActivityLogCompanion toCompanion(bool nullToAbsent) {
+    return ActivityLogCompanion(
+      id: Value(id),
+      updatedAt: Value(updatedAt),
+      deleted: Value(deleted),
+      synced: Value(synced),
+      at: Value(at),
+      staffId: staffId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(staffId),
+      action: Value(action),
+      detail: Value(detail),
+      tableLabel: tableLabel == null && nullToAbsent
+          ? const Value.absent()
+          : Value(tableLabel),
+      orderId: orderId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(orderId),
+      amount: amount == null && nullToAbsent
+          ? const Value.absent()
+          : Value(amount),
+    );
+  }
+
+  factory ActivityLogData.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ActivityLogData(
+      id: serializer.fromJson<String>(json['id']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+      deleted: serializer.fromJson<bool>(json['deleted']),
+      synced: serializer.fromJson<bool>(json['synced']),
+      at: serializer.fromJson<DateTime>(json['at']),
+      staffId: serializer.fromJson<String?>(json['staffId']),
+      action: serializer.fromJson<String>(json['action']),
+      detail: serializer.fromJson<String>(json['detail']),
+      tableLabel: serializer.fromJson<String?>(json['tableLabel']),
+      orderId: serializer.fromJson<String?>(json['orderId']),
+      amount: serializer.fromJson<int?>(json['amount']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+      'deleted': serializer.toJson<bool>(deleted),
+      'synced': serializer.toJson<bool>(synced),
+      'at': serializer.toJson<DateTime>(at),
+      'staffId': serializer.toJson<String?>(staffId),
+      'action': serializer.toJson<String>(action),
+      'detail': serializer.toJson<String>(detail),
+      'tableLabel': serializer.toJson<String?>(tableLabel),
+      'orderId': serializer.toJson<String?>(orderId),
+      'amount': serializer.toJson<int?>(amount),
+    };
+  }
+
+  ActivityLogData copyWith({
+    String? id,
+    DateTime? updatedAt,
+    bool? deleted,
+    bool? synced,
+    DateTime? at,
+    Value<String?> staffId = const Value.absent(),
+    String? action,
+    String? detail,
+    Value<String?> tableLabel = const Value.absent(),
+    Value<String?> orderId = const Value.absent(),
+    Value<int?> amount = const Value.absent(),
+  }) => ActivityLogData(
+    id: id ?? this.id,
+    updatedAt: updatedAt ?? this.updatedAt,
+    deleted: deleted ?? this.deleted,
+    synced: synced ?? this.synced,
+    at: at ?? this.at,
+    staffId: staffId.present ? staffId.value : this.staffId,
+    action: action ?? this.action,
+    detail: detail ?? this.detail,
+    tableLabel: tableLabel.present ? tableLabel.value : this.tableLabel,
+    orderId: orderId.present ? orderId.value : this.orderId,
+    amount: amount.present ? amount.value : this.amount,
+  );
+  ActivityLogData copyWithCompanion(ActivityLogCompanion data) {
+    return ActivityLogData(
+      id: data.id.present ? data.id.value : this.id,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      deleted: data.deleted.present ? data.deleted.value : this.deleted,
+      synced: data.synced.present ? data.synced.value : this.synced,
+      at: data.at.present ? data.at.value : this.at,
+      staffId: data.staffId.present ? data.staffId.value : this.staffId,
+      action: data.action.present ? data.action.value : this.action,
+      detail: data.detail.present ? data.detail.value : this.detail,
+      tableLabel: data.tableLabel.present
+          ? data.tableLabel.value
+          : this.tableLabel,
+      orderId: data.orderId.present ? data.orderId.value : this.orderId,
+      amount: data.amount.present ? data.amount.value : this.amount,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ActivityLogData(')
+          ..write('id: $id, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deleted: $deleted, ')
+          ..write('synced: $synced, ')
+          ..write('at: $at, ')
+          ..write('staffId: $staffId, ')
+          ..write('action: $action, ')
+          ..write('detail: $detail, ')
+          ..write('tableLabel: $tableLabel, ')
+          ..write('orderId: $orderId, ')
+          ..write('amount: $amount')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    updatedAt,
+    deleted,
+    synced,
+    at,
+    staffId,
+    action,
+    detail,
+    tableLabel,
+    orderId,
+    amount,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ActivityLogData &&
+          other.id == this.id &&
+          other.updatedAt == this.updatedAt &&
+          other.deleted == this.deleted &&
+          other.synced == this.synced &&
+          other.at == this.at &&
+          other.staffId == this.staffId &&
+          other.action == this.action &&
+          other.detail == this.detail &&
+          other.tableLabel == this.tableLabel &&
+          other.orderId == this.orderId &&
+          other.amount == this.amount);
+}
+
+class ActivityLogCompanion extends UpdateCompanion<ActivityLogData> {
+  final Value<String> id;
+  final Value<DateTime> updatedAt;
+  final Value<bool> deleted;
+  final Value<bool> synced;
+  final Value<DateTime> at;
+  final Value<String?> staffId;
+  final Value<String> action;
+  final Value<String> detail;
+  final Value<String?> tableLabel;
+  final Value<String?> orderId;
+  final Value<int?> amount;
+  final Value<int> rowid;
+  const ActivityLogCompanion({
+    this.id = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.deleted = const Value.absent(),
+    this.synced = const Value.absent(),
+    this.at = const Value.absent(),
+    this.staffId = const Value.absent(),
+    this.action = const Value.absent(),
+    this.detail = const Value.absent(),
+    this.tableLabel = const Value.absent(),
+    this.orderId = const Value.absent(),
+    this.amount = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ActivityLogCompanion.insert({
+    required String id,
+    this.updatedAt = const Value.absent(),
+    this.deleted = const Value.absent(),
+    this.synced = const Value.absent(),
+    required DateTime at,
+    this.staffId = const Value.absent(),
+    required String action,
+    required String detail,
+    this.tableLabel = const Value.absent(),
+    this.orderId = const Value.absent(),
+    this.amount = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       at = Value(at),
+       action = Value(action),
+       detail = Value(detail);
+  static Insertable<ActivityLogData> custom({
+    Expression<String>? id,
+    Expression<DateTime>? updatedAt,
+    Expression<bool>? deleted,
+    Expression<bool>? synced,
+    Expression<DateTime>? at,
+    Expression<String>? staffId,
+    Expression<String>? action,
+    Expression<String>? detail,
+    Expression<String>? tableLabel,
+    Expression<String>? orderId,
+    Expression<int>? amount,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (deleted != null) 'deleted': deleted,
+      if (synced != null) 'synced': synced,
+      if (at != null) 'at': at,
+      if (staffId != null) 'staff_id': staffId,
+      if (action != null) 'action': action,
+      if (detail != null) 'detail': detail,
+      if (tableLabel != null) 'table_label': tableLabel,
+      if (orderId != null) 'order_id': orderId,
+      if (amount != null) 'amount': amount,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ActivityLogCompanion copyWith({
+    Value<String>? id,
+    Value<DateTime>? updatedAt,
+    Value<bool>? deleted,
+    Value<bool>? synced,
+    Value<DateTime>? at,
+    Value<String?>? staffId,
+    Value<String>? action,
+    Value<String>? detail,
+    Value<String?>? tableLabel,
+    Value<String?>? orderId,
+    Value<int?>? amount,
+    Value<int>? rowid,
+  }) {
+    return ActivityLogCompanion(
+      id: id ?? this.id,
+      updatedAt: updatedAt ?? this.updatedAt,
+      deleted: deleted ?? this.deleted,
+      synced: synced ?? this.synced,
+      at: at ?? this.at,
+      staffId: staffId ?? this.staffId,
+      action: action ?? this.action,
+      detail: detail ?? this.detail,
+      tableLabel: tableLabel ?? this.tableLabel,
+      orderId: orderId ?? this.orderId,
+      amount: amount ?? this.amount,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (deleted.present) {
+      map['deleted'] = Variable<bool>(deleted.value);
+    }
+    if (synced.present) {
+      map['synced'] = Variable<bool>(synced.value);
+    }
+    if (at.present) {
+      map['at'] = Variable<DateTime>(at.value);
+    }
+    if (staffId.present) {
+      map['staff_id'] = Variable<String>(staffId.value);
+    }
+    if (action.present) {
+      map['action'] = Variable<String>(action.value);
+    }
+    if (detail.present) {
+      map['detail'] = Variable<String>(detail.value);
+    }
+    if (tableLabel.present) {
+      map['table_label'] = Variable<String>(tableLabel.value);
+    }
+    if (orderId.present) {
+      map['order_id'] = Variable<String>(orderId.value);
+    }
+    if (amount.present) {
+      map['amount'] = Variable<int>(amount.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ActivityLogCompanion(')
+          ..write('id: $id, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deleted: $deleted, ')
+          ..write('synced: $synced, ')
+          ..write('at: $at, ')
+          ..write('staffId: $staffId, ')
+          ..write('action: $action, ')
+          ..write('detail: $detail, ')
+          ..write('tableLabel: $tableLabel, ')
+          ..write('orderId: $orderId, ')
+          ..write('amount: $amount, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -9682,6 +10331,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $ItemVoidsTable itemVoids = $ItemVoidsTable(this);
   late final $ShopConfigTable shopConfig = $ShopConfigTable(this);
   late final $PayAdjustmentsTable payAdjustments = $PayAdjustmentsTable(this);
+  late final $ActivityLogTable activityLog = $ActivityLogTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -9703,6 +10353,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     itemVoids,
     shopConfig,
     payAdjustments,
+    activityLog,
   ];
 }
 
@@ -17579,6 +18230,331 @@ typedef $$PayAdjustmentsTableProcessedTableManager =
       PayAdjustment,
       PrefetchHooks Function({bool staffId})
     >;
+typedef $$ActivityLogTableCreateCompanionBuilder =
+    ActivityLogCompanion Function({
+      required String id,
+      Value<DateTime> updatedAt,
+      Value<bool> deleted,
+      Value<bool> synced,
+      required DateTime at,
+      Value<String?> staffId,
+      required String action,
+      required String detail,
+      Value<String?> tableLabel,
+      Value<String?> orderId,
+      Value<int?> amount,
+      Value<int> rowid,
+    });
+typedef $$ActivityLogTableUpdateCompanionBuilder =
+    ActivityLogCompanion Function({
+      Value<String> id,
+      Value<DateTime> updatedAt,
+      Value<bool> deleted,
+      Value<bool> synced,
+      Value<DateTime> at,
+      Value<String?> staffId,
+      Value<String> action,
+      Value<String> detail,
+      Value<String?> tableLabel,
+      Value<String?> orderId,
+      Value<int?> amount,
+      Value<int> rowid,
+    });
+
+class $$ActivityLogTableFilterComposer
+    extends Composer<_$AppDatabase, $ActivityLogTable> {
+  $$ActivityLogTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get deleted => $composableBuilder(
+    column: $table.deleted,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get synced => $composableBuilder(
+    column: $table.synced,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get at => $composableBuilder(
+    column: $table.at,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get staffId => $composableBuilder(
+    column: $table.staffId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get action => $composableBuilder(
+    column: $table.action,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get detail => $composableBuilder(
+    column: $table.detail,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get tableLabel => $composableBuilder(
+    column: $table.tableLabel,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get orderId => $composableBuilder(
+    column: $table.orderId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get amount => $composableBuilder(
+    column: $table.amount,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$ActivityLogTableOrderingComposer
+    extends Composer<_$AppDatabase, $ActivityLogTable> {
+  $$ActivityLogTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get deleted => $composableBuilder(
+    column: $table.deleted,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get synced => $composableBuilder(
+    column: $table.synced,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get at => $composableBuilder(
+    column: $table.at,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get staffId => $composableBuilder(
+    column: $table.staffId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get action => $composableBuilder(
+    column: $table.action,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get detail => $composableBuilder(
+    column: $table.detail,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get tableLabel => $composableBuilder(
+    column: $table.tableLabel,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get orderId => $composableBuilder(
+    column: $table.orderId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get amount => $composableBuilder(
+    column: $table.amount,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$ActivityLogTableAnnotationComposer
+    extends Composer<_$AppDatabase, $ActivityLogTable> {
+  $$ActivityLogTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<bool> get deleted =>
+      $composableBuilder(column: $table.deleted, builder: (column) => column);
+
+  GeneratedColumn<bool> get synced =>
+      $composableBuilder(column: $table.synced, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get at =>
+      $composableBuilder(column: $table.at, builder: (column) => column);
+
+  GeneratedColumn<String> get staffId =>
+      $composableBuilder(column: $table.staffId, builder: (column) => column);
+
+  GeneratedColumn<String> get action =>
+      $composableBuilder(column: $table.action, builder: (column) => column);
+
+  GeneratedColumn<String> get detail =>
+      $composableBuilder(column: $table.detail, builder: (column) => column);
+
+  GeneratedColumn<String> get tableLabel => $composableBuilder(
+    column: $table.tableLabel,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get orderId =>
+      $composableBuilder(column: $table.orderId, builder: (column) => column);
+
+  GeneratedColumn<int> get amount =>
+      $composableBuilder(column: $table.amount, builder: (column) => column);
+}
+
+class $$ActivityLogTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $ActivityLogTable,
+          ActivityLogData,
+          $$ActivityLogTableFilterComposer,
+          $$ActivityLogTableOrderingComposer,
+          $$ActivityLogTableAnnotationComposer,
+          $$ActivityLogTableCreateCompanionBuilder,
+          $$ActivityLogTableUpdateCompanionBuilder,
+          (
+            ActivityLogData,
+            BaseReferences<_$AppDatabase, $ActivityLogTable, ActivityLogData>,
+          ),
+          ActivityLogData,
+          PrefetchHooks Function()
+        > {
+  $$ActivityLogTableTableManager(_$AppDatabase db, $ActivityLogTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ActivityLogTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$ActivityLogTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$ActivityLogTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<bool> deleted = const Value.absent(),
+                Value<bool> synced = const Value.absent(),
+                Value<DateTime> at = const Value.absent(),
+                Value<String?> staffId = const Value.absent(),
+                Value<String> action = const Value.absent(),
+                Value<String> detail = const Value.absent(),
+                Value<String?> tableLabel = const Value.absent(),
+                Value<String?> orderId = const Value.absent(),
+                Value<int?> amount = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ActivityLogCompanion(
+                id: id,
+                updatedAt: updatedAt,
+                deleted: deleted,
+                synced: synced,
+                at: at,
+                staffId: staffId,
+                action: action,
+                detail: detail,
+                tableLabel: tableLabel,
+                orderId: orderId,
+                amount: amount,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<bool> deleted = const Value.absent(),
+                Value<bool> synced = const Value.absent(),
+                required DateTime at,
+                Value<String?> staffId = const Value.absent(),
+                required String action,
+                required String detail,
+                Value<String?> tableLabel = const Value.absent(),
+                Value<String?> orderId = const Value.absent(),
+                Value<int?> amount = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ActivityLogCompanion.insert(
+                id: id,
+                updatedAt: updatedAt,
+                deleted: deleted,
+                synced: synced,
+                at: at,
+                staffId: staffId,
+                action: action,
+                detail: detail,
+                tableLabel: tableLabel,
+                orderId: orderId,
+                amount: amount,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$ActivityLogTable, ActivityLogData>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $ActivityLogTable,
+                    ActivityLogData
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$ActivityLogTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $ActivityLogTable,
+      ActivityLogData,
+      $$ActivityLogTableFilterComposer,
+      $$ActivityLogTableOrderingComposer,
+      $$ActivityLogTableAnnotationComposer,
+      $$ActivityLogTableCreateCompanionBuilder,
+      $$ActivityLogTableUpdateCompanionBuilder,
+      (
+        ActivityLogData,
+        BaseReferences<_$AppDatabase, $ActivityLogTable, ActivityLogData>,
+      ),
+      ActivityLogData,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -17615,4 +18591,6 @@ class $AppDatabaseManager {
       $$ShopConfigTableTableManager(_db, _db.shopConfig);
   $$PayAdjustmentsTableTableManager get payAdjustments =>
       $$PayAdjustmentsTableTableManager(_db, _db.payAdjustments);
+  $$ActivityLogTableTableManager get activityLog =>
+      $$ActivityLogTableTableManager(_db, _db.activityLog);
 }

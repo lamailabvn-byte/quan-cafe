@@ -332,6 +332,23 @@ class _ExpenseList extends StatelessWidget {
     }
     final db = context.read<AppDatabase>();
     final canEdit = context.watch<AuthService?>()?.isOwner ?? false;
+    return StreamBuilder<List<StaffData>>(
+      stream: db.watchAllStaff(),
+      builder: (context, snap) {
+        final names = {
+          for (final s in snap.data ?? const <StaffData>[]) s.id: s.name,
+        };
+        return _list(context, db, canEdit, names);
+      },
+    );
+  }
+
+  Widget _list(
+    BuildContext context,
+    AppDatabase db,
+    bool canEdit,
+    Map<String, String> names,
+  ) {
     return ListView(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 90),
       children: [
@@ -354,6 +371,7 @@ class _ExpenseList extends StatelessWidget {
                 [
                   '${fmtDate(e.at)} ${fmtTime(e.at)}',
                   if (e.note != null) e.note!,
+                  'Người nhập: ${names[e.staffId] ?? (e.staffId == null ? 'không rõ' : '?')}',
                 ].join(' · '),
               ),
               trailing: Row(

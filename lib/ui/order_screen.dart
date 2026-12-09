@@ -274,7 +274,7 @@ class _BillPanel extends StatelessWidget {
                     color: const Color(0xFF3F4A66),
                   ),
                 ),
-                _NoteLine(it),
+                LineTools(it),
               ],
             ),
           ),
@@ -816,43 +816,3 @@ class TransferQr extends StatelessWidget {
 }
 
 /// Dòng ghi chú dưới tên món: bấm để thêm / sửa ghi chú.
-class _NoteLine extends StatelessWidget {
-  const _NoteLine(this.it);
-  final OrderItem it;
-
-  @override
-  Widget build(BuildContext context) {
-    final has = (it.note ?? '').isNotEmpty;
-    return InkWell(
-      onTap: () => itemNoteAction(context, it),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 3),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              has ? Icons.sticky_note_2 : Icons.edit_note,
-              size: 16,
-              color: has ? const Color(0xFFE65100) : const Color(0xFF4A5470),
-            ),
-            const SizedBox(width: 4),
-            Flexible(
-              child: Text(
-                has ? it.note! : 'Ghi chú / topping',
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: has ? FontWeight.w600 : FontWeight.normal,
-                  color: has
-                      ? const Color(0xFFE65100)
-                      : const Color(0xFF4A5470),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}

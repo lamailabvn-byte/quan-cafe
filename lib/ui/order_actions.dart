@@ -1197,3 +1197,203 @@ class _VoidDialogState extends State<_VoidDialog> {
     );
   }
 }
+
+/// Dưới tên món trong hóa đơn: ghi chú / topping và sửa giá riêng món này.
+class LineTools extends StatelessWidget {
+  const LineTools(this.it, {super.key});
+  final OrderItem it;
+
+  @override
+  Widget build(BuildContext context) {
+    final has = (it.note ?? '').isNotEmpty;
+    const muted = Color(0xFF4A5470);
+    const hot = Color(0xFFE65100);
+    Widget chip(
+      IconData icon,
+      String text,
+      Color c,
+      bool bold,
+      VoidCallback f,
+    ) => InkWell(
+      onTap: f,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 3),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 16, color: c),
+            const SizedBox(width: 4),
+            Flexible(
+              child: Text(
+                text,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: bold ? FontWeight.w600 : FontWeight.normal,
+                  color: c,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    return Wrap(
+      spacing: 14,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        chip(
+          has ? Icons.sticky_note_2 : Icons.edit_note,
+          has ? it.note! : 'Ghi chú / topping',
+          has ? hot : muted,
+          has,
+          () => itemNoteAction(context, it),
+        ),
+        chip(
+          Icons.sell_outlined,
+          'Sửa giá',
+          muted,
+          false,
+          () => linePriceAction(context, it),
+        ),
+      ],
+    );
+  }
+}
+
+/// Sửa giá riêng một dòng món (giảm %, giảm tiền, tặng, hoặc nhập giá mới).
+/// Cần quyền giảm giá; mọi lần sửa đều ghi vào Nhật ký thao tác.
+Future<void> linePriceAction(BuildContext context, OrderItem it) async {
+  final db = context.read<AppDatabase>();
+  if (!context.read<AuthService>().can(Permission.discount)) {
+    noPermission(context, 'sửa giá món');
+    return;
+  }
+  // Giá gốc theo menu (size + topping hiện tại) để giảm % không bị cộng dồn.
+  var base = it.unitPrice;
+  final p = await (db.select(
+    db.products,
+  )..where((t) => t.id.equals(it.productId))).getSingleOrNull();
+  if (p != null) {
+    final size = (it.variant ?? '').split('|').first;
+    base = AppDatabase.variantOf(
+      p,
+      size: size.isEmpty ? null : size,
+      toppings: await db.lineToppings(it),
+    ).$2;
+  }
+  if (!context.mounted) return;
+  final r = await showDialog<(int, String)>(
+    context: context,
+    builder: (_) => _LinePriceDialog(it: it, base: base),
+  );
+  if (r == null) return;
+  await db.setLinePrice(it.id, r.$1, reason: r.$2);
+}
+
+class _LinePriceDialog extends StatefulWidget {
+  const _LinePriceDialog({required this.it, required this.base});
+  final OrderItem it;
+  final int base;
+
+  @override
+  State<_LinePriceDialog> createState() => _LinePriceDialogState();
+}
+
+class _LinePriceDialogState extends State<_LinePriceDialog> {
+  late final _price = TextEditingController(text: '${widget.it.unitPrice}');
+  final _reason = TextEditingController();
+
+  int get _value => int.tryParse(_price.text.replaceAll('.', '')) ?? -1;
+
+  void _set(int v) => setState(() => _price.text = '$v');
+
+  @override
+  Widget build(BuildContext context) {
+    final base = widget.base;
+    final v = _value;
+    return AlertDialog(
+      title: Text('Sửa giá: ${widget.it.productName}'),
+      content: SizedBox(
+        width: 360,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Giá menu: ${formatMoney(base)}đ · Đang tính: '
+                '${formatMoney(widget.it.unitPrice)}đ × ${widget.it.quantity}',
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final pct in const [10, 20, 30, 50])
+                    ActionChip(
+                      label: Text('-$pct%'),
+                      onPressed: () => _set((base * (100 - pct) / 100).round()),
+                    ),
+                  for (final d in const [5000, 10000])
+                    ActionChip(
+                      label: Text('-${formatMoney(d)}'),
+                      onPressed: () => _set((base - d).clamp(0, base)),
+                    ),
+                  ActionChip(
+                    label: const Text('Tặng (0đ)'),
+                    onPressed: () => _set(0),
+                  ),
+                  ActionChip(
+                    label: const Text('Giá gốc'),
+                    onPressed: () => _set(base),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _price,
+                autofocus: true,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: const InputDecoration(
+                  labelText: 'Giá mới cho 1 món',
+                  suffixText: 'đ',
+                ),
+                onChanged: (_) => setState(() {}),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _reason,
+                decoration: const InputDecoration(
+                  labelText: 'Lý do (khách quen, khuyến mãi...)',
+                ),
+              ),
+              if (v >= 0) ...[
+                const SizedBox(height: 10),
+                Text(
+                  'Thành tiền dòng này: ${formatMoney(v * widget.it.quantity)}đ'
+                  '${v < base ? ' (bớt ${formatMoney((base - v) * widget.it.quantity)}đ)' : ''}',
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Thôi'),
+        ),
+        FilledButton(
+          onPressed: v < 0
+              ? null
+              : () => Navigator.pop(context, (v, _reason.text.trim())),
+          child: const Text('Lưu giá'),
+        ),
+      ],
+    );
+  }
+}

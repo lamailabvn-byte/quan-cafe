@@ -207,3 +207,15 @@ class PayAdjustments extends Table with SyncColumns {
   TextColumn get createdBy => text().nullable()();
   DateTimeColumn get at => dateTime()();
 }
+
+/// Nhật ký thao tác (ai làm gì): thêm/bớt món, sửa giá, giảm giá, bán, hủy,
+/// sửa menu, nhập kho, thu chi. Chỉ Admin, chủ quán xem.
+class ActivityLog extends Table with SyncColumns {
+  DateTimeColumn get at => dateTime()();
+  TextColumn get staffId => text().nullable()();
+  TextColumn get action => text()(); // xem activityLabels
+  TextColumn get detail => text()();
+  TextColumn get tableLabel => text().nullable()();
+  TextColumn get orderId => text().nullable()();
+  IntColumn get amount => integer().nullable()();
+}

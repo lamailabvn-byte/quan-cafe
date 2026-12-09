@@ -5,6 +5,7 @@ import 'connection/native.dart'
 
 import 'package:uuid/uuid.dart';
 
+import '../printing/money.dart';
 import 'tables.dart';
 
 part 'database.g.dart';
@@ -30,13 +31,14 @@ String newId() => _uuid.v4();
     ItemVoids,
     ShopConfig,
     PayAdjustments,
+    ActivityLog,
   ],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? openConnection());
 
   @override
-  int get schemaVersion => 12;
+  int get schemaVersion => 13;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -72,6 +74,7 @@ class AppDatabase extends _$AppDatabase {
         await m.createTable(shopConfig);
       }
       if (from < 12) await m.createTable(payAdjustments);
+      if (from < 13) await m.createTable(activityLog);
       if (from < 7) {
         await m.addColumn(attendance, attendance.paidFrom);
         await m.addColumn(attendance, attendance.editLog);
@@ -81,6 +84,66 @@ class AppDatabase extends _$AppDatabase {
       await customStatement('PRAGMA foreign_keys = ON');
     },
   );
+
+  // ---------- Nhật ký thao tác ----------
+  /// Người đang dùng máy (AuthService gán khi đăng nhập / đổi người).
+  String? actorId;
+
+  /// Ghi một dòng nhật ký: ai, làm gì, bàn nào, bao nhiêu tiền.
+  Future<void> log(
+    String action,
+    String detail, {
+    String? orderId,
+    String? tableLabel,
+    int? amount,
+    String? staffId,
+  }) async {
+    var label = tableLabel;
+    if (label == null && orderId != null) {
+      label = (await (select(
+        orders,
+      )..where((o) => o.id.equals(orderId))).getSingleOrNull())?.tableLabel;
+    }
+    final now = DateTime.now();
+    await into(activityLog).insert(
+      ActivityLogCompanion.insert(
+        id: newId(),
+        at: now,
+        staffId: Value(staffId ?? actorId),
+        action: action,
+        detail: detail,
+        tableLabel: Value(label),
+        orderId: Value(orderId),
+        amount: Value(amount),
+        updatedAt: Value(now),
+      ),
+    );
+  }
+
+  /// Nhật ký trong khoảng thời gian (mới nhất trước), kèm tên người làm.
+  Future<List<(ActivityLogData, String)>> activities(
+    DateTime from,
+    DateTime to, {
+    String? staffId,
+    String? action,
+  }) async {
+    final q =
+        select(activityLog).join([
+            leftOuterJoin(staff, staff.id.equalsExp(activityLog.staffId)),
+          ])
+          ..where(
+            activityLog.deleted.equals(false) &
+                activityLog.at.isBiggerOrEqualValue(from) &
+                activityLog.at.isSmallerThanValue(to),
+          )
+          ..orderBy([OrderingTerm.desc(activityLog.at)]);
+    if (staffId != null) q.where(activityLog.staffId.equals(staffId));
+    if (action != null) q.where(activityLog.action.equals(action));
+    return [
+      for (final r in await q.get())
+        (r.readTable(activityLog), r.readTableOrNull(staff)?.name ?? '?'),
+    ];
+  }
 
   /// Số dòng trên máy chưa đẩy lên server.
   Future<int> unsyncedCount() async {
@@ -100,6 +163,7 @@ class AppDatabase extends _$AppDatabase {
       'item_voids',
       'shop_config',
       'pay_adjustments',
+      'activity_log',
     ]) {
       n += await customSelect('SELECT COUNT(*) AS c FROM $t WHERE synced = 0')
           .map((r) => r.read<int>('c'))
@@ -112,6 +176,7 @@ class AppDatabase extends _$AppDatabase {
   /// Giữ cài đặt riêng của máy như máy in, khổ giấy.
   Future<void> resetLocalShopData() => transaction(() async {
     for (final t in const [
+      'activity_log',
       'pay_adjustments',
       'item_voids',
       'shop_config',
@@ -241,7 +306,23 @@ class AppDatabase extends _$AppDatabase {
       ],
       updates: {products},
     );
+    await log(
+      'stock',
+      'Nhập ${_qty(quantity)} ${await _productName(productId)}'
+          '${supplier == null || supplier.isEmpty ? '' : ' · $supplier'}',
+      amount: (unitCost * quantity).round(),
+      staffId: staffId,
+    );
   });
+
+  String _qty(double q) =>
+      q == q.roundToDouble() ? q.toInt().toString() : q.toString();
+
+  Future<String> _productName(String id) async =>
+      (await (select(
+        products,
+      )..where((p) => p.id.equals(id))).getSingleOrNull())?.name ??
+      '?';
 
   /// Sửa phiếu nhập kho (số lượng, giá 1 đơn vị, nhà cung cấp, ghi chú), tính lại tồn.
   Future<void> updateStockEntry(
@@ -251,6 +332,16 @@ class AppDatabase extends _$AppDatabase {
     String? supplier,
     String? note,
   }) => transaction(() async {
+    final old = await (select(
+      stockEntries,
+    )..where((x) => x.id.equals(id))).getSingle();
+    await log(
+      'stock_edit',
+      'Sửa phiếu nhập ${await _productName(old.productId)}: '
+          'SL ${_qty(old.quantity)} → ${_qty(quantity)}, '
+          'giá ${formatMoney(old.unitCost)} → ${formatMoney(unitCost)}',
+      amount: (unitCost * quantity).round(),
+    );
     await (update(stockEntries)..where((e) => e.id.equals(id))).write(
       StockEntriesCompanion(
         quantity: Value(quantity),
@@ -269,6 +360,11 @@ class AppDatabase extends _$AppDatabase {
     final e = await (select(
       stockEntries,
     )..where((x) => x.id.equals(id))).getSingle();
+    await log(
+      'stock_delete',
+      'Xóa phiếu nhập ${_qty(e.quantity)} ${await _productName(e.productId)}',
+      amount: (e.unitCost * e.quantity).round(),
+    );
     // Món không còn phiếu nhập nào thì không tính lại được: trừ thẳng số đã nhập.
     await customUpdate(
       'UPDATE products SET stock_qty = MAX(stock_qty - ?, 0), updated_at = ?, '
@@ -389,6 +485,11 @@ class AppDatabase extends _$AppDatabase {
     bool isTopping = false,
   }) async {
     final pid = id ?? newId();
+    final old = id == null
+        ? null
+        : await (select(
+            products,
+          )..where((p) => p.id.equals(id))).getSingleOrNull();
     final c = ProductsCompanion(
       id: Value(pid),
       categoryId: Value(categoryId),
@@ -423,17 +524,42 @@ class AppDatabase extends _$AppDatabase {
     } else {
       await (update(products)..where((p) => p.id.equals(id))).write(c);
     }
+    if (old == null) {
+      await log('menu_add', 'Thêm món ${name.trim()}', amount: price);
+    } else {
+      String money(int? v) => v == null ? '-' : formatMoney(v);
+      final changes = [
+        if (old.price != price)
+          'giá ${formatMoney(old.price)} → ${formatMoney(price)}',
+        if (old.priceM != priceM)
+          'giá M ${money(old.priceM)} → ${money(priceM)}',
+        if (old.priceL != priceL)
+          'giá L ${money(old.priceL)} → ${money(priceL)}',
+        if (old.name != name.trim()) 'tên "${old.name}" → "${name.trim()}"',
+        if (old.active != active) active ? 'mở bán lại' : 'ngừng bán',
+      ];
+      final priceChanged =
+          old.price != price || old.priceM != priceM || old.priceL != priceL;
+      await log(
+        priceChanged ? 'menu_price' : 'menu_edit',
+        'Sửa món ${name.trim()}'
+        '${changes.isEmpty ? '' : ': ${changes.join(', ')}'}',
+        amount: price,
+      );
+    }
     return pid;
   }
 
-  Future<void> deleteProduct(String id) =>
-      (update(products)..where((p) => p.id.equals(id))).write(
-        ProductsCompanion(
-          deleted: const Value(true),
-          updatedAt: Value(DateTime.now()),
-          synced: const Value(false),
-        ),
-      );
+  Future<void> deleteProduct(String id) async {
+    await log('menu_edit', 'Xóa món ${await _productName(id)}');
+    await (update(products)..where((p) => p.id.equals(id))).write(
+      ProductsCompanion(
+        deleted: const Value(true),
+        updatedAt: Value(DateTime.now()),
+        synced: const Value(false),
+      ),
+    );
+  }
 
   // ---------- Bán hàng ----------
   /// Mã đơn dạng 20261203-0007, đếm theo ngày trên máy này.
@@ -507,6 +633,13 @@ class AppDatabase extends _$AppDatabase {
           updates: {products},
         );
       }
+      await log(
+        'pay',
+        'Bán ${lines.length} món (${paymentMethod == 'transfer' ? 'chuyển khoản' : 'tiền mặt'})',
+        orderId: orderId,
+        amount: subtotal - disc,
+        staffId: staffId,
+      );
       return orderId;
     });
   }
@@ -656,6 +789,16 @@ class AppDatabase extends _$AppDatabase {
       ),
     );
     await _recalcOrder(orderId);
+    await log(
+      'discount',
+      pct > 0
+          ? 'Giảm giá $pct%'
+          : amount > 0
+          ? 'Giảm giá ${formatMoney(amount)} đ'
+          : 'Bỏ giảm giá',
+      orderId: orderId,
+      amount: pct > 0 ? null : amount,
+    );
   });
 
   /// Đặt số lượng một món trong đơn đang mở (0 = bỏ món).
@@ -819,6 +962,13 @@ class AppDatabase extends _$AppDatabase {
     if (restoreStock && o.status == 'paid' && !o.deleted) {
       await _restoreStockOf([orderId]);
     }
+    await log(
+      'order_delete',
+      'Xóa hẳn đơn ${o.code}',
+      orderId: orderId,
+      tableLabel: o.tableLabel,
+      amount: o.total,
+    );
     final now = DateTime.now();
     await (update(itemVoids)..where((v) => v.orderId.equals(orderId))).write(
       ItemVoidsCompanion(
@@ -874,6 +1024,7 @@ class AppDatabase extends _$AppDatabase {
       },
     );
     if (ordersToo) {
+      await soft('activity_log');
       await soft('item_voids');
       await soft('order_items');
       await soft('orders');
@@ -946,7 +1097,8 @@ class AppDatabase extends _$AppDatabase {
       );
     q.where((i) => key == null ? i.variant.isNull() : i.variant.equals(key));
     final item = (await q.get())
-        .where((i) => (i.note ?? '').trim() == n)
+        // Dòng đã sửa giá riêng thì không cộng dồn món mới vào đó.
+        .where((i) => (i.note ?? '').trim() == n && i.unitPrice == price)
         .firstOrNull;
     final now = DateTime.now();
     if (item == null) {
@@ -973,6 +1125,12 @@ class AppDatabase extends _$AppDatabase {
       );
     }
     await _recalcOrder(orderId);
+    await log(
+      'item_add',
+      'Thêm $quantity $name${n.isEmpty ? '' : ' ($n)'}',
+      orderId: orderId,
+      amount: price * quantity,
+    );
   });
 
   /// Đổi topping của một dòng món (giữ nguyên size).
@@ -1025,6 +1183,15 @@ class AppDatabase extends _$AppDatabase {
           ),
         );
         await _recalcOrder(it.orderId);
+        if (quantity > it.quantity) {
+          final add = quantity - it.quantity;
+          await log(
+            'item_add',
+            'Thêm $add ${it.productName}',
+            orderId: it.orderId,
+            amount: it.unitPrice * add,
+          );
+        }
       });
 
   /// Bớt / xóa món đã gọi (chỉ người có quyền), lưu lại ai bớt, bớt mấy, lý do.
@@ -1055,6 +1222,42 @@ class AppDatabase extends _$AppDatabase {
       ),
     );
     await setLineQuantity(itemId, q);
+    await log(
+      q == 0 ? 'item_delete' : 'item_reduce',
+      '${q == 0 ? 'Xóa' : 'Bớt'} $removed ${it.productName} · Lý do: ${reason.trim()}',
+      orderId: it.orderId,
+      amount: it.unitPrice * removed,
+      staffId: staffId,
+    );
+  });
+
+  /// Sửa giá một dòng món (giảm giá riêng món, tặng...), ghi nhật ký giá cũ → mới.
+  Future<void> setLinePrice(
+    String itemId,
+    int price, {
+    String? reason,
+  }) => transaction(() async {
+    final it = await (select(
+      orderItems,
+    )..where((i) => i.id.equals(itemId))).getSingle();
+    final p = price < 0 ? 0 : price;
+    if (p == it.unitPrice) return;
+    await (update(orderItems)..where((i) => i.id.equals(itemId))).write(
+      OrderItemsCompanion(
+        unitPrice: Value(p),
+        updatedAt: Value(DateTime.now()),
+        synced: const Value(false),
+      ),
+    );
+    await _recalcOrder(it.orderId);
+    final r = (reason ?? '').trim();
+    await log(
+      'item_price',
+      'Sửa giá ${it.productName}: ${formatMoney(it.unitPrice)} → ${formatMoney(p)}'
+          '${r.isEmpty ? '' : ' · $r'}',
+      orderId: it.orderId,
+      amount: (p - it.unitPrice) * it.quantity,
+    );
   });
 
   /// Nhật ký bớt món của một đơn (mới nhất trước), kèm tên người bớt.
@@ -1137,17 +1340,26 @@ class AppDatabase extends _$AppDatabase {
     String? note,
     String? staffId,
     DateTime? at,
-  }) => into(expenses).insert(
-    ExpensesCompanion.insert(
-      id: newId(),
-      kind: kind,
-      category: category.trim(),
+  }) async {
+    await into(expenses).insert(
+      ExpensesCompanion.insert(
+        id: newId(),
+        kind: kind,
+        category: category.trim(),
+        amount: amount,
+        note: Value(note == null || note.trim().isEmpty ? null : note.trim()),
+        staffId: Value(staffId ?? actorId),
+        at: at ?? DateTime.now(),
+      ),
+    );
+    await log(
+      'expense',
+      'Ghi ${kind == 'thu' ? 'thu' : 'chi'}: ${category.trim()}'
+          '${note == null || note.trim().isEmpty ? '' : ' · ${note.trim()}'}',
       amount: amount,
-      note: Value(note == null || note.trim().isEmpty ? null : note.trim()),
-      staffId: Value(staffId),
-      at: at ?? DateTime.now(),
-    ),
-  );
+      staffId: staffId,
+    );
+  }
 
   Future<void> updateExpense(
     String id, {
@@ -1156,26 +1368,46 @@ class AppDatabase extends _$AppDatabase {
     required int amount,
     String? note,
     required DateTime at,
-  }) => (update(expenses)..where((e) => e.id.equals(id))).write(
-    ExpensesCompanion(
-      kind: Value(kind),
-      category: Value(category.trim()),
-      amount: Value(amount),
-      note: Value(note == null || note.trim().isEmpty ? null : note.trim()),
-      at: Value(at),
-      updatedAt: Value(DateTime.now()),
-      synced: const Value(false),
-    ),
-  );
+  }) async {
+    final old = await (select(
+      expenses,
+    )..where((e) => e.id.equals(id))).getSingle();
+    await (update(expenses)..where((e) => e.id.equals(id))).write(
+      ExpensesCompanion(
+        kind: Value(kind),
+        category: Value(category.trim()),
+        amount: Value(amount),
+        note: Value(note == null || note.trim().isEmpty ? null : note.trim()),
+        at: Value(at),
+        updatedAt: Value(DateTime.now()),
+        synced: const Value(false),
+      ),
+    );
+    await log(
+      'expense',
+      'Sửa khoản ${old.kind == 'thu' ? 'thu' : 'chi'} ${old.category}'
+          '${old.amount != amount ? ': ${formatMoney(old.amount)} → ${formatMoney(amount)}' : ''}',
+      amount: amount,
+    );
+  }
 
-  Future<void> deleteExpense(String id) =>
-      (update(expenses)..where((e) => e.id.equals(id))).write(
-        ExpensesCompanion(
-          deleted: const Value(true),
-          updatedAt: Value(DateTime.now()),
-          synced: const Value(false),
-        ),
-      );
+  Future<void> deleteExpense(String id) async {
+    final old = await (select(
+      expenses,
+    )..where((e) => e.id.equals(id))).getSingle();
+    await (update(expenses)..where((e) => e.id.equals(id))).write(
+      ExpensesCompanion(
+        deleted: const Value(true),
+        updatedAt: Value(DateTime.now()),
+        synced: const Value(false),
+      ),
+    );
+    await log(
+      'expense',
+      'Xóa khoản ${old.kind == 'thu' ? 'thu' : 'chi'} ${old.category}',
+      amount: old.amount,
+    );
+  }
 
   Stream<List<Expense>> watchExpenses(DateTime from, DateTime to) =>
       (select(expenses)
@@ -1281,23 +1513,35 @@ class AppDatabase extends _$AppDatabase {
 
   /// Chuyển đơn sang bàn khác. Bàn đích đang có khách thì gộp món vào đơn đó.
   /// Trả về id đơn sau khi chuyển/gộp.
-  Future<String> moveOrder(String orderId, String targetLabel) =>
-      transaction(() async {
-        final target = await openOrderAt(targetLabel, excludeId: orderId);
-        final now = DateTime.now();
-        if (target == null) {
-          await (update(orders)..where((o) => o.id.equals(orderId))).write(
-            OrdersCompanion(
-              tableLabel: Value(targetLabel),
-              updatedAt: Value(now),
-              synced: const Value(false),
-            ),
-          );
-          return orderId;
-        }
-        await _mergeInto(orderId, target.id, targetLabel);
-        return target.id;
-      });
+  Future<String> moveOrder(
+    String orderId,
+    String targetLabel,
+  ) => transaction(() async {
+    final target = await openOrderAt(targetLabel, excludeId: orderId);
+    final from = await (select(
+      orders,
+    )..where((o) => o.id.equals(orderId))).getSingle();
+    await log(
+      'move',
+      '${target == null ? 'Chuyển' : 'Gộp'} ${from.tableLabel ?? 'đơn'} → $targetLabel',
+      orderId: orderId,
+      tableLabel: from.tableLabel,
+      amount: from.total,
+    );
+    final now = DateTime.now();
+    if (target == null) {
+      await (update(orders)..where((o) => o.id.equals(orderId))).write(
+        OrdersCompanion(
+          tableLabel: Value(targetLabel),
+          updatedAt: Value(now),
+          synced: const Value(false),
+        ),
+      );
+      return orderId;
+    }
+    await _mergeInto(orderId, target.id, targetLabel);
+    return target.id;
+  });
 
   /// Gộp món (và số khách) của đơn [fromId] vào đơn [targetId], đơn cũ đánh dấu hủy.
   Future<void> _mergeInto(
@@ -1369,16 +1613,33 @@ class AppDatabase extends _$AppDatabase {
   }
 
   /// Hủy đơn: ghi lại lý do và người hủy để chủ quán xem trong Lịch sử bán.
-  Future<void> cancelOrder(String orderId, {String? reason, String? staffId}) =>
-      (update(orders)..where((o) => o.id.equals(orderId))).write(
-        OrdersCompanion(
-          status: const Value('cancelled'),
-          cancelReason: Value(reason),
-          cancelledBy: Value(staffId),
-          updatedAt: Value(DateTime.now()),
-          synced: const Value(false),
-        ),
-      );
+  Future<void> cancelOrder(
+    String orderId, {
+    String? reason,
+    String? staffId,
+  }) async {
+    await (update(orders)..where((o) => o.id.equals(orderId))).write(
+      OrdersCompanion(
+        status: const Value('cancelled'),
+        cancelReason: Value(reason),
+        cancelledBy: Value(staffId),
+        updatedAt: Value(DateTime.now()),
+        synced: const Value(false),
+      ),
+    );
+    // Bàn trống tự hủy (không có món) thì không cần ghi.
+    if (reason == null) return;
+    final o = await (select(
+      orders,
+    )..where((t) => t.id.equals(orderId))).getSingle();
+    await log(
+      'cancel',
+      'Hủy hóa đơn ${o.code} · Lý do: $reason',
+      orderId: orderId,
+      amount: o.total,
+      staffId: staffId,
+    );
+  }
 
   /// Thu theo hình thức (tiền mặt / chuyển khoản) theo từng ngày hoặc từng tháng.
   Future<List<CashRow>> revenueByPeriod(
@@ -1435,6 +1696,14 @@ class AppDatabase extends _$AppDatabase {
         updatedAt: Value(now),
         synced: const Value(false),
       ),
+    );
+    await log(
+      'pay',
+      'Thanh toán ${o.code} (${paymentMethod == 'transfer' ? 'chuyển khoản' : 'tiền mặt'})'
+          '${disc > 0 ? ' · giảm ${formatMoney(disc)}' : ''}',
+      orderId: orderId,
+      tableLabel: o.tableLabel,
+      amount: sub - disc,
     );
     for (final it in items) {
       await customUpdate(
@@ -2412,6 +2681,26 @@ class StaffHours {
   /// Thực lãnh = lương + thưởng − phạt − đã ứng.
   int get net => pay + bonus - penalty - advance;
 }
+
+/// Loại thao tác trong Nhật ký.
+const activityLabels = {
+  'item_add': 'Thêm món',
+  'item_reduce': 'Bớt món',
+  'item_delete': 'Xóa món',
+  'item_price': 'Sửa giá món',
+  'discount': 'Giảm giá',
+  'pay': 'Bán (thanh toán)',
+  'cancel': 'Hủy hóa đơn',
+  'move': 'Chuyển / gộp bàn',
+  'order_delete': 'Xóa hẳn đơn',
+  'menu_add': 'Thêm món vào menu',
+  'menu_price': 'Sửa giá menu',
+  'menu_edit': 'Sửa / xóa món menu',
+  'stock': 'Nhập kho',
+  'stock_edit': 'Sửa phiếu nhập',
+  'stock_delete': 'Xóa phiếu nhập',
+  'expense': 'Thu chi',
+};
 
 const adjustmentLabels = {
   'thuong': 'Thưởng',
