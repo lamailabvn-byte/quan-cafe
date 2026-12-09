@@ -2173,6 +2173,64 @@ WHERE track_stock = 1
     );
   }
 
+  /// Đánh dấu trong editLog của lượt app tự chấm công về.
+  static const autoCheckoutMark = 'Tự động: chấm về';
+
+  static bool isAutoCheckout(AttendanceData a) =>
+      (a.editLog ?? '').contains(autoCheckoutMark);
+
+  /// Các lượt nhân viên (role staff) còn đang trong ca mà đã quá giờ hết ca + số phút quy định.
+  /// Trả về (lượt, giờ hết ca).
+  Future<List<(AttendanceData, DateTime)>> overdueSessions({
+    DateTime? now,
+  }) async {
+    final mins = await lockAfterShiftMinutes();
+    if (mins <= 0) return const [];
+    final t = now ?? DateTime.now();
+    final q = select(attendance).join([
+      innerJoin(staff, staff.id.equalsExp(attendance.staffId)),
+    ])..where(attendance.checkOut.isNull() & attendance.deleted.equals(false));
+    final out = <(AttendanceData, DateTime)>[];
+    for (final r in await q.get()) {
+      if (r.readTable(staff).role != 'staff') continue;
+      final a = r.readTable(attendance);
+      final lock = await shiftLockAt(a);
+      if (lock == null || t.isBefore(lock)) continue;
+      out.add((a, lock.subtract(Duration(minutes: mins))));
+    }
+    return out;
+  }
+
+  /// Quá giờ hết ca + số phút quy định mà nhân viên chưa chấm công về: app tự ghi giờ về
+  /// bằng giờ hết ca, ghi "Tự động" vào lịch sử để chủ quán kiểm tra. Máy nào chạy trước
+  /// cũng được, chạy lại không ghi đè (chỉ sửa lượt còn đang làm). Trả về số lượt đã chấm.
+  Future<int> autoCheckOutOverdue({DateTime? now}) async {
+    final t = now ?? DateTime.now();
+    final mins = await lockAfterShiftMinutes();
+    var n = 0;
+    for (final (a, end) in await overdueSessions(now: t)) {
+      String two(int v) => v.toString().padLeft(2, '0');
+      final line =
+          '${two(t.day)}/${two(t.month)} ${two(t.hour)}:${two(t.minute)} '
+          '$autoCheckoutMark ${two(end.hour)}:${two(end.minute)} '
+          '(quá giờ hết ca $mins phút chưa chấm công về)';
+      n +=
+          await (update(
+            attendance,
+          )..where((x) => x.id.equals(a.id) & x.checkOut.isNull())).write(
+            AttendanceCompanion(
+              checkOut: Value(end),
+              editLog: Value(
+                [if ((a.editLog ?? '').isNotEmpty) a.editLog!, line].join('\n'),
+              ),
+              updatedAt: Value(t),
+              synced: const Value(false),
+            ),
+          );
+    }
+    return n;
+  }
+
   /// Tính giờ khóa: lấy ca đăng ký đang chạy lúc vào ca (hoặc bắt đầu trong 3 tiếng sau đó),
   /// nối thêm các ca đăng ký liền nhau (ca sau bắt đầu trước giờ khóa của ca trước),
   /// khóa sau giờ hết ca cuối cùng [lockMinutes] phút. Không đăng ký ca nào lúc đó thì lấy

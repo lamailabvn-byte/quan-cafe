@@ -208,7 +208,7 @@ class _TablesScreenState extends State<TablesScreen> {
                             ),
                           ],
                         ),
-                        const Divider(color: Colors.white24, height: 20),
+                        const Divider(color: Colors.white54, height: 20),
                         const SizedBox(height: 10),
                         _posStat(
                           'Có khách',
@@ -306,7 +306,11 @@ class _TablesScreenState extends State<TablesScreen> {
       children: [
         Text(
           label,
-          style: const TextStyle(color: Colors.white70, fontSize: 16),
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 18,
+            fontWeight: FontWeight.bold,
+          ),
         ),
         const Spacer(),
         Text(
@@ -430,7 +434,14 @@ class _TablesScreenState extends State<TablesScreen> {
     crossAxisAlignment: CrossAxisAlignment.start,
     mainAxisSize: MainAxisSize.min,
     children: [
-      Text(label, style: const TextStyle(color: Colors.white70, fontSize: 13)),
+      Text(
+        label,
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 14,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
       Text(
         value,
         style: const TextStyle(

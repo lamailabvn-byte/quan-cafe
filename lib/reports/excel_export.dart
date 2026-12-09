@@ -270,7 +270,12 @@ class ExcelExport {
         _t(st.name),
         _t(fmtDate(a.checkIn)),
         _t(fmtTime(a.checkIn)),
-        _t(a.checkOut == null ? 'chưa ra ca' : fmtTime(a.checkOut!)),
+        _t(
+          a.checkOut == null
+              ? 'chưa ra ca'
+              : '${fmtTime(a.checkOut!)}'
+                    '${AppDatabase.isAutoCheckout(a) ? ' (tự động)' : ''}',
+        ),
         _t(e?.shifts.map((x) => x.name).join(' + ') ?? ''),
         _i(e?.lateMinutes ?? 0),
         _i(e?.earlyMinutes ?? 0),
