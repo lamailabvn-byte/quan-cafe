@@ -76,7 +76,53 @@ class SyncEngine {
             m.contains('schema cache'));
   }
 
-  Future<SyncResult> run() async {
+  /// [pullOnly]: chỉ kéo các bảng này (đồng bộ nhanh khi máy khác vừa đổi).
+  /// [pushOnly]: chỉ đẩy thay đổi trên máy lên, không kéo.
+  /// Lần đầu nối máy vào quán thì luôn đồng bộ đầy đủ.
+  Future<SyncResult> run({Set<String>? pullOnly, bool pushOnly = false}) async {
+    if (await db.getSetting('sync_shop_id') != shopId) return _full();
+    var pushed = 0, pulled = 0;
+    for (final t in tables) {
+      pushed += await _optional(t, () => _push(t));
+    }
+    if (pushOnly) return SyncResult(pushed, 0);
+    final want = pullOnly == null
+        ? tables
+        : tables.where((t) => pullOnly.contains(t.actualTableName)).toList();
+    for (final t in want) {
+      pulled += await _optional(t, () => _pull(t));
+    }
+    if (pullOnly == null ||
+        pullOnly.any(
+          (n) => const {
+            'products',
+            'stock_entries',
+            'orders',
+            'order_items',
+          }.contains(n),
+        )) {
+      await db.recomputeStock();
+    }
+    return SyncResult(pushed, pulled);
+  }
+
+  /// Ghi thẳng một dòng Supabase vừa báo về (kênh thời gian thực) để màn hình
+  /// đổi ngay, không đợi kéo cả bảng. Lỗi (VD đơn chưa về mà món đã về) thì bỏ qua,
+  /// lượt kéo ngay sau đó sẽ lấy đủ.
+  Future<bool> applyRow(String table, Map<String, dynamic> row) async {
+    if (row.isEmpty || row['id'] == null) return false;
+    if (row['shop_id'] != null && row['shop_id'] != shopId) return false;
+    final t = tables.where((x) => x.actualTableName == table).firstOrNull;
+    if (t == null) return false;
+    try {
+      await _upsertLocal(t, [_toLocal(t, row)]);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<SyncResult> _full() async {
     var pushed = 0, pulled = 0;
     // Lần đầu nối máy vào quán: kéo dữ liệu quán về trước, bỏ danh mục/ca mặc định bị trùng.
     if (await db.getSetting('sync_shop_id') != shopId) {

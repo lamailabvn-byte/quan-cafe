@@ -35,17 +35,28 @@ class SyncService extends ChangeNotifier {
     'cash_closings',
     'expenses',
     'staff',
+    'item_voids',
+    'shop_config',
+    'shifts',
+    'shift_registrations',
+    'categories',
+    'pay_adjustments',
   ];
   StreamSubscription<Set<drift.TableUpdate>>? _localSub;
   RealtimeChannel? _channel;
   String? _channelShop;
   Timer? _kickTimer;
   bool _again = false;
+  final _queuedPull = <String>{};
+  bool _queuedFull = false;
+
+  /// Kênh thời gian thực đang chạy (máy khác đổi gì thấy ngay trong 1-2 giây).
+  bool realtimeOn = false;
 
   void _startFast() {
     _localSub ??= db.tableUpdates().listen((_) {
       if (!connected) return;
-      _kick(const Duration(milliseconds: 900), onlyIfUnsynced: true);
+      _kick(const Duration(milliseconds: 300), onlyIfUnsynced: true);
     });
     final client = _client;
     final sid = shopId;
@@ -64,20 +75,41 @@ class SyncService extends ChangeNotifier {
             column: 'shop_id',
             value: sid,
           ),
-          callback: (_) => _kick(const Duration(milliseconds: 400)),
+          callback: (p) => _onRemote(t, p.newRecord),
         );
       }
-      _channel = ch..subscribe();
+      _channel = ch
+        ..subscribe((status, err) {
+          final on = status == RealtimeSubscribeStatus.subscribed;
+          if (on != realtimeOn) {
+            realtimeOn = on;
+            notifyListeners();
+          }
+          // Vừa nối lại kênh: kéo đủ một lượt để không sót thay đổi lúc mất kết nối.
+          if (on) _kick(const Duration(milliseconds: 500), full: true);
+        });
       _channelShop = sid;
     } catch (e) {
       debugPrint('Không mở được kênh thời gian thực: $e');
     }
   }
 
+  /// Máy khác vừa lưu: ghi thẳng dòng đó vào máy cho màn hình đổi ngay,
+  /// rồi kéo riêng bảng đó để chắc chắn đủ dữ liệu.
+  Future<void> _onRemote(String table, Map<String, dynamic> row) async {
+    final client = _client;
+    final sid = shopId;
+    if (client != null && sid != null && row.isNotEmpty) {
+      await SyncEngine(db, SupabaseRemote(client), sid).applyRow(table, row);
+    }
+    _kick(const Duration(milliseconds: 600), pullTable: table);
+  }
+
   void _stopRealtime() {
     final ch = _channel;
     _channel = null;
     _channelShop = null;
+    realtimeOn = false;
     if (ch != null) {
       try {
         _client?.removeChannel(ch);
@@ -85,15 +117,32 @@ class SyncService extends ChangeNotifier {
     }
   }
 
-  void _kick(Duration delay, {bool onlyIfUnsynced = false}) {
+  /// Hẹn một lượt đồng bộ nhanh. Nhiều lần gọi sát nhau gộp thành một lượt:
+  /// chỉ đẩy lên (máy này vừa đổi), kéo vài bảng (máy khác vừa đổi) hoặc đầy đủ.
+  void _kick(
+    Duration delay, {
+    bool onlyIfUnsynced = false,
+    String? pullTable,
+    bool full = false,
+  }) {
+    if (full) _queuedFull = true;
+    if (pullTable != null) _queuedPull.add(pullTable);
     _kickTimer?.cancel();
     _kickTimer = Timer(delay, () async {
       if (!connected) return;
-      if (onlyIfUnsynced && await db.unsyncedCount() == 0) return;
       if (_running) {
         _again = true;
+        return;
+      }
+      final fullNow = _queuedFull;
+      final pulls = {..._queuedPull};
+      _queuedFull = false;
+      _queuedPull.clear();
+      if (!fullNow && pulls.isEmpty) {
+        if (onlyIfUnsynced && await db.unsyncedCount() == 0) return;
+        await _sync(pushOnly: true);
       } else {
-        await syncNow();
+        await _sync(pullOnly: fullNow ? null : pulls);
       }
     });
   }
@@ -340,8 +389,20 @@ class SyncService extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Đồng bộ đầy đủ (đẩy lên + kéo tất cả bảng).
   Future<void> syncNow() async {
     if (_running) {
+      _queuedFull = true;
+      _again = true;
+      return;
+    }
+    await _sync();
+  }
+
+  Future<void> _sync({Set<String>? pullOnly, bool pushOnly = false}) async {
+    if (_running) {
+      if (pullOnly == null && !pushOnly) _queuedFull = true;
+      if (pullOnly != null) _queuedPull.addAll(pullOnly);
       _again = true;
       return;
     }
@@ -354,7 +415,7 @@ class SyncService extends ChangeNotifier {
         db,
         SupabaseRemote(_client!),
         shopId!,
-      ).run();
+      ).run(pullOnly: pullOnly, pushOnly: pushOnly);
       lastSyncAt = DateTime.now();
       lastError = null;
     } catch (e) {
@@ -365,7 +426,7 @@ class SyncService extends ChangeNotifier {
       notifyListeners();
       if (_again) {
         _again = false;
-        _kick(const Duration(milliseconds: 300));
+        _kick(const Duration(milliseconds: 200), onlyIfUnsynced: true);
       }
     }
   }

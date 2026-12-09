@@ -243,3 +243,16 @@ drop trigger if exists keep_newer on activity_log;
 create trigger keep_newer before update on activity_log for each row execute function keep_newer();
 drop trigger if exists stamp_insert on activity_log;
 create trigger stamp_insert before insert on activity_log for each row execute function stamp_server_time();
+
+-- Bản 1.17: đồng bộ nhanh thêm cho bớt món, cài đặt chung, ca, lịch làm, danh mục, thưởng phạt.
+do $$
+declare t text;
+begin
+  foreach t in array array['item_voids','shop_config','shifts','shift_registrations',
+                           'categories','pay_adjustments'] loop
+    if not exists (select 1 from pg_publication_tables
+                   where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t) then
+      execute format('alter publication supabase_realtime add table public.%I', t);
+    end if;
+  end loop;
+end $$;

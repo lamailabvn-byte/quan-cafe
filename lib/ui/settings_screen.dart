@@ -620,6 +620,19 @@ class _SyncSectionState extends State<_SyncSection> {
                       ' (gửi ${sync.lastResult?.pushed ?? 0}, nhận ${sync.lastResult?.pulled ?? 0})',
           ),
         ),
+        ListTile(
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          leading: Icon(
+            Icons.bolt,
+            color: sync.realtimeOn ? Colors.green : Colors.orange,
+          ),
+          title: Text(
+            sync.realtimeOn
+                ? 'Đồng bộ nhanh: đang bật (máy khác thấy trong 1-2 giây)'
+                : 'Đồng bộ nhanh: chưa bật, đang đồng bộ 1 phút/lần',
+          ),
+        ),
         Wrap(
           spacing: 8,
           children: [
