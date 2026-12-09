@@ -391,9 +391,31 @@ class AppDatabase extends _$AppDatabase {
     appSettings,
   )..where((s) => s.key.equals(key))).getSingleOrNull())?.value;
 
-  Future<Map<String, String>> allSettings() async => {
-    for (final s in await select(appSettings).get()) s.key: s.value,
-  };
+  /// Tài khoản nhận tiền: lưu chung cả quán (shop_config, đồng bộ) để máy nào cũng hiện
+  /// đúng mã QR. Máy cũ chỉ có bản lưu riêng trên máy thì vẫn dùng bản đó.
+  static const sharedPaymentKeys = [
+    'bank_bin',
+    'bank_account',
+    'bank_holder',
+    'momo_bin',
+    'momo_account',
+    'momo_holder',
+  ];
+
+  Future<Map<String, String>> allSettings() async {
+    final m = {for (final s in await select(appSettings).get()) s.key: s.value};
+    for (final k in sharedPaymentKeys) {
+      final v = await getConfig(k);
+      if (v != null) m[k] = v;
+    }
+    return m;
+  }
+
+  /// Lưu tài khoản nhận tiền cho cả quán (và trên máy này).
+  Future<void> setPaymentSetting(String key, String value) async {
+    await setSetting(key, value);
+    await setConfig(key, value);
+  }
 
   Future<void> setSetting(String key, String value) => into(
     appSettings,
@@ -635,7 +657,7 @@ class AppDatabase extends _$AppDatabase {
       }
       await log(
         'pay',
-        'Bán ${lines.length} món (${paymentMethod == 'transfer' ? 'chuyển khoản' : 'tiền mặt'})',
+        'Bán ${lines.length} món (${paymentLogLabel(paymentMethod)})',
         orderId: orderId,
         amount: subtotal - disc,
         staffId: staffId,
@@ -864,7 +886,7 @@ class AppDatabase extends _$AppDatabase {
     final from =
         last?.closedAt.add(const Duration(seconds: 1)) ??
         DateTime(t.year, t.month, t.day);
-    var cash = 0, transfer = 0, count = 0;
+    var cash = 0, transfer = 0, momo = 0, count = 0;
     for (final (o, _) in await paidOrders(
       from,
       t.add(const Duration(seconds: 1)),
@@ -874,6 +896,7 @@ class AppDatabase extends _$AppDatabase {
         cash += o.total;
       } else {
         transfer += o.total;
+        if (o.paymentMethod == 'momo') momo += o.total;
       }
     }
     return ShiftCash(
@@ -881,6 +904,7 @@ class AppDatabase extends _$AppDatabase {
       openingCash: last == null ? 0 : last.counted - last.withdrawn,
       cash: cash,
       transfer: transfer,
+      momo: momo,
       count: count,
     );
   }
@@ -1661,6 +1685,8 @@ class AppDatabase extends _$AppDatabase {
           r.cash += o.total;
         case 'transfer':
           r.transfer += o.total;
+        case 'momo':
+          r.momo += o.total;
         default:
           r.other += o.total;
       }
@@ -1699,7 +1725,7 @@ class AppDatabase extends _$AppDatabase {
     );
     await log(
       'pay',
-      'Thanh toán ${o.code} (${paymentMethod == 'transfer' ? 'chuyển khoản' : 'tiền mặt'})'
+      'Thanh toán ${o.code} (${paymentLogLabel(paymentMethod)})'
           '${disc > 0 ? ' · giảm ${formatMoney(disc)}' : ''}',
       orderId: orderId,
       tableLabel: o.tableLabel,
@@ -2742,6 +2768,13 @@ WHERE track_stock = 1
       );
 }
 
+/// Tên hình thức thanh toán ghi trong nhật ký thao tác.
+String paymentLogLabel(String? m) => switch (m) {
+  'transfer' => 'chuyển khoản ngân hàng',
+  'momo' => 'MoMo',
+  _ => 'tiền mặt',
+};
+
 DateTime dayOnly(DateTime d) => DateTime(d.year, d.month, d.day);
 
 /// Giờ công của một lượt chấm (tính từ giờ ca nếu vào sớm).
@@ -2924,12 +2957,18 @@ class ShiftCash {
     required this.openingCash,
     required this.cash,
     required this.transfer,
+    this.momo = 0,
     required this.count,
   });
   final DateTime from;
   final int openingCash;
   final int cash;
+
+  /// Tất cả chuyển khoản (ngân hàng + MoMo).
   final int transfer;
+
+  /// Phần chuyển khoản qua MoMo (đã nằm trong [transfer]).
+  final int momo;
   final int count;
   int get expected => openingCash + cash;
 }
@@ -2938,11 +2977,12 @@ class CashRow {
   CashRow(this.period);
   final DateTime period; // ngày (hoặc tháng)
   int cash = 0;
-  int transfer = 0;
+  int transfer = 0; // chuyển khoản ngân hàng
+  int momo = 0;
   int other = 0;
   int count = 0;
   int discount = 0;
-  int get total => cash + transfer + other;
+  int get total => cash + transfer + momo + other;
 }
 
 class SaleRecord {

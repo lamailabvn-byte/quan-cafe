@@ -32,6 +32,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final _bankAccount = TextEditingController();
   final _bankHolder = TextEditingController();
   String _bankBin = '';
+  final _momoAccount = TextEditingController();
+  final _momoHolder = TextEditingController();
   final _updateUrl = TextEditingController();
   bool _voice = true;
   bool? _viVoice;
@@ -68,6 +70,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _bankBin = s['bank_bin'] ?? '';
       _bankAccount.text = s['bank_account'] ?? '';
       _bankHolder.text = s['bank_holder'] ?? '';
+      _momoAccount.text = s['momo_account'] ?? '';
+      _momoHolder.text = s['momo_holder'] ?? '';
       _printer = s['printer_name'];
       _paper = s['paper_width'] ?? '58';
       _drawer = s['open_drawer'] == '1';
@@ -93,12 +97,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
     await db.setSetting('shop_address', _address.text.trim());
     await db.setSetting('shop_phone', _phone.text.trim());
     await db.setSetting('receipt_footer', _footer.text.trim());
-    await db.setSetting('bank_bin', _bankBin);
-    await db.setSetting(
+    await db.setPaymentSetting('bank_bin', _bankBin);
+    await db.setPaymentSetting(
       'bank_account',
       _bankAccount.text.replaceAll(RegExp(r'\s'), ''),
     );
-    await db.setSetting('bank_holder', _bankHolder.text.trim());
+    await db.setPaymentSetting('bank_holder', _bankHolder.text.trim());
+    await db.setPaymentSetting('momo_bin', VietQr.momoBin);
+    await db.setPaymentSetting(
+      'momo_account',
+      _momoAccount.text.replaceAll(RegExp(r'\s'), '').toUpperCase(),
+    );
+    await db.setPaymentSetting('momo_holder', _momoHolder.text.trim());
     await db.setSetting('printer_name', _printer ?? '');
     await db.setSetting('paper_width', _paper);
     await db.setSetting('open_drawer', _drawer ? '1' : '0');
@@ -230,7 +240,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               const SizedBox(height: 4),
               Text(
                 'Khách chọn chuyển khoản thì hiện mã QR có sẵn số tiền; phiếu tạm tính in kèm mã. '
-                'Nhập trên từng máy dùng để tính tiền.',
+                'Lưu chung cho cả quán, máy nào cũng dùng được.',
                 style: TextStyle(color: Colors.grey.shade700, fontSize: 13),
               ),
               const SizedBox(height: 8),
@@ -254,6 +264,39 @@ class _SettingsScreenState extends State<SettingsScreen> {
               const SizedBox(height: 12),
               TextField(
                 controller: _bankHolder,
+                textCapitalization: TextCapitalization.characters,
+                decoration: const InputDecoration(
+                  labelText: 'Tên chủ tài khoản (không bắt buộc)',
+                ),
+              ),
+              const SizedBox(height: 24),
+              Text(
+                'Tài khoản MoMo (mã QR MoMo)',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Ví MoMo nhận tiền qua số tài khoản ở Ngân hàng Bản Việt (BVBank), '
+                'xem trong app MoMo > Nhận tiền > tài khoản ngân hàng. Khách quét bằng MoMo '
+                'hoặc app ngân hàng nào cũng được.',
+                style: TextStyle(color: Colors.grey.shade700, fontSize: 13),
+              ),
+              const SizedBox(height: 8),
+              const InputDecorator(
+                decoration: InputDecoration(labelText: 'Ngân hàng'),
+                child: Text('BVBank - NH TMCP Bản Việt'),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _momoAccount,
+                textCapitalization: TextCapitalization.characters,
+                decoration: const InputDecoration(
+                  labelText: 'Số tài khoản MoMo (VD 99MM...)',
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _momoHolder,
                 textCapitalization: TextCapitalization.characters,
                 decoration: const InputDecoration(
                   labelText: 'Tên chủ tài khoản (không bắt buộc)',

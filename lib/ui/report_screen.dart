@@ -524,7 +524,7 @@ class CashTable extends StatelessWidget {
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minWidth: 560),
+          constraints: const BoxConstraints(minWidth: 640),
           child: Table(
             border: TableBorder(
               horizontalInside: BorderSide(color: Colors.grey.shade200),
@@ -535,7 +535,8 @@ class CashTable extends StatelessWidget {
                 monthly ? 'Tháng' : 'Ngày',
                 'Đơn',
                 'Tiền mặt',
-                'Chuyển khoản',
+                'CK ngân hàng',
+                'MoMo',
                 'Tổng thu',
               ], head: true),
               for (final r in rows.reversed)
@@ -546,6 +547,7 @@ class CashTable extends StatelessWidget {
                   '${r.count}',
                   formatMoney(r.cash),
                   formatMoney(r.transfer + r.other),
+                  formatMoney(r.momo),
                   formatMoney(r.total),
                 ]),
               row([
@@ -553,6 +555,7 @@ class CashTable extends StatelessWidget {
                 '${sum((r) => r.count)}',
                 formatMoney(sum((r) => r.cash)),
                 formatMoney(sum((r) => r.transfer + r.other)),
+                formatMoney(sum((r) => r.momo)),
                 formatMoney(sum((r) => r.total)),
               ], total: true),
             ],
