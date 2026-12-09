@@ -12,6 +12,7 @@ import '../reports/excel_export.dart';
 import 'attendance_qr.dart';
 import 'schedule_screen.dart' show ShiftsPanel;
 import 'common.dart';
+import 'shift_lock_watcher.dart' show shiftLockExemptScreens;
 import 'theme.dart';
 
 DateTime monthStart(DateTime d) => DateTime(d.year, d.month);
@@ -34,6 +35,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
   @override
   void initState() {
     super.initState();
+    shiftLockExemptScreens++;
     _tick = Timer.periodic(
       const Duration(seconds: 1),
       (_) => setState(() => _now = DateTime.now()),
@@ -50,6 +52,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
 
   @override
   void dispose() {
+    shiftLockExemptScreens--;
     _tick.cancel();
     super.dispose();
   }

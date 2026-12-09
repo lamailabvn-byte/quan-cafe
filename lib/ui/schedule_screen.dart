@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../auth/auth_service.dart';
 import '../data/database.dart';
 import 'common.dart';
+import 'shift_lock_watcher.dart' show shiftLockExemptScreens;
 import 'theme.dart';
 
 /// Lịch làm việc theo tuần. Nhân viên chạm vào ô để tự đăng ký / hủy ca.
@@ -23,9 +24,16 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   @override
   void initState() {
     super.initState();
+    shiftLockExemptScreens++;
     context.read<AppDatabase>().getSetting('staff_self_pick').then((v) {
       if (mounted) setState(() => _selfPick = v != '0');
     });
+  }
+
+  @override
+  void dispose() {
+    shiftLockExemptScreens--;
+    super.dispose();
   }
 
   Future<void> _toggleSelfPick(AppDatabase db) async {
@@ -765,6 +773,7 @@ class _AttendanceRulesCardState extends State<AttendanceRulesCard> {
   int? _late;
   int? _roundLate;
   int? _roundEarly;
+  int? _lock;
 
   @override
   void initState() {
@@ -778,11 +787,13 @@ class _AttendanceRulesCardState extends State<AttendanceRulesCard> {
     final r = await db.configInt('round_minutes', 15);
     final rl = await db.configInt('round_late_minutes', r);
     final re = await db.configInt('round_early_minutes', r);
+    final lk = await db.lockAfterShiftMinutes();
     if (mounted) {
       setState(() {
         _late = l;
         _roundLate = rl;
         _roundEarly = re;
+        _lock = lk;
       });
     }
   }
@@ -792,6 +803,7 @@ class _AttendanceRulesCardState extends State<AttendanceRulesCard> {
     final late = TextEditingController(text: '${_late ?? 5}');
     final rl = TextEditingController(text: '${_roundLate ?? 15}');
     final re = TextEditingController(text: '${_roundEarly ?? 15}');
+    final lk = TextEditingController(text: '${_lock ?? 30}');
     Widget field(TextEditingController c, String label, String help) => Padding(
       padding: const EdgeInsets.only(bottom: 14),
       child: TextField(
@@ -831,6 +843,11 @@ class _AttendanceRulesCardState extends State<AttendanceRulesCard> {
                   'Ra sớm không quá ... phút vẫn đủ ca',
                   'Trễ và ra sớm đều trong mức này thì tính đủ giờ của ca',
                 ),
+                field(
+                  lk,
+                  'Hết ca quá ... phút chưa chấm công về thì khóa',
+                  'Theo lịch làm việc; nhân viên phải chấm công về mới dùng tiếp. 0 = không khóa',
+                ),
               ],
             ),
           ),
@@ -850,15 +867,17 @@ class _AttendanceRulesCardState extends State<AttendanceRulesCard> {
     if (ok != true) return;
     int v(TextEditingController c, int d) =>
         (int.tryParse(c.text) ?? d).clamp(0, 240);
-    final l = v(late, 5), a = v(rl, 15), b = v(re, 15);
+    final l = v(late, 5), a = v(rl, 15), b = v(re, 15), k = v(lk, 30);
     await db.setConfig('late_minutes', '$l');
     await db.setConfig('round_late_minutes', '$a');
     await db.setConfig('round_early_minutes', '$b');
+    await db.setConfig('lock_after_shift_minutes', '$k');
     if (mounted) {
       setState(() {
         _late = l;
         _roundLate = a;
         _roundEarly = b;
+        _lock = k;
       });
     }
   }
@@ -910,6 +929,12 @@ class _AttendanceRulesCardState extends State<AttendanceRulesCard> {
                 row(
                   Icons.logout,
                   'Ra sớm không quá $_roundEarly phút: vẫn đủ ca',
+                ),
+                row(
+                  Icons.lock_clock,
+                  _lock == 0
+                      ? 'Quên chấm công về: không khóa'
+                      : 'Hết ca quá $_lock phút chưa chấm công về: khóa máy',
                 ),
               ],
             ],

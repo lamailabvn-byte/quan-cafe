@@ -2132,6 +2132,102 @@ WHERE track_stock = 1
     return id;
   }
 
+  /// Số phút sau giờ hết ca mà nhân viên chưa chấm công về thì bị khóa (0 = tắt).
+  Future<int> lockAfterShiftMinutes() =>
+      configInt('lock_after_shift_minutes', 30);
+
+  /// Lúc nhân viên đang trong ca [a] bị khóa vì quên chấm công về,
+  /// hoặc null nếu không khóa (không có ca nào để so, hoặc chủ quán tắt).
+  Future<DateTime?> shiftLockAt(AttendanceData a) async {
+    final mins = await lockAfterShiftMinutes();
+    if (mins <= 0) return null;
+    final day = dayOnly(a.checkIn);
+    final all = await select(shifts).get();
+    final byId = {for (final s in all) s.id: s};
+    final regs =
+        await (select(shiftRegistrations)..where(
+              (r) =>
+                  r.staffId.equals(a.staffId) &
+                  r.deleted.equals(false) &
+                  r.workDate.isBiggerOrEqualValue(
+                    day.subtract(const Duration(days: 1)),
+                  ) &
+                  r.workDate.isSmallerThanValue(
+                    day.add(const Duration(days: 2)),
+                  ),
+            ))
+            .get();
+    return computeShiftLockAt(
+      checkIn: a.checkIn,
+      registered: [
+        for (final r in regs)
+          if (byId[r.shiftId] case final s?) (s, dayOnly(r.workDate)),
+        if (a.shiftId != null && byId[a.shiftId] != null)
+          (byId[a.shiftId]!, day),
+      ],
+      dayShifts: [
+        for (final s in all)
+          if (!s.deleted && shiftOnDay(s, day)) s,
+      ],
+      lockMinutes: mins,
+    );
+  }
+
+  /// Tính giờ khóa: lấy ca đăng ký đang chạy lúc vào ca (hoặc bắt đầu trong 3 tiếng sau đó),
+  /// nối thêm các ca đăng ký liền nhau (ca sau bắt đầu trước giờ khóa của ca trước),
+  /// khóa sau giờ hết ca cuối cùng [lockMinutes] phút. Không đăng ký ca nào lúc đó thì lấy
+  /// ca của quán gần giờ vào nhất (giống cách tính lương). Không có ca nào thì không khóa.
+  static DateTime? computeShiftLockAt({
+    required DateTime checkIn,
+    required List<(Shift, DateTime)> registered,
+    required List<Shift> dayShifts,
+    required int lockMinutes,
+  }) {
+    if (lockMinutes <= 0) return null;
+    (DateTime, DateTime) span(Shift s, DateTime day) {
+      final st = atTime(day, s.startTime);
+      var en = atTime(day, s.endTime);
+      if (!en.isAfter(st)) en = en.add(const Duration(days: 1)); // ca qua đêm
+      return (st, en);
+    }
+
+    final grace = Duration(minutes: lockMinutes);
+    final window = checkIn.add(const Duration(hours: 3));
+    final spans = [for (final (s, d) in registered) span(s, d)];
+    bool current((DateTime, DateTime) x) =>
+        x.$2.isAfter(checkIn) && !x.$1.isAfter(window);
+    var anchors = spans.where(current).toList();
+    if (anchors.isEmpty) {
+      // Không đăng ký ca lúc này: lấy ca của quán gần giờ vào nhất (lệch không quá 3 tiếng).
+      final day = dayOnly(checkIn);
+      (DateTime, DateTime)? best;
+      var bestGap = const Duration(hours: 3, minutes: 1);
+      for (final s in dayShifts) {
+        final x = span(s, day);
+        final gap = x.$1.difference(checkIn).abs();
+        if (gap < bestGap && x.$2.isAfter(checkIn)) {
+          best = x;
+          bestGap = gap;
+        }
+      }
+      if (best != null) anchors = [best];
+    }
+    if (anchors.isEmpty) return null;
+    var end = anchors.map((x) => x.$2).reduce((a, b) => a.isAfter(b) ? a : b);
+    // Ca liền nhau / chồng nhau: ca sau bắt đầu trước giờ khóa thì làm tiếp tới hết ca sau.
+    var grew = true;
+    while (grew) {
+      grew = false;
+      for (final x in spans) {
+        if (!x.$1.isAfter(end.add(grace)) && x.$2.isAfter(end)) {
+          end = x.$2;
+          grew = true;
+        }
+      }
+    }
+    return end.add(grace);
+  }
+
   Future<void> checkOut(String staffId, {DateTime? at}) async {
     final open = await openAttendance(staffId);
     if (open == null) return;

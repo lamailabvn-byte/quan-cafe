@@ -13,11 +13,11 @@ bool get supabaseConfigured =>
     supabaseUrl.isNotEmpty && supabaseAnonKey.isNotEmpty;
 
 /// Phiên bản app (khớp với "version:" trong pubspec.yaml). Dùng để kiểm tra bản mới.
-const appVersion = '1.17.0';
-const appBuild = 31;
+const appVersion = '1.18.0';
+const appBuild = 32;
 
 /// Nơi để file update/version.json và file APK mới (cùng chỗ với bản web).
-const defaultUpdateBase = 'https://effervescent-capybara-f13e1b.netlify.app';
+const defaultUpdateBase = 'https://yenlancoffee.9-an-au.workers.dev';
 
 /// Tên app hiện trên màn hình, icon, bill.
 const appName = 'Coffee Yến Lan';

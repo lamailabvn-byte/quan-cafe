@@ -13,6 +13,7 @@ import 'ui/home_screen.dart';
 import 'ui/account_screen.dart';
 import 'ui/login_screen.dart';
 import 'ui/setup_owner_screen.dart';
+import 'ui/shift_lock_watcher.dart';
 import 'ui/stock_alert_listener.dart';
 import 'ui/theme.dart';
 
@@ -60,10 +61,13 @@ class QuanCafeApp extends StatelessWidget {
       ],
       theme: buildTheme(),
       navigatorKey: navigatorKey,
-      builder: (context, child) => StockAlertListener(
-        alert: context.read<StockAlert?>(),
+      builder: (context, child) => ShiftLockWatcher(
         navigatorKey: navigatorKey,
-        child: child ?? const SizedBox.shrink(),
+        child: StockAlertListener(
+          alert: context.read<StockAlert?>(),
+          navigatorKey: navigatorKey,
+          child: child ?? const SizedBox.shrink(),
+        ),
       ),
       home: const RootGate(),
     );
