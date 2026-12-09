@@ -1,4 +1,8 @@
 import 'package:drift/native.dart';
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:quan_cafe/sync/sync_service.dart';
+import 'package:quan_cafe/ui/settings_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:quan_cafe/auth/auth_service.dart';
 import 'package:quan_cafe/data/database.dart';
@@ -76,4 +80,55 @@ void main() {
       expect(sc.momo, 60000);
     },
   );
+
+  for (final (role, sees) in [
+    (Role.owner, true),
+    (Role.staff, false),
+    (Role.pos, false),
+  ]) {
+    testWidgets(
+      'tài khoản nhận tiền: ${role.name} ${sees ? 'thấy' : 'không thấy'}',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(1400, 4000));
+        tester.view.physicalSize = const Size(1400, 4000);
+        tester.view.devicePixelRatio = 1;
+        final db = AppDatabase(NativeDatabase.memory());
+        final auth = AuthService(db);
+        await tester.runAsync(() async {
+          await auth.createStaff(name: 'Admin', pin: '9999', role: Role.admin);
+          final u = await auth.createStaff(name: 'U', pin: '1111', role: role);
+          await auth.login(u.id, '1111');
+        });
+        await tester.pumpWidget(
+          MultiProvider(
+            providers: [
+              Provider<AppDatabase>.value(value: db),
+              ChangeNotifierProvider.value(value: auth),
+              ChangeNotifierProvider(create: (_) => SyncService(db)),
+            ],
+            child: const MaterialApp(home: SettingsScreen()),
+          ),
+        );
+        for (var i = 0; i < 6; i++) {
+          await tester.runAsync(
+            () => Future.delayed(const Duration(milliseconds: 50)),
+          );
+          await tester.pump(const Duration(milliseconds: 100));
+          // Phông chữ giả của test to hơn thật: bỏ qua lỗi tràn chữ.
+          tester.takeException();
+        }
+        expect(
+          find.text('Tài khoản MoMo (mã QR MoMo)'),
+          sees ? findsOneWidget : findsNothing,
+        );
+        expect(
+          find.text('Tài khoản ngân hàng (mã QR chuyển khoản)'),
+          sees ? findsOneWidget : findsNothing,
+        );
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump(const Duration(seconds: 1));
+        tester.takeException();
+      },
+    );
+  }
 }
