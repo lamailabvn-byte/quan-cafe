@@ -85,6 +85,14 @@ QC_EMAIL=... QC_PASSWORD=... flutter test test/live_supabase_test.dart
 
 ## Bản web (iPhone, máy tính có trình duyệt)
 - Build: `flutter build web --release --no-web-resources-cdn`. Thư mục `build/web` chép lên bất kỳ chỗ host tĩnh có HTTPS (Netlify, Cloudflare Pages, server riêng).
+
+### Đưa web lên Cloudflare tự động
+
+Workflow `.github/workflows/web-cloudflare.yml` build web và đưa lên Worker `yenlancoffee`
+(https://yenlancoffee.9-an-au.workers.dev/). Không tự chạy khi đẩy code (quán đang bán, chỉ
+cập nhật buổi tối): vào tab **Actions > Đưa web lên Cloudflare > Run workflow**.
+Cần secret `CLOUDFLARE_API_TOKEN` (mẫu "Edit Cloudflare Workers") và `CLOUDFLARE_ACCOUNT_ID`.
+App in `QuanCafe-In.zip` nằm ở `web/tools/` nên tự có trong bản web.
 - Dữ liệu trên web lưu trong trình duyệt (sql.js + IndexedDB, file `web/sql-wasm.js` + `web/sql-wasm.wasm` từ npm sql.js 1.13.0) và đồng bộ qua tài khoản quán.
 - iPhone: mở bằng Safari, bấm Chia sẻ > "Thêm vào MH chính".
 - Bản web chưa in trực tiếp ra máy in.
