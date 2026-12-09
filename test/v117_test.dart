@@ -1,5 +1,8 @@
 import 'package:drift/native.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+import 'package:quan_cafe/ui/order_actions.dart';
 import 'package:quan_cafe/auth/auth_service.dart';
 import 'package:quan_cafe/data/database.dart';
 
@@ -89,5 +92,63 @@ void main() {
     // Xóa đơn thử thì xóa luôn nhật ký.
     await db.wipeTestData();
     expect(await db.activities(from, to), isEmpty);
+  });
+
+  testWidgets('giảm giá món: nhập số tiền giảm, không giảm quá giá', (t) async {
+    final db = AppDatabase(NativeDatabase.memory());
+    final auth = AuthService(db);
+    late OrderItem it;
+    await t.runAsync(() async {
+      final chu = await auth.createStaff(
+        name: 'Chủ',
+        pin: '1234',
+        role: Role.owner,
+      );
+      await auth.login(chu.id, '1234');
+      final cat = (await db.rootCategories()).first;
+      final pid = await db.saveProduct(
+        categoryId: cat.id,
+        name: 'Bạc xỉu',
+        price: 25000,
+      );
+      final p = await (db.select(
+        db.products,
+      )..where((x) => x.id.equals(pid))).getSingle();
+      final o = await db.openOrderFor('Bàn 1', chu.id);
+      await db.addVariant(o, p, quantity: 2);
+      it = (await db.watchOrderItems(o).first).single;
+    });
+    await t.pumpWidget(
+      MultiProvider(
+        providers: [
+          Provider<AppDatabase>.value(value: db),
+          ChangeNotifierProvider<AuthService>.value(value: auth),
+        ],
+        child: MaterialApp(home: Scaffold(body: LineTools(it))),
+      ),
+    );
+    await t.runAsync(() async {
+      await t.tap(find.text('Giảm giá món'));
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    });
+    await t.pumpAndSettle();
+    expect(find.text('Số tiền giảm cho 1 món'), findsOneWidget);
+    await t.enterText(find.byType(TextField).first, '30000');
+    await t.pump();
+    expect(find.text('Giảm tối đa 25.000đ'), findsOneWidget);
+    await t.enterText(find.byType(TextField).first, '7000');
+    await t.pump();
+    await t.runAsync(() async {
+      await t.tap(find.text('Lưu'));
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    });
+    await t.pumpAndSettle();
+    final after = await t.runAsync(
+      () => (db.select(
+        db.orderItems,
+      )..where((x) => x.id.equals(it.id))).getSingle(),
+    );
+    expect(after!.unitPrice, 18000);
+    await t.runAsync(db.close);
   });
 }

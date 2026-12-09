@@ -1253,7 +1253,7 @@ class AppDatabase extends _$AppDatabase {
     final r = (reason ?? '').trim();
     await log(
       'item_price',
-      'Sửa giá ${it.productName}: ${formatMoney(it.unitPrice)} → ${formatMoney(p)}'
+      'Giảm giá ${it.productName}: ${formatMoney(it.unitPrice)} → ${formatMoney(p)}'
           '${r.isEmpty ? '' : ' · $r'}',
       orderId: it.orderId,
       amount: (p - it.unitPrice) * it.quantity,
@@ -2687,7 +2687,7 @@ const activityLabels = {
   'item_add': 'Thêm món',
   'item_reduce': 'Bớt món',
   'item_delete': 'Xóa món',
-  'item_price': 'Sửa giá món',
+  'item_price': 'Giảm giá món',
   'discount': 'Giảm giá',
   'pay': 'Bán (thanh toán)',
   'cancel': 'Hủy hóa đơn',

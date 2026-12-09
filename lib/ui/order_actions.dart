@@ -1252,7 +1252,7 @@ class LineTools extends StatelessWidget {
         ),
         chip(
           Icons.sell_outlined,
-          'Sửa giá',
+          'Giảm giá món',
           muted,
           false,
           () => linePriceAction(context, it),
@@ -1267,7 +1267,7 @@ class LineTools extends StatelessWidget {
 Future<void> linePriceAction(BuildContext context, OrderItem it) async {
   final db = context.read<AppDatabase>();
   if (!context.read<AuthService>().can(Permission.discount)) {
-    noPermission(context, 'sửa giá món');
+    noPermission(context, 'giảm giá món');
     return;
   }
   // Giá gốc theo menu (size + topping hiện tại) để giảm % không bị cộng dồn.
@@ -1302,19 +1302,31 @@ class _LinePriceDialog extends StatefulWidget {
 }
 
 class _LinePriceDialogState extends State<_LinePriceDialog> {
-  late final _price = TextEditingController(text: '${widget.it.unitPrice}');
+  // Chỉ cho giảm (không gõ giá mới): số tiền giảm cho 1 món, tính từ giá menu.
+  late final _off = TextEditingController(
+    text: widget.it.unitPrice < widget.base
+        ? '${widget.base - widget.it.unitPrice}'
+        : '',
+  );
   final _reason = TextEditingController();
 
-  int get _value => int.tryParse(_price.text.replaceAll('.', '')) ?? -1;
+  int get _discount {
+    final t = _off.text.replaceAll('.', '').trim();
+    if (t.isEmpty) return 0;
+    return (int.tryParse(t) ?? -1);
+  }
 
-  void _set(int v) => setState(() => _price.text = '$v');
+  void _setOff(int v) =>
+      setState(() => _off.text = v <= 0 ? '' : '${v.clamp(0, widget.base)}');
 
   @override
   Widget build(BuildContext context) {
     final base = widget.base;
-    final v = _value;
+    final d = _discount;
+    final ok = d >= 0 && d <= base;
+    final price = ok ? base - d : base;
     return AlertDialog(
-      title: Text('Sửa giá: ${widget.it.productName}'),
+      title: Text('Giảm giá: ${widget.it.productName}'),
       content: SizedBox(
         width: 360,
         child: SingleChildScrollView(
@@ -1322,10 +1334,7 @@ class _LinePriceDialogState extends State<_LinePriceDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                'Giá menu: ${formatMoney(base)}đ · Đang tính: '
-                '${formatMoney(widget.it.unitPrice)}đ × ${widget.it.quantity}',
-              ),
+              Text('Giá menu: ${formatMoney(base)}đ × ${widget.it.quantity}'),
               const SizedBox(height: 10),
               Wrap(
                 spacing: 6,
@@ -1334,32 +1343,33 @@ class _LinePriceDialogState extends State<_LinePriceDialog> {
                   for (final pct in const [10, 20, 30, 50])
                     ActionChip(
                       label: Text('-$pct%'),
-                      onPressed: () => _set((base * (100 - pct) / 100).round()),
+                      onPressed: () => _setOff((base * pct / 100).round()),
                     ),
-                  for (final d in const [5000, 10000])
+                  for (final v in const [5000, 10000])
                     ActionChip(
-                      label: Text('-${formatMoney(d)}'),
-                      onPressed: () => _set((base - d).clamp(0, base)),
+                      label: Text('-${formatMoney(v)}'),
+                      onPressed: () => _setOff(v),
                     ),
                   ActionChip(
                     label: const Text('Tặng (0đ)'),
-                    onPressed: () => _set(0),
+                    onPressed: () => _setOff(base),
                   ),
                   ActionChip(
-                    label: const Text('Giá gốc'),
-                    onPressed: () => _set(base),
+                    label: const Text('Bỏ giảm'),
+                    onPressed: () => _setOff(0),
                   ),
                 ],
               ),
               const SizedBox(height: 12),
               TextField(
-                controller: _price,
+                controller: _off,
                 autofocus: true,
                 keyboardType: TextInputType.number,
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                decoration: const InputDecoration(
-                  labelText: 'Giá mới cho 1 món',
+                decoration: InputDecoration(
+                  labelText: 'Số tiền giảm cho 1 món',
                   suffixText: 'đ',
+                  errorText: ok ? null : 'Giảm tối đa ${formatMoney(base)}đ',
                 ),
                 onChanged: (_) => setState(() {}),
               ),
@@ -1370,14 +1380,13 @@ class _LinePriceDialogState extends State<_LinePriceDialog> {
                   labelText: 'Lý do (khách quen, khuyến mãi...)',
                 ),
               ),
-              if (v >= 0) ...[
-                const SizedBox(height: 10),
-                Text(
-                  'Thành tiền dòng này: ${formatMoney(v * widget.it.quantity)}đ'
-                  '${v < base ? ' (bớt ${formatMoney((base - v) * widget.it.quantity)}đ)' : ''}',
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
-              ],
+              const SizedBox(height: 10),
+              Text(
+                'Còn ${formatMoney(price)}đ/món · Thành tiền: '
+                '${formatMoney(price * widget.it.quantity)}đ'
+                '${d > 0 && ok ? ' (bớt ${formatMoney(d * widget.it.quantity)}đ)' : ''}',
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
             ],
           ),
         ),
@@ -1388,10 +1397,10 @@ class _LinePriceDialogState extends State<_LinePriceDialog> {
           child: const Text('Thôi'),
         ),
         FilledButton(
-          onPressed: v < 0
-              ? null
-              : () => Navigator.pop(context, (v, _reason.text.trim())),
-          child: const Text('Lưu giá'),
+          onPressed: ok
+              ? () => Navigator.pop(context, (price, _reason.text.trim()))
+              : null,
+          child: const Text('Lưu'),
         ),
       ],
     );
