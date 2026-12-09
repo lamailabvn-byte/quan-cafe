@@ -144,44 +144,56 @@ class StockScreen extends StatelessWidget {
                 );
               },
             ),
-            StreamBuilder<List<(StockEntry, Product)>>(
-              stream: db.watchStockHistory(),
-              builder: (context, snap) {
-                final canEdit = context.read<AuthService>().isOwner;
-                final list = snap.data ?? [];
-                if (list.isEmpty)
-                  return const Center(child: Text('Chưa có phiếu nhập'));
-                return ListView(
-                  padding: const EdgeInsets.only(bottom: 96),
-                  children: [
-                    for (final (e, p) in list)
-                      ListTile(
-                        title: Text(
-                          '${p.name}  +${fmtQty(e.quantity)} ${p.unit}',
-                        ),
-                        subtitle: Text(
-                          [
-                            '${fmtDate(e.createdAt)} ${fmtTime(e.createdAt)}',
-                            if (e.unitCost > 0)
-                              '${formatMoney(e.unitCost)}đ/${p.unit}',
-                            if (e.supplier != null && e.supplier!.isNotEmpty)
-                              e.supplier!,
-                            if (e.note != null && e.note!.isNotEmpty) e.note!,
-                          ].join(' · '),
-                        ),
-                        trailing: e.unitCost > 0
-                            ? Text(
-                                '${formatMoney((e.unitCost * e.quantity).round())}đ',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              )
-                            : null,
-                        onTap: canEdit
-                            ? () => showStockEntryDialog(context, entry: e)
-                            : null,
-                      ),
-                  ],
+            StreamBuilder<List<StaffData>>(
+              stream: db.watchAllStaff(),
+              builder: (context, staffSnap) {
+                final names = {
+                  for (final s in staffSnap.data ?? const <StaffData>[])
+                    s.id: s.name,
+                };
+                return StreamBuilder<List<(StockEntry, Product)>>(
+                  stream: db.watchStockHistory(),
+                  builder: (context, snap) {
+                    final canEdit = context.read<AuthService>().isOwner;
+                    final list = snap.data ?? [];
+                    if (list.isEmpty)
+                      return const Center(child: Text('Chưa có phiếu nhập'));
+                    return ListView(
+                      padding: const EdgeInsets.only(bottom: 96),
+                      children: [
+                        for (final (e, p) in list)
+                          ListTile(
+                            title: Text(
+                              '${p.name}  +${fmtQty(e.quantity)} ${p.unit}',
+                            ),
+                            subtitle: Text(
+                              [
+                                '${fmtDate(e.createdAt)} ${fmtTime(e.createdAt)}',
+                                if (e.unitCost > 0)
+                                  '${formatMoney(e.unitCost)}đ/${p.unit}',
+                                if (e.supplier != null &&
+                                    e.supplier!.isNotEmpty)
+                                  e.supplier!,
+                                if (e.note != null && e.note!.isNotEmpty)
+                                  e.note!,
+                                'Người nhập: ${names[e.staffId] ?? 'không rõ'}',
+                              ].join(' · '),
+                            ),
+                            trailing: e.unitCost > 0
+                                ? Text(
+                                    '${formatMoney((e.unitCost * e.quantity).round())}đ',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  )
+                                : null,
+                            onTap: canEdit
+                                ? () => showStockEntryDialog(context, entry: e)
+                                : null,
+                          ),
+                      ],
+                    );
+                  },
                 );
               },
             ),
