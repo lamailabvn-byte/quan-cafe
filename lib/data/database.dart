@@ -243,6 +243,53 @@ class AppDatabase extends _$AppDatabase {
     );
   });
 
+  /// Sửa phiếu nhập kho (số lượng, giá 1 đơn vị, nhà cung cấp, ghi chú), tính lại tồn.
+  Future<void> updateStockEntry(
+    String id, {
+    required double quantity,
+    required int unitCost,
+    String? supplier,
+    String? note,
+  }) => transaction(() async {
+    await (update(stockEntries)..where((e) => e.id.equals(id))).write(
+      StockEntriesCompanion(
+        quantity: Value(quantity),
+        unitCost: Value(unitCost),
+        supplier: Value(supplier),
+        note: Value(note),
+        updatedAt: Value(DateTime.now()),
+        synced: const Value(false),
+      ),
+    );
+    await recomputeStock();
+  });
+
+  /// Xóa phiếu nhập kho (nhập nhầm), tính lại tồn.
+  Future<void> deleteStockEntry(String id) => transaction(() async {
+    final e = await (select(
+      stockEntries,
+    )..where((x) => x.id.equals(id))).getSingle();
+    // Món không còn phiếu nhập nào thì không tính lại được: trừ thẳng số đã nhập.
+    await customUpdate(
+      'UPDATE products SET stock_qty = MAX(stock_qty - ?, 0), updated_at = ?, '
+      'synced = 0 WHERE id = ?',
+      variables: [
+        Variable.withReal(e.quantity),
+        Variable.withDateTime(DateTime.now()),
+        Variable.withString(e.productId),
+      ],
+      updates: {products},
+    );
+    await (update(stockEntries)..where((e) => e.id.equals(id))).write(
+      StockEntriesCompanion(
+        deleted: const Value(true),
+        updatedAt: Value(DateTime.now()),
+        synced: const Value(false),
+      ),
+    );
+    await recomputeStock();
+  });
+
   // ---------- Cài đặt ----------
   Future<String?> getSetting(String key) async => (await (select(
     appSettings,
@@ -1169,17 +1216,39 @@ class AppDatabase extends _$AppDatabase {
         r(e.at).expense += e.amount;
       }
     }
-    final st =
-        await (select(stockEntries)..where(
-              (e) =>
-                  e.deleted.equals(false) &
-                  e.unitCost.isBiggerThanValue(0) &
-                  e.createdAt.isBiggerOrEqualValue(from) &
-                  e.createdAt.isSmallerThanValue(to),
-            ))
+    // Giá vốn hàng bán: số món đã bán × giá nhập 1 đơn vị (phiếu nhập gần nhất trước lúc bán).
+    final costs =
+        await (select(stockEntries)
+              ..where(
+                (e) =>
+                    e.deleted.equals(false) & e.unitCost.isBiggerThanValue(0),
+              )
+              ..orderBy([(e) => OrderingTerm(expression: e.createdAt)]))
             .get();
-    for (final e in st) {
-      r(e.createdAt).stockCost += (e.unitCost * e.quantity).round();
+    if (costs.isNotEmpty) {
+      final byProduct = <String, List<StockEntry>>{};
+      for (final e in costs) {
+        (byProduct[e.productId] ??= []).add(e);
+      }
+      final sold = await customSelect(
+        'SELECT oi.product_id AS pid, oi.quantity AS q, o.paid_at AS t '
+        'FROM order_items oi JOIN orders o ON o.id = oi.order_id '
+        "WHERE o.status = 'paid' AND o.deleted = 0 AND oi.deleted = 0 "
+        'AND o.paid_at >= ? AND o.paid_at < ?',
+        variables: [Variable.withDateTime(from), Variable.withDateTime(to)],
+        readsFrom: {orders, orderItems},
+      ).get();
+      for (final row in sold) {
+        final list = byProduct[row.read<String>('pid')];
+        if (list == null) continue;
+        final t = row.read<DateTime>('t');
+        var unit = list.first.unitCost;
+        for (final e in list) {
+          if (e.createdAt.isAfter(t)) break;
+          unit = e.unitCost;
+        }
+        r(t).stockCost += unit * row.read<int>('q');
+      }
     }
     return rows.values.toList()..sort((a, b) => b.period.compareTo(a.period));
   }

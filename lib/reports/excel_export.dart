@@ -432,7 +432,7 @@ class ExcelExport {
         'Doanh thu bán',
         'Thu khác',
         'Chi',
-        'Nhập kho',
+        'Giá vốn hàng bán',
         'Lời / lỗ',
       ]);
       var tot = ProfitRow(from);

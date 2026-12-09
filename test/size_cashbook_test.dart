@@ -81,7 +81,7 @@ void main() {
     expect(bill, contains('Tra sua (L) + Thach'));
   });
 
-  test('sổ thu chi: lời lỗ = doanh thu + thu khác - chi - nhập kho', () async {
+  test('sổ thu chi: lời lỗ = doanh thu + thu khác - chi - giá vốn món đã bán', () async {
     final db = AppDatabase(NativeDatabase.memory());
     final an = await AuthService(db)
         .createStaff(name: 'An', pin: '1111', role: Role.staff);
@@ -110,13 +110,13 @@ void main() {
     expect(r.revenue, 200000);
     expect(r.otherIncome, 10000);
     expect(r.expense, 80000);
-    expect(r.stockCost, 30000);
-    expect(r.profit, 100000);
+    expect(r.stockCost, 150000); // 10 ly × 15.000 giá vốn
+    expect(r.profit, -20000);
     final list = await db.watchExpenses(from, to).first;
     await db.deleteExpense(list.firstWhere((e) => e.category == 'Điện').id);
     expect(
       (await db.profitByPeriod(from, to, monthly: true)).single.profit,
-      150000,
+      30000,
     );
     expect(Permission.cashBook.label, contains('thu chi'));
     expect(

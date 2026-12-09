@@ -101,6 +101,29 @@ void main() {
     );
   });
 
+  test('sửa / xóa phiếu nhập kho: tồn và giá vốn tính lại', () async {
+    final db = AppDatabase(NativeDatabase.memory());
+    final cat = (await db.rootCategories()).first;
+    final pid = await db.saveProduct(
+      categoryId: cat.id,
+      name: 'Sting',
+      price: 15000,
+      trackStock: true,
+    );
+    await db.addStock(productId: pid, quantity: 24, unitCost: 270000); // gõ nhầm
+    final e = (await db.watchStockHistory().first).single.$1;
+    await db.updateStockEntry(e.id, quantity: 24, unitCost: 11250);
+    var p = await (db.select(db.products)..where((t) => t.id.equals(pid)))
+        .getSingle();
+    expect(p.stockQty, 24);
+    expect((await db.watchStockHistory().first).single.$1.unitCost, 11250);
+    await db.deleteStockEntry(e.id);
+    expect(await db.watchStockHistory().first, isEmpty);
+    p = await (db.select(db.products)..where((t) => t.id.equals(pid)))
+        .getSingle();
+    expect(p.stockQty, 0);
+  });
+
   test('cài đặt chung cả quán: bản sửa sau cùng thắng', () async {
     final db = AppDatabase(NativeDatabase.memory());
     expect(await db.configInt('late_minutes', 5), 5);

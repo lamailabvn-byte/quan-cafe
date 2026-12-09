@@ -13,8 +13,8 @@ bool get supabaseConfigured =>
     supabaseUrl.isNotEmpty && supabaseAnonKey.isNotEmpty;
 
 /// Phiên bản app (khớp với "version:" trong pubspec.yaml). Dùng để kiểm tra bản mới.
-const appVersion = '1.15.0';
-const appBuild = 29;
+const appVersion = '1.16.0';
+const appBuild = 30;
 
 /// Nơi để file update/version.json và file APK mới (cùng chỗ với bản web).
 const defaultUpdateBase = 'https://effervescent-capybara-f13e1b.netlify.app';

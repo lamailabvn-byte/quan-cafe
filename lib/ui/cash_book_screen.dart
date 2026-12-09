@@ -29,7 +29,7 @@ const expenseCategories = [
 const incomeCategories = ['Bán ve chai', 'Khách gửi thêm', 'Thu khác'];
 
 /// Sổ thu chi: ghi các khoản chi / thu ngoài bán hàng, xem lời lỗ theo ngày, tháng.
-/// Lời / lỗ = Doanh thu bán + Thu khác − Chi − Tiền nhập kho (phiếu nhập có giá).
+/// Lời / lỗ = Doanh thu bán + Thu khác − Chi − Giá vốn món đã bán (theo giá nhập).
 class CashBookScreen extends StatefulWidget {
   const CashBookScreen({super.key, this.initialTab = 0});
   final int initialTab;
@@ -289,7 +289,7 @@ class _Summary extends StatelessWidget {
             line('Doanh thu bán hàng', t.revenue),
             line('Thu khác', t.otherIncome),
             line('Chi (đá, sữa, điện nước, lương...)', t.expense, minus: true),
-            line('Tiền nhập kho', t.stockCost, minus: true),
+            line('Giá vốn hàng đã bán', t.stockCost, minus: true),
             const Divider(height: 20),
             Row(
               children: [
@@ -383,8 +383,8 @@ class _ExpenseList extends StatelessWidget {
         const Padding(
           padding: EdgeInsets.all(8),
           child: Text(
-            'Tiền nhập kho (phiếu nhập có giá) đã tự tính vào phần chi, '
-            'không cần ghi lại.',
+            'Giá vốn = số món đã bán × giá nhập 1 đơn vị (từ phiếu nhập kho có ghi tiền). '
+            'Tiền nhập hàng đã ghi ở Nhập kho thì không cần ghi lại vào sổ chi.',
             style: TextStyle(color: Colors.grey),
           ),
         ),
