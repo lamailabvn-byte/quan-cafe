@@ -67,7 +67,12 @@ class PrinterService {
           db.cashClosings,
         )..where((t) => t.id.equals(d['closing_id'] as String))).getSingle();
         await _send(
-          buildShiftClosing(await shopInfo(), c, d['staff'] as String? ?? ''),
+          buildShiftClosing(
+            await shopInfo(),
+            c,
+            d['staff'] as String? ?? '',
+            items: await db.closingExpenses(c),
+          ),
         );
       case 'test':
         await _send(buildTestPage(await shopInfo()));
@@ -213,7 +218,14 @@ class PrinterService {
     if (await _viaRemote()) {
       return remote!('closing', {'closing_id': c.id, 'staff': staffName});
     }
-    await _send(buildShiftClosing(await shopInfo(), c, staffName));
+    await _send(
+      buildShiftClosing(
+        await shopInfo(),
+        c,
+        staffName,
+        items: await db.closingExpenses(c),
+      ),
+    );
     return 'Đã in';
   }
 

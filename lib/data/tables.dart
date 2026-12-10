@@ -168,6 +168,12 @@ class CashClosings extends Table with SyncColumns {
   /// Tiền rút ra nộp chủ quán; còn lại để trong két làm tiền đầu ca sau.
   IntColumn get withdrawn => integer().withDefault(const Constant(0))();
   TextColumn get note => text().nullable()();
+
+  /// Tổng chi (sổ thu chi) trong ca, lấy từ két. Bản 1.22.
+  IntColumn get expenseTotal => integer().withDefault(const Constant(0))();
+
+  /// Tổng thu khác (bán ve chai...) trong ca, bỏ vào két. Bản 1.22.
+  IntColumn get otherIncome => integer().withDefault(const Constant(0))();
 }
 
 /// Sổ thu chi: tiền chi ra (đá, sữa, điện nước, lương...) và thu khác ngoài bán hàng.

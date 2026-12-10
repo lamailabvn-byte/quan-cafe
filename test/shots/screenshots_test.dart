@@ -19,6 +19,7 @@ import 'package:quan_cafe/ui/login_screen.dart';
 import 'package:quan_cafe/ui/order_screen.dart';
 import 'package:quan_cafe/ui/report_screen.dart';
 import 'package:quan_cafe/ui/cash_book_screen.dart';
+import 'package:quan_cafe/ui/close_shift_screen.dart';
 import 'package:quan_cafe/ui/wipe_test_data.dart';
 import 'package:quan_cafe/ui/stock_alert_listener.dart';
 import 'package:quan_cafe/ui/schedule_screen.dart';
@@ -310,7 +311,9 @@ void main() {
     'g_mang_ve_size': (tablet, () => OrderScreen(orderId: takeaway2)),
     'm_them_mon_tai_cho': (
       phone,
-      () => _DialogHost((c) => showAddDialog(c, traSua, tops, tableLabel: 'Bàn 3')),
+      () => _DialogHost(
+        (c) => showAddDialog(c, traSua, tops, tableLabel: 'Bàn 3'),
+      ),
     ),
     'n_bang_luong': (
       const Size(1024, 768),
@@ -336,6 +339,56 @@ void main() {
     }, skip: !enabled);
   }
 
+  for (final (name, size) in [
+    ('q_chot_ca', const Size(560, 1700)),
+    ('q2_chot_ca_may_tinh', const Size(1280, 1500)),
+  ]) {
+    testWidgets(name, (tester) async {
+      await seed(tester);
+      await tester.runAsync(() async {
+        final t = DateTime.now();
+        final day = DateTime(t.year, t.month, t.day);
+        await db.addExpense(
+          kind: 'chi',
+          category: 'Đá',
+          amount: 30000,
+          staffId: anId,
+          at: day.add(const Duration(minutes: 1)),
+        );
+        await db.closeShift(
+          staffId: anId,
+          data: await db.currentShiftCash(
+            now: day.add(const Duration(minutes: 2)),
+          ),
+          openingCash: 500000,
+          counted: 470000,
+          withdrawn: 0,
+          now: day.add(const Duration(minutes: 2)),
+        );
+        await db.addExpense(
+          kind: 'chi',
+          category: 'Sữa',
+          amount: 120000,
+          note: '4 hộp Ông Thọ',
+          staffId: binhId,
+        );
+        await db.addExpense(
+          kind: 'chi',
+          category: 'Gas',
+          amount: 350000,
+          staffId: anId,
+        );
+        await db.addExpense(
+          kind: 'thu',
+          category: 'Bán ve chai',
+          amount: 25000,
+          staffId: binhId,
+        );
+      });
+      await shot(tester, name, size, const CloseShiftScreen());
+    }, skip: !enabled);
+  }
+
   testWidgets('p_thanh_toan_momo', (tester) async {
     await seed(tester);
     await tester.runAsync(() async {
@@ -345,8 +398,8 @@ void main() {
       await db.setPaymentSetting('momo_holder', 'COFFEE YEN LAN');
     });
     final o = await tester.runAsync(
-      () => (db.select(db.orders)..where((t) => t.id.equals(order7)))
-          .getSingle(),
+      () =>
+          (db.select(db.orders)..where((t) => t.id.equals(order7))).getSingle(),
     );
     debugDisableShadows = false;
     const size = Size(1024, 900);
