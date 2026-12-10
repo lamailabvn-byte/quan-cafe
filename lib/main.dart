@@ -61,6 +61,7 @@ class QuanCafeApp extends StatelessWidget {
       ],
       theme: buildTheme(),
       navigatorKey: navigatorKey,
+      navigatorObservers: [shiftRouteTracker],
       builder: (context, child) => ShiftLockWatcher(
         navigatorKey: navigatorKey,
         child: StockAlertListener(

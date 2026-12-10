@@ -5,71 +5,64 @@ import 'package:provider/provider.dart';
 
 import '../auth/auth_service.dart';
 import '../data/database.dart';
-import 'attendance_screen.dart';
+import '../sync/sync_service.dart';
 
-/// Số màn hình Chấm công / Lịch làm việc đang mở. Lúc đó không khóa,
-/// để nhân viên chấm công về được.
+/// Số màn hình Chấm công / Lịch làm việc đang mở. Lúc đó không đóng màn hình,
+/// để nhân viên chấm công được.
 int shiftLockExemptScreens = 0;
 
-/// Trạng thái ca của nhân viên đang dùng máy.
-enum ShiftLockState { ok, notClockedIn, locked }
-
-/// Nhân viên (không phải chủ quán, admin, Máy bán hàng) chỉ thao tác được khi đang trong ca,
-/// và bị khóa nếu quá giờ hết ca theo lịch làm việc mà chưa chấm công về.
-Future<(ShiftLockState, DateTime?)> shiftLockState(
-  AppDatabase db,
-  StaffData me, {
-  DateTime? now,
-}) async {
-  if (me.role != 'staff') return (ShiftLockState.ok, null);
-  final open = await db.openAttendance(me.id);
-  if (open == null) return (ShiftLockState.notClockedIn, null);
+/// Nhân viên (không phải chủ quán, admin, Máy bán hàng) chỉ thao tác được khi đang trong ca.
+/// Quá giờ hết ca + số phút quy định mà chưa chấm công về thì app tự chấm về
+/// (giờ về = giờ hết ca), nên coi như đã ra ca. Trả về true nếu đang trong ca.
+Future<bool> isOnShift(AppDatabase db, StaffData me) async {
+  if (me.role != 'staff') return true;
+  var open = await db.openAttendance(me.id);
+  if (open == null) return false;
   final at = await db.shiftLockAt(open);
-  if (at != null && !(now ?? DateTime.now()).isBefore(at)) {
-    return (ShiftLockState.locked, at);
+  if (at != null && !DateTime.now().isBefore(at)) {
+    await db.autoCheckOutOverdue();
+    open = await db.openAttendance(me.id);
   }
-  return (ShiftLockState.ok, at);
+  return open != null;
 }
 
-String _hm(DateTime t) =>
-    '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+/// Theo dõi các màn hình đang mở để biết có màn nào (không tính hộp thoại) trên trang chính.
+class ShiftRouteTracker extends NavigatorObserver {
+  final List<Route<dynamic>> _routes = [];
 
-/// Hộp báo nhân viên đã quá giờ ca, chưa chấm công về. Trả về true nếu bấm "Đi chấm công".
-Future<bool?> showShiftLockedDialog(
-  BuildContext context,
-  StaffData me,
-  DateTime lockAt,
-) => showDialog<bool>(
-  context: context,
-  barrierDismissible: false,
-  builder: (ctx) => PopScope(
-    canPop: false,
-    child: AlertDialog(
-      icon: const Icon(Icons.lock_clock, size: 40, color: Color(0xFFC62828)),
-      title: const Text('Đã hết ca - máy bị khóa'),
-      content: Text(
-        '${me.name} đã quá giờ hết ca (khóa lúc ${_hm(lockAt)}) mà chưa chấm công về. '
-        'Chấm công về rồi mới dùng tiếp được.\n'
-        'Nếu đang làm thêm giờ, nhờ chủ quán xếp thêm ca trong Lịch làm việc.',
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(ctx, false),
-          child: const Text('Đăng xuất'),
-        ),
-        FilledButton.icon(
-          icon: const Icon(Icons.fingerprint),
-          onPressed: () => Navigator.pop(ctx, true),
-          label: const Text('Đi chấm công về'),
-        ),
-      ],
-    ),
-  ),
-);
+  /// Có màn hình nào mở trên trang chính không (hộp thoại không tính).
+  bool get hasPageAboveHome => _routes.skip(1).any((r) => r is PageRoute);
 
-/// Cứ 30 giây xem nhân viên đang dùng máy còn trong ca không. Quá giờ khóa (hoặc đã ra ca
-/// trên máy khác) mà vẫn đang mở màn hình bán hàng / nhập kho... thì đóng hết về trang
-/// chính và hiện hộp khóa, chỉ còn đi chấm công hoặc đăng xuất.
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      _routes.add(route);
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      _routes.remove(route);
+
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      _routes.remove(route);
+
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
+    final i = oldRoute == null ? -1 : _routes.indexOf(oldRoute);
+    if (i >= 0 && newRoute != null) {
+      _routes[i] = newRoute;
+    } else if (newRoute != null) {
+      _routes.add(newRoute);
+    }
+  }
+}
+
+/// Gắn vào MaterialApp.navigatorObservers.
+final shiftRouteTracker = ShiftRouteTracker();
+
+/// Cứ 30 giây (và lúc mở app): tự chấm công về cho mọi nhân viên quá giờ hết ca (theo lịch)
+/// + số phút quy định, máy nào đang mở app cũng làm, kể cả chưa ai đăng nhập.
+/// Nhân viên đang dùng máy mà đã ra ca (tự động hoặc trên máy khác) vẫn đang mở màn hình
+/// bán hàng / nhập kho... thì đóng hết về trang chính (phải vào ca lại mới dùng tiếp).
 class ShiftLockWatcher extends StatefulWidget {
   const ShiftLockWatcher({
     super.key,
@@ -94,6 +87,7 @@ class _ShiftLockWatcherState extends State<ShiftLockWatcher> {
   void initState() {
     super.initState();
     _timer = Timer.periodic(widget.interval, (_) => check());
+    WidgetsBinding.instance.addPostFrameCallback((_) => check());
   }
 
   @override
@@ -113,46 +107,47 @@ class _ShiftLockWatcherState extends State<ShiftLockWatcher> {
     super.dispose();
   }
 
+  /// Tải dữ liệu mới trước khi tự chấm, để không đè lượt vừa ra ca ở máy khác.
+  Future<int> _autoCheckOut(AppDatabase db) async {
+    if ((await db.overdueSessions()).isEmpty) return 0;
+    try {
+      await context.read<SyncService>().syncNow();
+    } catch (_) {
+      // Mất mạng: vẫn chấm. Giờ về là giờ hết ca nên máy nào ghi cũng giống nhau.
+    }
+    return db.autoCheckOutOverdue();
+  }
+
   Future<void> check() async {
     if (_busy || !mounted) return;
-    final auth = _auth;
-    final me = auth?.current;
-    if (auth == null || me == null || me.role != 'staff') return;
-    if (shiftLockExemptScreens > 0) return;
     _busy = true;
-    var again = false;
     try {
       final db = context.read<AppDatabase>();
-      final (state, lockAt) = await shiftLockState(db, me);
-      if (state == ShiftLockState.ok) return;
+      final closed = await _autoCheckOut(db);
+      final me = _auth?.current;
+      if (me == null || me.role != 'staff' || !mounted) return;
+      if (shiftLockExemptScreens > 0) return;
+      if (await isOnShift(db, me)) return;
       final nav = widget.navigatorKey.currentState;
-      if (nav == null || auth.current?.id != me.id) return;
-      // Chưa vào ca mà đang ở trang chính thì không sao: các ô đã tự chặn.
-      if (state == ShiftLockState.notClockedIn && !nav.canPop()) return;
+      if (nav == null || _auth?.current?.id != me.id) return;
+      // Đang ở trang chính (kể cả đang mở hộp "Chưa vào ca") thì không sao:
+      // các ô đã tự chặn khi chưa vào ca.
+      if (!shiftRouteTracker.hasPageAboveHome) return;
       nav.popUntil((r) => r.isFirst);
-      if (state == ShiftLockState.notClockedIn) return;
       final ctx = widget.navigatorKey.currentContext;
-      if (ctx == null || !ctx.mounted) return;
-      final go = await showShiftLockedDialog(ctx, me, lockAt!);
-      if (!mounted || auth.current?.id != me.id) return;
-      if (go == true) {
-        await nav.push(
-          MaterialPageRoute(builder: (_) => const AttendanceScreen()),
+      if (closed > 0 && ctx != null && ctx.mounted) {
+        ScaffoldMessenger.maybeOf(ctx)?.showSnackBar(
+          SnackBar(
+            duration: const Duration(seconds: 8),
+            content: Text(
+              'Đã quá giờ hết ca nên app tự chấm công về cho ${me.name}.',
+            ),
+          ),
         );
-        again = true;
-      } else if (go == false) {
-        auth.logout();
       }
     } finally {
       _busy = false;
     }
-    // Về từ Chấm công mà vẫn chưa ra ca thì khóa lại ngay.
-    if (again && mounted) unawaited(_recheckSoon());
-  }
-
-  Future<void> _recheckSoon() async {
-    await Future<void>.delayed(const Duration(milliseconds: 300));
-    if (mounted) await check();
   }
 
   @override

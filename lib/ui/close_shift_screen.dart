@@ -141,7 +141,11 @@ class _CloseShiftScreenState extends State<CloseShiftScreen> {
                     _row('Từ lúc', '${fmtDate(d.from)} ${fmtTime(d.from)}'),
                     _row('Số đơn đã thu', '${d.count}'),
                     _row('Bán tiền mặt', '${formatMoney(d.cash)}đ'),
-                    _row('Chuyển khoản', '${formatMoney(d.transfer)}đ'),
+                    _row(
+                      'CK ngân hàng',
+                      '${formatMoney(d.transfer - d.momo)}đ',
+                    ),
+                    _row('MoMo', '${formatMoney(d.momo)}đ'),
                     const Divider(),
                     _row(
                       'Tổng doanh thu',

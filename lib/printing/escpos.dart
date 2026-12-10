@@ -173,7 +173,8 @@ class ShopInfo {
 
 const paymentLabels = {
   'cash': 'Tiền mặt',
-  'transfer': 'Chuyển khoản',
+  'transfer': 'CK ngân hàng',
+  'momo': 'MoMo',
   'card': 'Thẻ',
 };
 

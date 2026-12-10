@@ -293,7 +293,7 @@ class _Header extends StatelessWidget {
 }
 
 /// Nhân viên chỉ thao tác (bán hàng, nhập kho, thu chi...) khi đang trong ca.
-/// Quá giờ hết ca theo lịch mà chưa chấm công về thì bị khóa (xem shift_lock_watcher.dart).
+/// Quá giờ hết ca theo lịch mà chưa chấm công về thì app tự chấm về (xem shift_lock_watcher.dart).
 /// Admin, chủ quán và Máy bán hàng vào lúc nào cũng được.
 Future<bool> canSellNow(
   BuildContext context, {
@@ -305,27 +305,11 @@ Future<bool> canSellNow(
   if (me.role != 'staff') return true; // Admin, chủ quán, Máy bán hàng
   final db = context.read<AppDatabase>();
   final sync = context.read<SyncService>();
-  var (state, lockAt) = await shiftLockState(db, me);
-  // Có thể vừa vào / ra ca trên máy khác hoặc chủ quán vừa đổi lịch: tải dữ liệu mới rồi xem lại.
-  if (state != ShiftLockState.ok) {
-    await sync.syncNow();
-    (state, lockAt) = await shiftLockState(db, me);
-  }
-  if (state == ShiftLockState.ok) return true;
+  if (await isOnShift(db, me)) return true;
+  // Có thể vừa vào ca trên máy khác: tải dữ liệu mới rồi xem lại.
+  await sync.syncNow();
+  if (await isOnShift(db, me)) return true;
   if (!context.mounted) return false;
-  if (state == ShiftLockState.locked) {
-    final go = await showShiftLockedDialog(context, me, lockAt!);
-    if (!context.mounted) return false;
-    if (go == true) {
-      await Navigator.push(
-        context,
-        MaterialPageRoute(builder: (_) => const AttendanceScreen()),
-      );
-    } else if (go == false) {
-      auth.logout();
-    }
-    return false;
-  }
   final go = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(

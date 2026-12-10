@@ -335,4 +335,64 @@ void main() {
       await shot(tester, e.key, e.value.$1, e.value.$2());
     }, skip: !enabled);
   }
+
+  testWidgets('p_thanh_toan_momo', (tester) async {
+    await seed(tester);
+    await tester.runAsync(() async {
+      await db.setPaymentSetting('bank_bin', '970436');
+      await db.setPaymentSetting('bank_account', '0123456789');
+      await db.setPaymentSetting('momo_account', '99MM25291M22007658');
+      await db.setPaymentSetting('momo_holder', 'COFFEE YEN LAN');
+    });
+    final o = await tester.runAsync(
+      () => (db.select(db.orders)..where((t) => t.id.equals(order7)))
+          .getSingle(),
+    );
+    debugDisableShadows = false;
+    const size = Size(1024, 900);
+    await tester.binding.setSurfaceSize(size);
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          Provider<AppDatabase>.value(value: db),
+          ChangeNotifierProvider.value(value: auth),
+          ChangeNotifierProvider(create: (_) => SyncService(db)),
+        ],
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: buildTheme().copyWith(
+            textTheme: buildTheme().textTheme.apply(fontFamily: 'Roboto'),
+          ),
+          home: _DialogHost((c) => showPayment(c, o!)),
+        ),
+      ),
+    );
+    Future<void> settle() async {
+      for (var i = 0; i < 6; i++) {
+        await tester.runAsync(
+          () => Future.delayed(const Duration(milliseconds: 60)),
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    await settle();
+    await tester.tap(find.text('CHUYỂN KHOẢN'));
+    await settle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('p_thanh_toan_ngan_hang.png'),
+    );
+    await tester.tap(find.text('MOMO'));
+    await settle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('p_thanh_toan_momo.png'),
+    );
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 2));
+    debugDisableShadows = true;
+  }, skip: !enabled);
 }
