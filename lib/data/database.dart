@@ -1880,6 +1880,17 @@ WHERE track_stock = 1
     return null;
   }
 
+  /// Đổi mật khẩu (đã băm) của một người, đồng bộ lên server như các thay đổi khác.
+  Future<void> setStaffPassword(String id, String hash) async {
+    await (update(staff)..where((s) => s.id.equals(id))).write(
+      StaffCompanion(
+        passwordHash: Value(hash),
+        updatedAt: Value(DateTime.now()),
+        synced: const Value(false),
+      ),
+    );
+  }
+
   /// Cách tính lương: theo giờ ('hour') hoặc theo ca ('shift', kèm lương 1 ca).
   Future<void> setPayMode(String staffId, String mode, int shiftRate) async {
     final cur = await (select(
@@ -2360,6 +2371,56 @@ WHERE track_stock = 1
       ),
     );
     return null;
+  }
+
+  /// Chủ quán / Admin thêm giờ công phát sinh (làm ngoài giờ mà không chấm công được):
+  /// thêm một lượt chấm công từ [from] đến [to], ghi lý do + người thêm.
+  Future<String?> addExtraAttendance(
+    String staffId, {
+    required DateTime from,
+    required DateTime to,
+    required String reason,
+    required String editorName,
+  }) async {
+    if (reason.trim().isEmpty) return 'Phải ghi lý do';
+    if (!to.isAfter(from)) return 'Số giờ phải lớn hơn 0';
+    if (to.difference(from).inHours > 24) return 'Tối đa 24 giờ một lần';
+    String two(int v) => v.toString().padLeft(2, '0');
+    String t(DateTime d) => '${two(d.hour)}:${two(d.minute)}';
+    final now = DateTime.now();
+    await into(attendance).insert(
+      AttendanceCompanion.insert(
+        id: newId(),
+        staffId: staffId,
+        checkIn: from,
+        checkOut: Value(to),
+        editLog: Value(
+          '${two(now.day)}/${two(now.month)} ${t(now)} $editorName '
+          '$extraAttendanceMark ${t(from)}-${t(to)}. Lý do: ${reason.trim()}',
+        ),
+      ),
+    );
+    return null;
+  }
+
+  static const extraAttendanceMark = 'thêm giờ phát sinh';
+
+  static bool isExtraAttendance(AttendanceData a) =>
+      (a.editLog ?? '').contains(extraAttendanceMark);
+
+  /// Xóa một lượt giờ phát sinh (chỉ lượt do chủ quán thêm tay).
+  Future<void> deleteExtraAttendance(String id) async {
+    final a = await (select(
+      attendance,
+    )..where((t) => t.id.equals(id))).getSingleOrNull();
+    if (a == null || !isExtraAttendance(a)) return;
+    await (update(attendance)..where((t) => t.id.equals(id))).write(
+      AttendanceCompanion(
+        deleted: const Value(true),
+        updatedAt: Value(DateTime.now()),
+        synced: const Value(false),
+      ),
+    );
   }
 
   Stream<List<(AttendanceData, StaffData)>> watchAttendance(
