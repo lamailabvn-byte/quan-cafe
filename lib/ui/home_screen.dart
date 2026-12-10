@@ -11,6 +11,7 @@ import 'account_screen.dart';
 import '../data/database.dart';
 import 'attendance_screen.dart';
 import 'cash_book_screen.dart';
+import 'change_password_screen.dart';
 import 'close_shift_screen.dart';
 import 'menu_screen.dart';
 import 'report_screen.dart';
@@ -277,6 +278,17 @@ class _Header extends StatelessWidget {
                       ],
                     ),
                   ),
+                  if (context.watch<AuthService>().hasPassword)
+                    IconButton(
+                      tooltip: 'Đổi mật khẩu',
+                      icon: const Icon(Icons.key, color: Colors.white),
+                      onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const ChangePasswordScreen(),
+                        ),
+                      ),
+                    ),
                   IconButton(
                     tooltip: 'Đăng xuất',
                     icon: const Icon(Icons.logout, color: Colors.white),

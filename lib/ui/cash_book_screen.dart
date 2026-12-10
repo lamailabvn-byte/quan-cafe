@@ -81,6 +81,10 @@ class _CashBookScreenState extends State<CashBookScreen> {
   @override
   Widget build(BuildContext context) {
     final db = context.read<AppDatabase>();
+    final auth = context.watch<AuthService?>();
+    // Nhân viên (không phải chủ quán / Admin): chỉ xem khoản mình nhập,
+    // không thấy Lời / lỗ, tổng tiền, Excel để khỏi lộ số liệu quán.
+    if (!(auth?.isOwner ?? false)) return _ownOnly(db, auth?.current?.id);
     return DefaultTabController(
       length: 2,
       initialIndex: widget.initialTab,
@@ -178,6 +182,63 @@ class _CashBookScreenState extends State<CashBookScreen> {
       ),
     );
   }
+}
+
+extension on _CashBookScreenState {
+  Widget _ownOnly(AppDatabase db, String? me) => Scaffold(
+    appBar: AppBar(title: const Text('Sổ thu chi (khoản tôi nhập)')),
+    floatingActionButton: Builder(
+      builder: (context) => FloatingActionButton.extended(
+        onPressed: () => showExpenseDialog(context),
+        icon: const Icon(Icons.add),
+        label: const Text('Ghi thu / chi'),
+      ),
+    ),
+    body: Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+          child: Row(
+            children: [
+              IconButton(
+                onPressed: () => _shift(-1),
+                icon: const Icon(Icons.chevron_left),
+              ),
+              Expanded(
+                child: Text(
+                  'Tháng ${_month.month}/${_month.year}',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+              IconButton(
+                onPressed: () => _shift(1),
+                icon: const Icon(Icons.chevron_right),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: StreamBuilder<List<Expense>>(
+            stream: db.watchExpenses(
+              _month,
+              DateTime(_month.year, _month.month + 1),
+            ),
+            builder: (context, snap) => _ExpenseList(
+              list: [
+                for (final e in snap.data ?? const <Expense>[])
+                  if (me != null && e.staffId == me) e,
+              ],
+              ownOnly: true,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 class _ProfitTab extends StatelessWidget {
@@ -313,8 +374,11 @@ class _Summary extends StatelessWidget {
 }
 
 class _ExpenseList extends StatelessWidget {
-  const _ExpenseList({required this.list});
+  const _ExpenseList({required this.list, this.ownOnly = false});
   final List<Expense> list;
+
+  /// Nhân viên xem khoản của chính mình: được sửa, không được xóa.
+  final bool ownOnly;
 
   @override
   Widget build(BuildContext context) {
@@ -331,14 +395,15 @@ class _ExpenseList extends StatelessWidget {
       );
     }
     final db = context.read<AppDatabase>();
-    final canEdit = context.watch<AuthService?>()?.isOwner ?? false;
+    final canDelete = context.watch<AuthService?>()?.isOwner ?? false;
+    final canEdit = canDelete || ownOnly;
     return StreamBuilder<List<StaffData>>(
       stream: db.watchAllStaff(),
       builder: (context, snap) {
         final names = {
           for (final s in snap.data ?? const <StaffData>[]) s.id: s.name,
         };
-        return _list(context, db, canEdit, names);
+        return _list(context, db, canEdit, canDelete, names);
       },
     );
   }
@@ -347,6 +412,7 @@ class _ExpenseList extends StatelessWidget {
     BuildContext context,
     AppDatabase db,
     bool canEdit,
+    bool canDelete,
     Map<String, String> names,
   ) {
     return ListView(
@@ -385,27 +451,29 @@ class _ExpenseList extends StatelessWidget {
                       icon: const Icon(Icons.edit, color: AppColors.primary),
                       onPressed: () => showExpenseDialog(context, edit: e),
                     ),
-                    IconButton(
-                      tooltip: 'Xóa',
-                      icon: const Icon(
-                        Icons.delete_outline,
-                        color: AppColors.danger,
+                    if (canDelete)
+                      IconButton(
+                        tooltip: 'Xóa',
+                        icon: const Icon(
+                          Icons.delete_outline,
+                          color: AppColors.danger,
+                        ),
+                        onPressed: () => _confirmDelete(context, db, e),
                       ),
-                      onPressed: () => _confirmDelete(context, db, e),
-                    ),
                   ],
                 ],
               ),
             ),
           ),
-        const Padding(
-          padding: EdgeInsets.all(8),
-          child: Text(
-            'Giá vốn = số món đã bán × giá nhập 1 đơn vị (từ phiếu nhập kho có ghi tiền). '
-            'Tiền nhập hàng đã ghi ở Nhập kho thì không cần ghi lại vào sổ chi.',
-            style: TextStyle(color: Colors.grey),
+        if (!ownOnly)
+          const Padding(
+            padding: EdgeInsets.all(8),
+            child: Text(
+              'Giá vốn = số món đã bán × giá nhập 1 đơn vị (từ phiếu nhập kho có ghi tiền). '
+              'Tiền nhập hàng đã ghi ở Nhập kho thì không cần ghi lại vào sổ chi.',
+              style: TextStyle(color: Colors.grey),
+            ),
           ),
-        ),
       ],
     );
   }

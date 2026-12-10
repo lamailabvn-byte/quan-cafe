@@ -9,6 +9,7 @@ import 'config.dart';
 import 'data/database.dart';
 import 'sync/print_relay.dart';
 import 'sync/sync_service.dart';
+import 'ui/change_password_screen.dart';
 import 'ui/home_screen.dart';
 import 'ui/account_screen.dart';
 import 'ui/login_screen.dart';
@@ -98,7 +99,11 @@ class _RootGateState extends State<RootGate> {
     if (auth.restoring) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
-    if (auth.isLoggedIn) return const HomeScreen();
+    if (auth.isLoggedIn) {
+      return auth.mustChangePassword
+          ? const ChangePasswordScreen(forced: true)
+          : const HomeScreen();
+    }
     // Kiểm tra lại mỗi khi trạng thái đăng nhập / đồng bộ thay đổi.
     final key = (
       sync.connected,
