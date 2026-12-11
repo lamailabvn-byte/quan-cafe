@@ -111,6 +111,16 @@
     For more details:
     * https://docs.flutter.dev/platform-integration/web/initialization
   -->
+  <script>
+    // Bản 1.23: lưu sẵn trang app trên máy (mở nhanh, mất mạng vẫn mở).
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('qc_sw.js', { updateViaCache: 'none' }).catch(function (e) {
+          console.warn('qc_sw', e);
+        });
+      });
+    }
+  </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>
