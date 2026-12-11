@@ -396,14 +396,23 @@ class _ExpenseList extends StatelessWidget {
     }
     final db = context.read<AppDatabase>();
     final canDelete = context.watch<AuthService?>()?.isOwner ?? false;
-    final canEdit = canDelete || ownOnly;
-    return StreamBuilder<List<StaffData>>(
-      stream: db.watchAllStaff(),
-      builder: (context, snap) {
-        final names = {
-          for (final s in snap.data ?? const <StaffData>[]) s.id: s.name,
-        };
-        return _list(context, db, canEdit, canDelete, names);
+    return StreamBuilder<DateTime?>(
+      stream: db.watchLastClosedAt(),
+      builder: (context, closedSnap) {
+        final closedAt = closedSnap.data;
+        // Nhân viên không sửa được khoản đã nằm trong ca đã chốt.
+        bool canEdit(Expense e) =>
+            canDelete ||
+            (ownOnly && (closedAt == null || e.at.isAfter(closedAt)));
+        return StreamBuilder<List<StaffData>>(
+          stream: db.watchAllStaff(),
+          builder: (context, snap) {
+            final names = {
+              for (final s in snap.data ?? const <StaffData>[]) s.id: s.name,
+            };
+            return _list(context, db, canEdit, canDelete, names);
+          },
+        );
       },
     );
   }
@@ -411,7 +420,7 @@ class _ExpenseList extends StatelessWidget {
   Widget _list(
     BuildContext context,
     AppDatabase db,
-    bool canEdit,
+    bool Function(Expense) canEdit,
     bool canDelete,
     Map<String, String> names,
   ) {
@@ -444,7 +453,7 @@ class _ExpenseList extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   _ProfitText(e.kind == 'thu' ? e.amount : -e.amount),
-                  if (canEdit) ...[
+                  if (canEdit(e)) ...[
                     const SizedBox(width: 4),
                     IconButton(
                       tooltip: 'Sửa',
@@ -507,17 +516,31 @@ Future<void> _confirmDelete(
 
 Future<void> showExpenseDialog(BuildContext context, {Expense? edit}) {
   final db = context.read<AppDatabase>();
-  final staffId = context.read<AuthService?>()?.current?.id;
+  final auth = context.read<AuthService?>();
+  final staffId = auth?.current?.id;
   return showDialog(
     context: context,
-    builder: (_) => _ExpenseDialog(db: db, staffId: staffId, edit: edit),
+    builder: (_) => _ExpenseDialog(
+      db: db,
+      staffId: staffId,
+      edit: edit,
+      isOwner: auth?.isOwner ?? false,
+    ),
   );
 }
 
 class _ExpenseDialog extends StatefulWidget {
-  const _ExpenseDialog({required this.db, this.staffId, this.edit});
+  const _ExpenseDialog({
+    required this.db,
+    this.staffId,
+    this.edit,
+    this.isOwner = false,
+  });
   final AppDatabase db;
   final String? staffId;
+
+  /// Chủ quán / Admin được ghi, sửa cả khoản thuộc ca đã chốt.
+  final bool isOwner;
   final Expense? edit;
   @override
   State<_ExpenseDialog> createState() => _ExpenseDialogState();
@@ -553,6 +576,20 @@ class _ExpenseDialogState extends State<_ExpenseDialog> {
     if (amount <= 0) return setState(() => _error = 'Nhập số tiền');
     final now = DateTime.now();
     final old = e;
+    if (!widget.isOwner) {
+      final closedAt = (await widget.db.lastClosing())?.closedAt;
+      final at = old != null && dayOnly(_day) == dayOnly(old.at)
+          ? old.at
+          : dayOnly(_day) == dayOnly(now)
+          ? now
+          : DateTime(_day.year, _day.month, _day.day, 12);
+      if (closedAt != null && !at.isAfter(closedAt)) {
+        return setState(
+          () => _error =
+              'Ca này đã chốt rồi, nhờ chủ quán ghi / sửa khoản này giùm',
+        );
+      }
+    }
     if (old != null) {
       final at = dayOnly(_day) == dayOnly(old.at)
           ? old.at

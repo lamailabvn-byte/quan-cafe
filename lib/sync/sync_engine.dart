@@ -31,6 +31,7 @@ class SyncEngine {
     'products': {'price_m', 'price_l', 'is_topping'},
     'order_items': {'variant'},
     'shifts': {'days'},
+    'cash_closings': {'expense_total', 'other_income'},
   };
   static final _serverMissing = <String>{};
 

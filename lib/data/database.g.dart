@@ -6733,6 +6733,30 @@ class $CashClosingsTable extends CashClosings
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _expenseTotalMeta = const VerificationMeta(
+    'expenseTotal',
+  );
+  @override
+  late final GeneratedColumn<int> expenseTotal = GeneratedColumn<int>(
+    'expense_total',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _otherIncomeMeta = const VerificationMeta(
+    'otherIncome',
+  );
+  @override
+  late final GeneratedColumn<int> otherIncome = GeneratedColumn<int>(
+    'other_income',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -6749,6 +6773,8 @@ class $CashClosingsTable extends CashClosings
     counted,
     withdrawn,
     note,
+    expenseTotal,
+    otherIncome,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -6857,6 +6883,24 @@ class $CashClosingsTable extends CashClosings
         note.isAcceptableOrUnknown(data['note']!, _noteMeta),
       );
     }
+    if (data.containsKey('expense_total')) {
+      context.handle(
+        _expenseTotalMeta,
+        expenseTotal.isAcceptableOrUnknown(
+          data['expense_total']!,
+          _expenseTotalMeta,
+        ),
+      );
+    }
+    if (data.containsKey('other_income')) {
+      context.handle(
+        _otherIncomeMeta,
+        otherIncome.isAcceptableOrUnknown(
+          data['other_income']!,
+          _otherIncomeMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -6922,6 +6966,14 @@ class $CashClosingsTable extends CashClosings
         DriftSqlType.string,
         data['${effectivePrefix}note'],
       ),
+      expenseTotal: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}expense_total'],
+      )!,
+      otherIncome: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}other_income'],
+      )!,
     );
   }
 
@@ -6948,6 +7000,12 @@ class CashClosing extends DataClass implements Insertable<CashClosing> {
   /// Tiền rút ra nộp chủ quán; còn lại để trong két làm tiền đầu ca sau.
   final int withdrawn;
   final String? note;
+
+  /// Tổng chi (sổ thu chi) trong ca, lấy từ két. Bản 1.22.
+  final int expenseTotal;
+
+  /// Tổng thu khác (bán ve chai...) trong ca, bỏ vào két. Bản 1.22.
+  final int otherIncome;
   const CashClosing({
     required this.id,
     required this.updatedAt,
@@ -6963,6 +7021,8 @@ class CashClosing extends DataClass implements Insertable<CashClosing> {
     required this.counted,
     required this.withdrawn,
     this.note,
+    required this.expenseTotal,
+    required this.otherIncome,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -6983,6 +7043,8 @@ class CashClosing extends DataClass implements Insertable<CashClosing> {
     if (!nullToAbsent || note != null) {
       map['note'] = Variable<String>(note);
     }
+    map['expense_total'] = Variable<int>(expenseTotal);
+    map['other_income'] = Variable<int>(otherIncome);
     return map;
   }
 
@@ -7002,6 +7064,8 @@ class CashClosing extends DataClass implements Insertable<CashClosing> {
       counted: Value(counted),
       withdrawn: Value(withdrawn),
       note: note == null && nullToAbsent ? const Value.absent() : Value(note),
+      expenseTotal: Value(expenseTotal),
+      otherIncome: Value(otherIncome),
     );
   }
 
@@ -7025,6 +7089,8 @@ class CashClosing extends DataClass implements Insertable<CashClosing> {
       counted: serializer.fromJson<int>(json['counted']),
       withdrawn: serializer.fromJson<int>(json['withdrawn']),
       note: serializer.fromJson<String?>(json['note']),
+      expenseTotal: serializer.fromJson<int>(json['expenseTotal']),
+      otherIncome: serializer.fromJson<int>(json['otherIncome']),
     );
   }
   @override
@@ -7045,6 +7111,8 @@ class CashClosing extends DataClass implements Insertable<CashClosing> {
       'counted': serializer.toJson<int>(counted),
       'withdrawn': serializer.toJson<int>(withdrawn),
       'note': serializer.toJson<String?>(note),
+      'expenseTotal': serializer.toJson<int>(expenseTotal),
+      'otherIncome': serializer.toJson<int>(otherIncome),
     };
   }
 
@@ -7063,6 +7131,8 @@ class CashClosing extends DataClass implements Insertable<CashClosing> {
     int? counted,
     int? withdrawn,
     Value<String?> note = const Value.absent(),
+    int? expenseTotal,
+    int? otherIncome,
   }) => CashClosing(
     id: id ?? this.id,
     updatedAt: updatedAt ?? this.updatedAt,
@@ -7078,6 +7148,8 @@ class CashClosing extends DataClass implements Insertable<CashClosing> {
     counted: counted ?? this.counted,
     withdrawn: withdrawn ?? this.withdrawn,
     note: note.present ? note.value : this.note,
+    expenseTotal: expenseTotal ?? this.expenseTotal,
+    otherIncome: otherIncome ?? this.otherIncome,
   );
   CashClosing copyWithCompanion(CashClosingsCompanion data) {
     return CashClosing(
@@ -7101,6 +7173,12 @@ class CashClosing extends DataClass implements Insertable<CashClosing> {
       counted: data.counted.present ? data.counted.value : this.counted,
       withdrawn: data.withdrawn.present ? data.withdrawn.value : this.withdrawn,
       note: data.note.present ? data.note.value : this.note,
+      expenseTotal: data.expenseTotal.present
+          ? data.expenseTotal.value
+          : this.expenseTotal,
+      otherIncome: data.otherIncome.present
+          ? data.otherIncome.value
+          : this.otherIncome,
     );
   }
 
@@ -7120,7 +7198,9 @@ class CashClosing extends DataClass implements Insertable<CashClosing> {
           ..write('orderCount: $orderCount, ')
           ..write('counted: $counted, ')
           ..write('withdrawn: $withdrawn, ')
-          ..write('note: $note')
+          ..write('note: $note, ')
+          ..write('expenseTotal: $expenseTotal, ')
+          ..write('otherIncome: $otherIncome')
           ..write(')'))
         .toString();
   }
@@ -7141,6 +7221,8 @@ class CashClosing extends DataClass implements Insertable<CashClosing> {
     counted,
     withdrawn,
     note,
+    expenseTotal,
+    otherIncome,
   );
   @override
   bool operator ==(Object other) =>
@@ -7159,7 +7241,9 @@ class CashClosing extends DataClass implements Insertable<CashClosing> {
           other.orderCount == this.orderCount &&
           other.counted == this.counted &&
           other.withdrawn == this.withdrawn &&
-          other.note == this.note);
+          other.note == this.note &&
+          other.expenseTotal == this.expenseTotal &&
+          other.otherIncome == this.otherIncome);
 }
 
 class CashClosingsCompanion extends UpdateCompanion<CashClosing> {
@@ -7177,6 +7261,8 @@ class CashClosingsCompanion extends UpdateCompanion<CashClosing> {
   final Value<int> counted;
   final Value<int> withdrawn;
   final Value<String?> note;
+  final Value<int> expenseTotal;
+  final Value<int> otherIncome;
   final Value<int> rowid;
   const CashClosingsCompanion({
     this.id = const Value.absent(),
@@ -7193,6 +7279,8 @@ class CashClosingsCompanion extends UpdateCompanion<CashClosing> {
     this.counted = const Value.absent(),
     this.withdrawn = const Value.absent(),
     this.note = const Value.absent(),
+    this.expenseTotal = const Value.absent(),
+    this.otherIncome = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   CashClosingsCompanion.insert({
@@ -7210,6 +7298,8 @@ class CashClosingsCompanion extends UpdateCompanion<CashClosing> {
     this.counted = const Value.absent(),
     this.withdrawn = const Value.absent(),
     this.note = const Value.absent(),
+    this.expenseTotal = const Value.absent(),
+    this.otherIncome = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        staffId = Value(staffId),
@@ -7230,6 +7320,8 @@ class CashClosingsCompanion extends UpdateCompanion<CashClosing> {
     Expression<int>? counted,
     Expression<int>? withdrawn,
     Expression<String>? note,
+    Expression<int>? expenseTotal,
+    Expression<int>? otherIncome,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -7247,6 +7339,8 @@ class CashClosingsCompanion extends UpdateCompanion<CashClosing> {
       if (counted != null) 'counted': counted,
       if (withdrawn != null) 'withdrawn': withdrawn,
       if (note != null) 'note': note,
+      if (expenseTotal != null) 'expense_total': expenseTotal,
+      if (otherIncome != null) 'other_income': otherIncome,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -7266,6 +7360,8 @@ class CashClosingsCompanion extends UpdateCompanion<CashClosing> {
     Value<int>? counted,
     Value<int>? withdrawn,
     Value<String?>? note,
+    Value<int>? expenseTotal,
+    Value<int>? otherIncome,
     Value<int>? rowid,
   }) {
     return CashClosingsCompanion(
@@ -7283,6 +7379,8 @@ class CashClosingsCompanion extends UpdateCompanion<CashClosing> {
       counted: counted ?? this.counted,
       withdrawn: withdrawn ?? this.withdrawn,
       note: note ?? this.note,
+      expenseTotal: expenseTotal ?? this.expenseTotal,
+      otherIncome: otherIncome ?? this.otherIncome,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -7332,6 +7430,12 @@ class CashClosingsCompanion extends UpdateCompanion<CashClosing> {
     if (note.present) {
       map['note'] = Variable<String>(note.value);
     }
+    if (expenseTotal.present) {
+      map['expense_total'] = Variable<int>(expenseTotal.value);
+    }
+    if (otherIncome.present) {
+      map['other_income'] = Variable<int>(otherIncome.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -7355,6 +7459,8 @@ class CashClosingsCompanion extends UpdateCompanion<CashClosing> {
           ..write('counted: $counted, ')
           ..write('withdrawn: $withdrawn, ')
           ..write('note: $note, ')
+          ..write('expenseTotal: $expenseTotal, ')
+          ..write('otherIncome: $otherIncome, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -16172,6 +16278,8 @@ typedef $$CashClosingsTableCreateCompanionBuilder =
       Value<int> counted,
       Value<int> withdrawn,
       Value<String?> note,
+      Value<int> expenseTotal,
+      Value<int> otherIncome,
       Value<int> rowid,
     });
 typedef $$CashClosingsTableUpdateCompanionBuilder =
@@ -16190,6 +16298,8 @@ typedef $$CashClosingsTableUpdateCompanionBuilder =
       Value<int> counted,
       Value<int> withdrawn,
       Value<String?> note,
+      Value<int> expenseTotal,
+      Value<int> otherIncome,
       Value<int> rowid,
     });
 
@@ -16286,6 +16396,16 @@ class $$CashClosingsTableFilterComposer
 
   ColumnFilters<String> get note => $composableBuilder(
     column: $table.note,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get expenseTotal => $composableBuilder(
+    column: $table.expenseTotal,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get otherIncome => $composableBuilder(
+    column: $table.otherIncome,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -16387,6 +16507,16 @@ class $$CashClosingsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get expenseTotal => $composableBuilder(
+    column: $table.expenseTotal,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get otherIncome => $composableBuilder(
+    column: $table.otherIncome,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$StaffTableOrderingComposer get staffId {
     final $$StaffTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -16465,6 +16595,16 @@ class $$CashClosingsTableAnnotationComposer
   GeneratedColumn<String> get note =>
       $composableBuilder(column: $table.note, builder: (column) => column);
 
+  GeneratedColumn<int> get expenseTotal => $composableBuilder(
+    column: $table.expenseTotal,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get otherIncome => $composableBuilder(
+    column: $table.otherIncome,
+    builder: (column) => column,
+  );
+
   $$StaffTableAnnotationComposer get staffId {
     final $$StaffTableAnnotationComposer composer = $composerBuilder(
       composer: this,
@@ -16531,6 +16671,8 @@ class $$CashClosingsTableTableManager
                 Value<int> counted = const Value.absent(),
                 Value<int> withdrawn = const Value.absent(),
                 Value<String?> note = const Value.absent(),
+                Value<int> expenseTotal = const Value.absent(),
+                Value<int> otherIncome = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => CashClosingsCompanion(
                 id: id,
@@ -16547,6 +16689,8 @@ class $$CashClosingsTableTableManager
                 counted: counted,
                 withdrawn: withdrawn,
                 note: note,
+                expenseTotal: expenseTotal,
+                otherIncome: otherIncome,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -16565,6 +16709,8 @@ class $$CashClosingsTableTableManager
                 Value<int> counted = const Value.absent(),
                 Value<int> withdrawn = const Value.absent(),
                 Value<String?> note = const Value.absent(),
+                Value<int> expenseTotal = const Value.absent(),
+                Value<int> otherIncome = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => CashClosingsCompanion.insert(
                 id: id,
@@ -16581,6 +16727,8 @@ class $$CashClosingsTableTableManager
                 counted: counted,
                 withdrawn: withdrawn,
                 note: note,
+                expenseTotal: expenseTotal,
+                otherIncome: otherIncome,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

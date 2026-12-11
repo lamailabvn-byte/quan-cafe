@@ -38,7 +38,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? openConnection());
 
   @override
-  int get schemaVersion => 13;
+  int get schemaVersion => 14;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -75,6 +75,10 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from < 12) await m.createTable(payAdjustments);
       if (from < 13) await m.createTable(activityLog);
+      if (from < 14 && from >= 8) {
+        await m.addColumn(cashClosings, cashClosings.expenseTotal);
+        await m.addColumn(cashClosings, cashClosings.otherIncome);
+      }
       if (from < 7) {
         await m.addColumn(attendance, attendance.paidFrom);
         await m.addColumn(attendance, attendance.editLog);
@@ -878,7 +882,8 @@ class AppDatabase extends _$AppDatabase {
             ..limit(1))
           .getSingleOrNull();
 
-  /// Tiền bán được từ lần chốt ca trước (hoặc từ đầu ngày) tới [now].
+  /// Tiền bán được từ lần chốt ca trước (hoặc từ đầu ngày) tới [now],
+  /// kèm các khoản chi / thu khác trong sổ thu chi cùng khoảng giờ đó.
   Future<ShiftCash> currentShiftCash({DateTime? now}) async {
     final t = now ?? DateTime.now();
     final last = await lastClosing();
@@ -886,11 +891,9 @@ class AppDatabase extends _$AppDatabase {
     final from =
         last?.closedAt.add(const Duration(seconds: 1)) ??
         DateTime(t.year, t.month, t.day);
+    final end = t.add(const Duration(seconds: 1));
     var cash = 0, transfer = 0, momo = 0, count = 0;
-    for (final (o, _) in await paidOrders(
-      from,
-      t.add(const Duration(seconds: 1)),
-    )) {
+    for (final (o, _) in await paidOrders(from, end)) {
       count++;
       if ((o.paymentMethod ?? 'cash') == 'cash') {
         cash += o.total;
@@ -899,6 +902,12 @@ class AppDatabase extends _$AppDatabase {
         if (o.paymentMethod == 'momo') momo += o.total;
       }
     }
+    final items = await expensesWithNames(from, end);
+    final dayStart = DateTime(t.year, t.month, t.day);
+    var dayChi = 0;
+    for (final (e, _) in await expensesWithNames(dayStart, end)) {
+      if (e.kind == 'chi') dayChi += e.amount;
+    }
     return ShiftCash(
       from: from,
       openingCash: last == null ? 0 : last.counted - last.withdrawn,
@@ -906,8 +915,59 @@ class AppDatabase extends _$AppDatabase {
       transfer: transfer,
       momo: momo,
       count: count,
+      items: items,
+      dayExpense: dayChi,
     );
   }
+
+  /// Các khoản thu chi trong [from, to), cũ trước mới sau, kèm tên người nhập.
+  Future<List<(Expense, String)>> expensesWithNames(
+    DateTime from,
+    DateTime to,
+  ) async {
+    final q =
+        select(expenses)
+            .join([leftOuterJoin(staff, staff.id.equalsExp(expenses.staffId))])
+          ..where(
+            expenses.deleted.equals(false) &
+                expenses.at.isBiggerOrEqualValue(from) &
+                expenses.at.isSmallerThanValue(to),
+          )
+          ..orderBy([OrderingTerm.asc(expenses.at)]);
+    return [
+      for (final r in await q.get())
+        (
+          r.readTable(expenses),
+          r.readTableOrNull(staff)?.name ??
+              (r.readTable(expenses).staffId == null ? 'không rõ' : '?'),
+        ),
+    ];
+  }
+
+  /// Phần chuyển khoản qua MoMo của một lần chốt ca (tính lại từ đơn đã thu).
+  Future<int> closingMomo(CashClosing c) async {
+    var momo = 0;
+    for (final (o, _) in await paidOrders(
+      c.fromTime,
+      c.closedAt.add(const Duration(seconds: 1)),
+    )) {
+      if (o.paymentMethod == 'momo') momo += o.total;
+    }
+    return momo;
+  }
+
+  /// Các khoản thu chi thuộc một lần chốt ca.
+  Future<List<(Expense, String)>> closingExpenses(CashClosing c) =>
+      expensesWithNames(c.fromTime, c.closedAt.add(const Duration(seconds: 1)));
+
+  /// Giờ chốt ca gần nhất (khoản thu chi trước giờ này đã nằm trong phiếu chốt).
+  Stream<DateTime?> watchLastClosedAt() =>
+      (select(cashClosings)
+            ..where((c) => c.deleted.equals(false))
+            ..orderBy([(c) => OrderingTerm.desc(c.closedAt)])
+            ..limit(1))
+          .watchSingleOrNull()
+          .map((c) => c?.closedAt);
 
   Future<CashClosing> closeShift({
     required String staffId,
@@ -932,16 +992,26 @@ class AppDatabase extends _$AppDatabase {
         counted: Value(counted),
         withdrawn: Value(withdrawn),
         note: Value(note == null || note.trim().isEmpty ? null : note.trim()),
+        expenseTotal: Value(data.expense),
+        otherIncome: Value(data.otherIncome),
       ),
     );
     return (select(cashClosings)..where((c) => c.id.equals(id))).getSingle();
   }
 
-  Stream<List<(CashClosing, String)>> watchClosings({int limit = 60}) {
+  Stream<List<(CashClosing, String)>> watchClosings({
+    int limit = 60,
+    DateTime? since,
+  }) {
     final q =
         select(cashClosings)
             .join([innerJoin(staff, staff.id.equalsExp(cashClosings.staffId))])
-          ..where(cashClosings.deleted.equals(false))
+          ..where(
+            cashClosings.deleted.equals(false) &
+                (since == null
+                    ? const Constant(true)
+                    : cashClosings.closedAt.isBiggerOrEqualValue(since)),
+          )
           ..orderBy([OrderingTerm.desc(cashClosings.closedAt)])
           ..limit(limit);
     return q.watch().map(
@@ -3020,10 +3090,23 @@ class ShiftCash {
     required this.transfer,
     this.momo = 0,
     required this.count,
+    this.items = const [],
+    this.dayExpense = 0,
   });
   final DateTime from;
   final int openingCash;
   final int cash;
+
+  /// Các khoản thu chi trong ca (kèm tên người nhập).
+  final List<(Expense, String)> items;
+
+  /// Tổng chi cả ngày hôm nay (để đối chiếu).
+  final int dayExpense;
+
+  int get expense =>
+      items.where((x) => x.$1.kind == 'chi').fold(0, (a, x) => a + x.$1.amount);
+  int get otherIncome =>
+      items.where((x) => x.$1.kind == 'thu').fold(0, (a, x) => a + x.$1.amount);
 
   /// Tất cả chuyển khoản (ngân hàng + MoMo).
   final int transfer;
@@ -3031,7 +3114,16 @@ class ShiftCash {
   /// Phần chuyển khoản qua MoMo (đã nằm trong [transfer]).
   final int momo;
   final int count;
-  int get expected => openingCash + cash;
+  int get expected => openingCash + cash + otherIncome - expense;
+}
+
+extension CashClosingMath on CashClosing {
+  /// Két phải có = đầu ca + bán tiền mặt + thu khác − chi trong ca.
+  int get expected => openingCash + cashSales + otherIncome - expenseTotal;
+  int get diff => counted - expected;
+
+  /// Tổng tiền ca = tiền mặt đếm được trong két + chuyển khoản (NH + MoMo).
+  int get totalMoney => counted + transferSales;
 }
 
 class CashRow {

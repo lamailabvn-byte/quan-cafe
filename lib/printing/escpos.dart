@@ -257,13 +257,19 @@ List<int> buildReceipt({
 }
 
 /// Phiếu chốt ca: tiền mặt bán được, tiền đếm trong két, thừa / thiếu.
-List<int> buildShiftClosing(ShopInfo shop, CashClosing c, String staffName) {
+List<int> buildShiftClosing(
+  ShopInfo shop,
+  CashClosing c,
+  String staffName, {
+  List<(Expense, String)> items = const [],
+  int momo = 0,
+}) {
   final p = EscPos(columns: shop.columns, dark: shop.dark);
   String two(int v) => v.toString().padLeft(2, '0');
   String dt(DateTime t) =>
       '${two(t.day)}/${two(t.month)} ${two(t.hour)}:${two(t.minute)}';
-  final expected = c.openingCash + c.cashSales;
-  final diff = c.counted - expected;
+  final expected = c.expected;
+  final diff = c.diff;
   p.align('center');
   p.bold(true);
   p.text(shop.name);
@@ -276,8 +282,32 @@ List<int> buildShiftClosing(ShopInfo shop, CashClosing c, String staffName) {
   p.row('Số đơn', '${c.orderCount}');
   p.row('Tiền đầu ca', formatMoney(c.openingCash));
   p.row('Bán tiền mặt', formatMoney(c.cashSales));
-  p.row('Chuyển khoản', formatMoney(c.transferSales));
+  p.row('CK ngân hàng', formatMoney(c.transferSales - momo));
+  p.row('MoMo', formatMoney(momo));
   p.row('Tổng doanh thu', formatMoney(c.cashSales + c.transferSales));
+  p.line();
+  final chi = items.where((x) => x.$1.kind == 'chi').toList();
+  final thu = items.where((x) => x.$1.kind == 'thu').toList();
+  if (chi.isNotEmpty) {
+    p.text('CHI TRONG CA:');
+    for (final (e, name) in chi) {
+      p.row(
+        '${two(e.at.hour)}:${two(e.at.minute)} ${e.category} ($name)',
+        formatMoney(e.amount),
+      );
+    }
+  }
+  if (thu.isNotEmpty) {
+    p.text('THU KHÁC:');
+    for (final (e, name) in thu) {
+      p.row(
+        '${two(e.at.hour)}:${two(e.at.minute)} ${e.category} ($name)',
+        formatMoney(e.amount),
+      );
+    }
+  }
+  if (c.otherIncome > 0) p.row('Tổng thu khác', formatMoney(c.otherIncome));
+  p.row('Tổng chi', formatMoney(c.expenseTotal));
   p.line();
   p.row('Két phải có', formatMoney(expected));
   p.row('Đếm được', formatMoney(c.counted));
@@ -289,6 +319,12 @@ List<int> buildShiftClosing(ShopInfo shop, CashClosing c, String staffName) {
   p.bold(false);
   p.row('Rút nộp chủ quán', formatMoney(c.withdrawn));
   p.row('Để lại két', formatMoney(c.counted - c.withdrawn));
+  p.line();
+  p.text('TỔNG KẾT CA:');
+  p.row('Tiền mặt trong két', formatMoney(c.counted));
+  p.row('CK ngân hàng', formatMoney(c.transferSales - momo));
+  p.row('MoMo', formatMoney(momo));
+  p.bigRow('TỔNG TIỀN CA', formatMoney(c.totalMoney));
   if ((c.note ?? '').isNotEmpty) p.text('Ghi chú: ${c.note}');
   p.line();
   p.text('Ký tên:');
