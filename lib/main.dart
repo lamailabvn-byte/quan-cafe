@@ -118,8 +118,29 @@ class _RootGateState extends State<RootGate> {
     return FutureBuilder<bool>(
       future: _hasOwner,
       builder: (context, snap) {
+        if (snap.hasError) {
+          return Scaffold(
+            body: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('Không mở được dữ liệu trên máy.'),
+                  Text('${snap.error}', style: const TextStyle(fontSize: 11)),
+                  const SizedBox(height: 12),
+                  FilledButton(
+                    onPressed: () => setState(() => _hasOwner = null),
+                    child: const Text('Thử lại'),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
+        // Máy đã có dữ liệu quán -> vào màn đăng nhập ngay, đồng bộ chạy nền
+        // (mạng chậm / rớt mạng không làm app xoay mãi). Bản 1.22.1.
         if (!snap.hasData ||
-            (sync.connected &&
+            (!snap.data! &&
+                sync.connected &&
                 sync.lastSyncAt == null &&
                 sync.lastError == null)) {
           return Scaffold(
