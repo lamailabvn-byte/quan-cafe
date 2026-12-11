@@ -49,6 +49,58 @@
   <link rel="manifest" href="manifest.json">
   <!-- SQLite chạy trong trình duyệt (dữ liệu lưu IndexedDB) -->
   <script src="sql-wasm.js"></script>
+  <script>
+    // Bản 1.22.2: dữ liệu trên máy bị hỏng (ví dụ rút điện lúc đang ghi) ->
+    // lưu bản sao (tải file + giữ trong trình duyệt), xóa, tải lại trang để kéo lại từ cloud.
+    window.qcResetLocalDb = function () {
+      function openDb() {
+        return new Promise(function (res, rej) {
+          var r = indexedDB.open('moor_databases', 1);
+          r.onupgradeneeded = function () { r.result.createObjectStore('moor_databases'); };
+          r.onsuccess = function () { res(r.result); };
+          r.onerror = function () { rej(r.error); };
+        });
+      }
+      function backup(db) {
+        return new Promise(function (res) {
+          try {
+            var tx = db.transaction('moor_databases', 'readwrite');
+            var st = tx.objectStore('moor_databases');
+            var g = st.get('quan_cafe');
+            g.onsuccess = function () {
+              var b = g.result;
+              if (!b) return;
+              try { st.put(b, 'quan_cafe_hong_' + Date.now()); } catch (e) {}
+              try {
+                var a = document.createElement('a');
+                a.href = URL.createObjectURL(b);
+                a.download = 'quan_cafe_hong_' + Date.now() + '.sqlite';
+                document.body.appendChild(a); a.click();
+              } catch (e) {}
+            };
+            tx.oncomplete = function () { res(); };
+            tx.onerror = function () { res(); };
+            tx.onabort = function () { res(); };
+          } catch (e) { res(); }
+        });
+      }
+      function remove(db) {
+        return new Promise(function (res, rej) {
+          var tx = db.transaction('moor_databases', 'readwrite');
+          tx.objectStore('moor_databases').delete('quan_cafe');
+          tx.oncomplete = function () { res(); };
+          tx.onerror = function () { rej(tx.error); };
+        });
+      }
+      return openDb().then(function (db) {
+        return backup(db).then(function () { return remove(db); }).then(function () {
+          db.close();
+          setTimeout(function () { location.reload(); }, 1500);
+          return true;
+        });
+      });
+    };
+  </script>
 </head>
 <body>
   <!--
