@@ -944,6 +944,18 @@ class AppDatabase extends _$AppDatabase {
     ];
   }
 
+  /// Phần chuyển khoản qua MoMo của một lần chốt ca (tính lại từ đơn đã thu).
+  Future<int> closingMomo(CashClosing c) async {
+    var momo = 0;
+    for (final (o, _) in await paidOrders(
+      c.fromTime,
+      c.closedAt.add(const Duration(seconds: 1)),
+    )) {
+      if (o.paymentMethod == 'momo') momo += o.total;
+    }
+    return momo;
+  }
+
   /// Các khoản thu chi thuộc một lần chốt ca.
   Future<List<(Expense, String)>> closingExpenses(CashClosing c) =>
       expensesWithNames(c.fromTime, c.closedAt.add(const Duration(seconds: 1)));
@@ -3109,6 +3121,9 @@ extension CashClosingMath on CashClosing {
   /// Két phải có = đầu ca + bán tiền mặt + thu khác − chi trong ca.
   int get expected => openingCash + cashSales + otherIncome - expenseTotal;
   int get diff => counted - expected;
+
+  /// Tổng tiền ca = tiền mặt đếm được trong két + chuyển khoản (NH + MoMo).
+  int get totalMoney => counted + transferSales;
 }
 
 class CashRow {
