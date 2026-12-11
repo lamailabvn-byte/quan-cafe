@@ -209,6 +209,7 @@ class _CloseShiftScreenState extends State<CloseShiftScreen> {
                 ],
               ),
             ),
+            _summary(d, hasCount ? _v(_counted) : expected, hasCount),
             money('Rút ra nộp chủ quán', _withdrawn, hint: 'Không bắt buộc'),
             if (hasCount)
               Padding(
@@ -238,6 +239,51 @@ class _CloseShiftScreenState extends State<CloseShiftScreen> {
       ),
     );
   }
+
+  /// Tổng kết ca: tiền mặt trong két + CK ngân hàng + MoMo = Tổng tiền ca.
+  Widget _summary(ShiftCash d, int cashInDrawer, bool counted) => Container(
+    padding: const EdgeInsets.all(14),
+    margin: const EdgeInsets.only(bottom: 12),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      border: Border.all(color: AppColors.primary, width: 2),
+      borderRadius: BorderRadius.circular(12),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text(
+          'Tổng kết ca',
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+        ),
+        const SizedBox(height: 4),
+        _row(
+          counted ? 'Tiền mặt trong két (đếm)' : 'Tiền mặt trong két (phải có)',
+          '${formatMoney(cashInDrawer)}đ',
+        ),
+        _row('CK ngân hàng', '${formatMoney(d.transfer - d.momo)}đ'),
+        _row('MoMo', '${formatMoney(d.momo)}đ'),
+        const Divider(),
+        Row(
+          children: [
+            const Text(
+              'TỔNG TIỀN CA',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
+            ),
+            const Spacer(),
+            Text(
+              '${formatMoney(cashInDrawer + d.transfer)}đ',
+              style: const TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.w900,
+                color: AppColors.primary,
+              ),
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
 
   Widget _row(String l, String r, {bool bold = false, Color? color}) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 4),
@@ -294,7 +340,8 @@ class _History extends StatelessWidget {
                         style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
                       subtitle: Text(
-                        'Tiền mặt ${formatMoney(c.cashSales)}đ · CK ${formatMoney(c.transferSales)}đ · '
+                        'Tiền mặt ${formatMoney(c.cashSales)}đ · CK + MoMo ${formatMoney(c.transferSales)}đ · '
+                        'tổng tiền ca ${formatMoney(c.totalMoney)}đ · '
                         'chi ${formatMoney(c.expenseTotal)}đ'
                         '${c.otherIncome > 0 ? ' · thu khác ${formatMoney(c.otherIncome)}đ' : ''}'
                         ' · đếm ${formatMoney(c.counted)}đ · rút ${formatMoney(c.withdrawn)}đ'
@@ -450,85 +497,116 @@ class TodayClosings extends StatelessWidget {
       builder: (context, snap) {
         final list = (snap.data ?? const <(CashClosing, String)>[]).reversed
             .toList();
-        var cash = 0, transfer = 0, chi = 0, thu = 0;
-        for (final (c, _) in list) {
-          cash += c.cashSales;
-          transfer += c.transferSales;
-          chi += c.expenseTotal;
-          thu += c.otherIncome;
-        }
-        return Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Text(
-                  'Các ca đã chốt hôm nay',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-                ),
-                const SizedBox(height: 4),
-                if (list.isEmpty) const Text('Hôm nay chưa chốt ca nào'),
-                for (final (c, name) in list)
-                  InkWell(
-                    onTap: () => showClosingDetail(context, c, name),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 6),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  '${fmtTime(c.fromTime)} - ${fmtTime(c.closedAt)} · $name',
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                Text(
-                                  'TM ${formatMoney(c.cashSales)} · CK ${formatMoney(c.transferSales)}'
-                                  ' · chi ${formatMoney(c.expenseTotal)}'
-                                  '${c.otherIncome > 0 ? ' · thu khác ${formatMoney(c.otherIncome)}' : ''}'
-                                  ' · đếm ${formatMoney(c.counted)}',
-                                  style: const TextStyle(fontSize: 13),
-                                ),
-                              ],
-                            ),
-                          ),
-                          Text(
-                            c.diff == 0
-                                ? 'Khớp'
-                                : '${c.diff > 0 ? 'Dư' : 'Thiếu'} ${formatMoney(c.diff.abs())}',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w800,
-                              color: c.diff == 0
-                                  ? AppColors.success
-                                  : AppColors.danger,
-                            ),
-                          ),
-                          const Icon(Icons.chevron_right),
-                        ],
-                      ),
-                    ),
-                  ),
-                if (list.length > 1) ...[
-                  const Divider(),
-                  _line('Cả ngày: bán tiền mặt', '${formatMoney(cash)}đ'),
-                  _line('Cả ngày: chuyển khoản', '${formatMoney(transfer)}đ'),
-                  if (thu > 0)
-                    _line('Cả ngày: thu khác', '${formatMoney(thu)}đ'),
-                  _line(
-                    'Cả ngày: tổng chi',
-                    '${formatMoney(chi)}đ',
-                    bold: true,
-                  ),
-                ],
-              ],
-            ),
-          ),
+        final db = context.read<AppDatabase>();
+        return FutureBuilder<Map<String, int>>(
+          future: _momo(db, list),
+          builder: (context, momoSnap) =>
+              _card(context, list, momoSnap.data ?? const {}),
         );
       },
+    );
+  }
+
+  static Future<Map<String, int>> _momo(
+    AppDatabase db,
+    List<(CashClosing, String)> list,
+  ) async => {for (final (c, _) in list) c.id: await db.closingMomo(c)};
+
+  Widget _card(
+    BuildContext context,
+    List<(CashClosing, String)> list,
+    Map<String, int> momoOf,
+  ) {
+    var cash = 0, bank = 0, momo = 0, chi = 0, thu = 0, total = 0;
+    for (final (c, _) in list) {
+      final m = momoOf[c.id] ?? 0;
+      cash += c.cashSales;
+      bank += c.transferSales - m;
+      momo += m;
+      chi += c.expenseTotal;
+      thu += c.otherIncome;
+      total += c.totalMoney;
+    }
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'Các ca đã chốt hôm nay',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 4),
+            if (list.isEmpty) const Text('Hôm nay chưa chốt ca nào'),
+            for (final (c, name) in list)
+              InkWell(
+                onTap: () => showClosingDetail(context, c, name),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '${fmtTime(c.fromTime)} - ${fmtTime(c.closedAt)} · $name',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            Text(
+                              'Bán TM ${formatMoney(c.cashSales)} · CK NH ${formatMoney(c.transferSales - (momoOf[c.id] ?? 0))}'
+                              ' · MoMo ${formatMoney(momoOf[c.id] ?? 0)}'
+                              ' · chi ${formatMoney(c.expenseTotal)}'
+                              '${c.otherIncome > 0 ? ' · thu khác ${formatMoney(c.otherIncome)}' : ''}'
+                              ' · két đếm ${formatMoney(c.counted)}',
+                              style: const TextStyle(fontSize: 13),
+                            ),
+                            Text(
+                              'Tổng tiền ca: ${formatMoney(c.totalMoney)}đ',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.primary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Text(
+                        c.diff == 0
+                            ? 'Khớp'
+                            : '${c.diff > 0 ? 'Dư' : 'Thiếu'} ${formatMoney(c.diff.abs())}',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          color: c.diff == 0
+                              ? AppColors.success
+                              : AppColors.danger,
+                        ),
+                      ),
+                      const Icon(Icons.chevron_right),
+                    ],
+                  ),
+                ),
+              ),
+            if (list.length > 1) ...[
+              const Divider(),
+              _line('Cả ngày: bán tiền mặt', '${formatMoney(cash)}đ'),
+              _line('Cả ngày: CK ngân hàng', '${formatMoney(bank)}đ'),
+              _line('Cả ngày: MoMo', '${formatMoney(momo)}đ'),
+              if (thu > 0) _line('Cả ngày: thu khác', '${formatMoney(thu)}đ'),
+              _line('Cả ngày: tổng chi', '${formatMoney(chi)}đ'),
+              _line(
+                'Cả ngày: tổng tiền các ca',
+                '${formatMoney(total)}đ',
+                bold: true,
+                color: AppColors.primary,
+              ),
+            ],
+          ],
+        ),
+      ),
     );
   }
 }
@@ -539,7 +617,9 @@ Future<void> showClosingDetail(
   CashClosing c,
   String name,
 ) async {
-  final items = await context.read<AppDatabase>().closingExpenses(c);
+  final db = context.read<AppDatabase>();
+  final items = await db.closingExpenses(c);
+  final momo = await db.closingMomo(c);
   if (!context.mounted) return;
   final nowChi = items
       .where((x) => x.$1.kind == 'chi')
@@ -559,7 +639,8 @@ Future<void> showClosingDetail(
               _line('Số đơn', '${c.orderCount}'),
               _line('Tiền đầu ca', '${formatMoney(c.openingCash)}đ'),
               _line('Bán tiền mặt', '${formatMoney(c.cashSales)}đ'),
-              _line('Chuyển khoản', '${formatMoney(c.transferSales)}đ'),
+              _line('CK ngân hàng', '${formatMoney(c.transferSales - momo)}đ'),
+              _line('MoMo', '${formatMoney(momo)}đ'),
               if (c.otherIncome > 0)
                 _line('Thu khác', '${formatMoney(c.otherIncome)}đ'),
               _line('Chi trong ca', '${formatMoney(c.expenseTotal)}đ'),
@@ -572,6 +653,13 @@ Future<void> showClosingDetail(
                 color: c.diff == 0 ? AppColors.success : AppColors.danger,
               ),
               _line('Rút nộp chủ quán', '${formatMoney(c.withdrawn)}đ'),
+              const Divider(),
+              _line(
+                'Tổng tiền ca (két + CK + MoMo)',
+                '${formatMoney(c.totalMoney)}đ',
+                bold: true,
+                color: AppColors.primary,
+              ),
               if ((c.note ?? '').isNotEmpty) Text('Ghi chú: ${c.note}'),
               const SizedBox(height: 8),
               ExpenseCard(title: 'Các khoản chi trong ca', items: items),

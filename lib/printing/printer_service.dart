@@ -72,6 +72,7 @@ class PrinterService {
             c,
             d['staff'] as String? ?? '',
             items: await db.closingExpenses(c),
+            momo: await db.closingMomo(c),
           ),
         );
       case 'test':
@@ -224,6 +225,7 @@ class PrinterService {
         c,
         staffName,
         items: await db.closingExpenses(c),
+        momo: await db.closingMomo(c),
       ),
     );
     return 'Đã in';

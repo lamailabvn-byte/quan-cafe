@@ -57,6 +57,8 @@ void main() {
     expect(c1.expenseTotal, 70000);
     expect(c1.expected, 440000);
     expect(c1.diff, 0);
+    expect(c1.totalMoney, 440000 + c1.transferSales);
+    expect(await db.closingMomo(c1), 0);
 
     // Ca sau chỉ tính chi sau giờ chốt, nhưng tổng chi ngày đủ hết.
     await db.addExpense(

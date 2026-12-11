@@ -262,6 +262,7 @@ List<int> buildShiftClosing(
   CashClosing c,
   String staffName, {
   List<(Expense, String)> items = const [],
+  int momo = 0,
 }) {
   final p = EscPos(columns: shop.columns, dark: shop.dark);
   String two(int v) => v.toString().padLeft(2, '0');
@@ -281,7 +282,8 @@ List<int> buildShiftClosing(
   p.row('Số đơn', '${c.orderCount}');
   p.row('Tiền đầu ca', formatMoney(c.openingCash));
   p.row('Bán tiền mặt', formatMoney(c.cashSales));
-  p.row('Chuyển khoản', formatMoney(c.transferSales));
+  p.row('CK ngân hàng', formatMoney(c.transferSales - momo));
+  p.row('MoMo', formatMoney(momo));
   p.row('Tổng doanh thu', formatMoney(c.cashSales + c.transferSales));
   p.line();
   final chi = items.where((x) => x.$1.kind == 'chi').toList();
@@ -317,6 +319,12 @@ List<int> buildShiftClosing(
   p.bold(false);
   p.row('Rút nộp chủ quán', formatMoney(c.withdrawn));
   p.row('Để lại két', formatMoney(c.counted - c.withdrawn));
+  p.line();
+  p.text('TỔNG KẾT CA:');
+  p.row('Tiền mặt trong két', formatMoney(c.counted));
+  p.row('CK ngân hàng', formatMoney(c.transferSales - momo));
+  p.row('MoMo', formatMoney(momo));
+  p.bigRow('TỔNG TIỀN CA', formatMoney(c.totalMoney));
   if ((c.note ?? '').isNotEmpty) p.text('Ghi chú: ${c.note}');
   p.line();
   p.text('Ký tên:');
