@@ -8,6 +8,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:quan_cafe/auth/auth_service.dart';
 import 'package:quan_cafe/data/database.dart';
+import 'package:quan_cafe/data/ingredient_store.dart';
+import 'package:quan_cafe/ui/recipe_dialog.dart';
 import 'package:quan_cafe/sync/sync_service.dart';
 import 'package:quan_cafe/ui/account_screen.dart';
 import 'package:quan_cafe/ui/sales_history_screen.dart';
@@ -223,6 +225,54 @@ void main() {
         kind: 'ung',
         amount: 50000,
       );
+      final cfI = await db.saveIngredient(
+        name: 'Cà phê pha sẵn',
+        unit: 'ml',
+        lowThreshold: 500,
+      );
+      final milkI = await db.saveIngredient(
+        name: 'Sữa đặc',
+        unit: 'ml',
+        lowThreshold: 400,
+        packName: 'hộp',
+        packSize: 380,
+      );
+      final teaI = await db.saveIngredient(
+        name: 'Trà ô long',
+        unit: 'ml',
+        lowThreshold: 300,
+      );
+      final pearlI = await db.saveIngredient(name: 'Trân châu', unit: 'gam');
+      await db.saveIngredient(name: 'Dâu tây', unit: 'trái', lowThreshold: 10);
+      await db.saveRecipe(ids['Cà phê sữa đá']!, {
+        '': [(cfI, 40), (milkI, 20)],
+      });
+      await db.saveRecipe(traSua.id, {
+        '': [(teaI, 150), (milkI, 30)],
+        'L': [(teaI, 220), (milkI, 45)],
+      });
+      await db.saveRecipe(tops[2].id, {
+        '': [(pearlI, 30)],
+      });
+      await db.addIngredientStock(
+        ingredientId: cfI,
+        quantity: 2000,
+        totalCost: 300000,
+      );
+      await db.addIngredientStock(
+        ingredientId: milkI,
+        quantity: 380 * 1,
+        totalCost: 25000,
+        note: '1 hộp',
+      );
+      await db.addIngredientStock(
+        ingredientId: teaI,
+        quantity: 250,
+        totalCost: 30000,
+      );
+      final o9 = await table('Bàn 20', {'Cà phê sữa đá': 2});
+      await db.payOrder(o9);
+      await db.addIngredientUnit('gói');
       await db.setSetting('attendance_device', '1');
       await auth.login(owner.id, '1234');
     });
@@ -300,6 +350,16 @@ void main() {
     'a_nhan_su': (phone, () => const StaffScreen()),
     'b_ho_so_nhan_vien': (phone, () => StaffDetailScreen(staffId: anId)),
     'c_nhap_kho': (phone, () => const StockScreen()),
+    'n_nguyen_lieu': (tablet, () => const StockScreen()),
+    'n_kiem_kho': (phone, () => const StockCountScreen()),
+    'n_them_nguyen_lieu': (
+      phone,
+      () => _DialogHost((c) => showIngredientDialog(c)),
+    ),
+    'n_cong_thuc': (
+      const Size(1024, 768),
+      () => _DialogHost((c) => showRecipeDialog(c, traSua)),
+    ),
     'd_trang_chinh_dt': (phone, () => const HomeScreen()),
     'e_dang_nhap_tk': (phone, () => const AccountScreen()),
     'f_so_thu_chi': (phone, () => const CashBookScreen()),
@@ -309,7 +369,20 @@ void main() {
         (c) => showDialog(
           context: c,
           builder: (_) => StockAlertDialog(
-            products: [traSua.copyWith(name: 'Coca', stockQty: 0, unit: 'lon')],
+            items: [
+              Ingredient(
+                id: 'x',
+                name: 'Sữa đặc',
+                unit: 'ml',
+                lowThreshold: 500,
+                stockQty: 0,
+                active: true,
+                sortOrder: 0,
+                updatedAt: DateTime(2026),
+                deleted: false,
+                synced: false,
+              ),
+            ],
           ),
         ),
       ),

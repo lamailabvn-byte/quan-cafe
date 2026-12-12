@@ -4,9 +4,9 @@ import 'package:flutter/material.dart';
 
 import '../alerts/stock_alert.dart';
 import '../data/database.dart';
-import 'common.dart';
+import '../data/ingredient_store.dart';
 
-/// Hiện hộp đỏ giữa màn hình mỗi khi một món sắp hết / đã hết vừa được bán
+/// Hiện hộp đỏ giữa màn hình mỗi khi một nguyên liệu sắp hết / đã hết vì vừa bán
 /// (trên máy này hoặc máy khác của quán). Phải bấm "Đã biết" mới tắt.
 class StockAlertListener extends StatefulWidget {
   const StockAlertListener({
@@ -24,8 +24,8 @@ class StockAlertListener extends StatefulWidget {
 }
 
 class _StockAlertListenerState extends State<StockAlertListener> {
-  StreamSubscription<List<Product>>? _sub;
-  final Map<String, Product> _pending = {};
+  StreamSubscription<List<Ingredient>>? _sub;
+  final Map<String, Ingredient> _pending = {};
   bool _showing = false;
 
   @override
@@ -50,7 +50,7 @@ class _StockAlertListenerState extends State<StockAlertListener> {
     await showDialog<void>(
       context: ctx,
       barrierDismissible: false,
-      builder: (c) => StockAlertDialog(products: list),
+      builder: (c) => StockAlertDialog(items: list),
     );
     _showing = false;
     if (_pending.isNotEmpty) unawaited(_show());
@@ -67,12 +67,12 @@ class _StockAlertListenerState extends State<StockAlertListener> {
 }
 
 class StockAlertDialog extends StatelessWidget {
-  const StockAlertDialog({super.key, required this.products});
-  final List<Product> products;
+  const StockAlertDialog({super.key, required this.items});
+  final List<Ingredient> items;
 
   @override
   Widget build(BuildContext context) {
-    final out = products.any((p) => p.stockQty <= 0);
+    final out = items.any((p) => p.stockQty <= 0);
     return AlertDialog(
       backgroundColor: const Color(0xFFFFEBEE),
       shape: RoundedRectangleBorder(
@@ -87,12 +87,14 @@ class StockAlertDialog extends StatelessWidget {
             size: 40,
           ),
           const SizedBox(width: 10),
-          Text(
-            out ? 'HẾT HÀNG' : 'SẮP HẾT HÀNG',
-            style: const TextStyle(
-              color: Color(0xFFC62828),
-              fontWeight: FontWeight.w900,
-              fontSize: 26,
+          Flexible(
+            child: Text(
+              out ? 'HẾT NGUYÊN LIỆU' : 'SẮP HẾT NGUYÊN LIỆU',
+              style: const TextStyle(
+                color: Color(0xFFC62828),
+                fontWeight: FontWeight.w900,
+                fontSize: 24,
+              ),
             ),
           ),
         ],
@@ -103,7 +105,7 @@ class StockAlertDialog extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (final p in products)
+            for (final p in items)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 6),
                 child: Row(
@@ -121,7 +123,7 @@ class StockAlertDialog extends StatelessWidget {
                     Text(
                       p.stockQty <= 0
                           ? 'Đã hết'
-                          : 'Còn ${fmtQty(p.stockQty)} ${p.unit}',
+                          : 'Còn ${fmtAmount(p.stockQty)} ${p.unit}',
                       style: const TextStyle(
                         fontSize: 20,
                         fontWeight: FontWeight.w800,
@@ -132,7 +134,7 @@ class StockAlertDialog extends StatelessWidget {
                 ),
               ),
             const SizedBox(height: 6),
-            const Text('Vào Nhập kho để nhập thêm hàng.'),
+            const Text('Vào Nhập kho để nhập thêm nguyên liệu.'),
           ],
         ),
       ),

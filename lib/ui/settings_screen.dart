@@ -39,6 +39,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final _momoHolder = TextEditingController();
   final _updateUrl = TextEditingController();
   bool _voice = true;
+  bool _payVoice = true;
   bool? _viVoice;
   bool _attendanceDevice = false;
   String? _printer;
@@ -86,6 +87,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _tables.text = s['table_count'] ?? '40';
       _updateUrl.text = s['update_url'] ?? defaultUpdateBase;
       _voice = s['stock_voice'] != '0';
+      _payVoice = s['pay_voice'] != '0';
       _attendanceDevice = s['attendance_device'] == '1';
       _printers = printers;
       _loaded = true;
@@ -129,6 +131,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (n != null && n > 0 && n <= 200)
       await db.setSetting('table_count', '$n');
     await alert?.setEnabled(_voice);
+    await alert?.setPayVoice(_payVoice);
     await db.setSetting('attendance_device', _attendanceDevice ? '1' : '0');
     await db.setSetting('update_url', _updateUrl.text.trim());
   }
@@ -506,12 +509,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Đọc to cảnh báo hết hàng'),
+                title: const Text('Đọc to cảnh báo hết nguyên liệu'),
                 subtitle: const Text(
-                  'Bíp và đọc tên món khi sắp hết hoặc đã hết',
+                  'Bíp và đọc tên nguyên liệu khi sắp hết hoặc đã hết',
                 ),
                 value: _voice,
                 onChanged: (v) => setState(() => _voice = v),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Đọc khi thanh toán'),
+                subtitle: const Text(
+                  'VD: "Bàn 5 đã thanh toán 85 nghìn" (máy nào bán cũng đọc)',
+                ),
+                value: _payVoice,
+                onChanged: (v) => setState(() => _payVoice = v),
               ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,

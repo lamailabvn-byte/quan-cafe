@@ -58,6 +58,9 @@ class SyncEngine {
     db.staff,
     db.shifts,
     db.products,
+    db.ingredients,
+    db.recipeItems,
+    db.ingredientEntries,
     db.stockEntries,
     db.shiftRegistrations,
     db.attendance,
@@ -79,6 +82,25 @@ class SyncEngine {
     'shop_config',
     'pay_adjustments',
     'activity_log',
+    'ingredients',
+    'recipe_items',
+    'ingredient_entries',
+  };
+
+  /// Cột chỉ có trên máy (mỗi máy tự tính), không gửi lên / không nhận từ server.
+  static const localOnlyColumns = {
+    'ingredients': {'stock_qty'},
+  };
+
+  /// Bảng mà khi đổi thì phải tính lại tồn kho.
+  static const stockTables = {
+    'products',
+    'stock_entries',
+    'orders',
+    'order_items',
+    'ingredients',
+    'recipe_items',
+    'ingredient_entries',
   };
   static final _serverMissingTables = <String>{};
 
@@ -106,15 +128,7 @@ class SyncEngine {
     for (final t in want) {
       pulled += await _optional(t, () => _pull(t));
     }
-    if (pullOnly == null ||
-        pullOnly.any(
-          (n) => const {
-            'products',
-            'stock_entries',
-            'orders',
-            'order_items',
-          }.contains(n),
-        )) {
+    if (pullOnly == null || pullOnly.any(stockTables.contains)) {
       await db.recomputeStock();
     }
     return SyncResult(pushed, pulled);
@@ -296,8 +310,9 @@ DELETE FROM shifts WHERE synced = 0
     Map<String, dynamic> row,
   ) {
     final out = <String, dynamic>{'shop_id': shopId};
+    final localOnly = localOnlyColumns[t.actualTableName] ?? const <String>{};
     for (final c in t.$columns) {
-      if (c.name == 'synced') continue;
+      if (c.name == 'synced' || localOnly.contains(c.name)) continue;
       final v = row[c.name];
       out[c.name] = switch (c.type) {
         DriftSqlType.dateTime when v != null =>
@@ -344,7 +359,9 @@ DELETE FROM shifts WHERE synced = 0
     Map<String, dynamic> row,
   ) {
     final out = <String, dynamic>{};
+    final localOnly = localOnlyColumns[t.actualTableName] ?? const <String>{};
     for (final c in t.$columns) {
+      if (localOnly.contains(c.name)) continue;
       if (c.name == 'synced') {
         out['synced'] = 1;
         continue;

@@ -3,49 +3,62 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:quan_cafe/alerts/stock_alert.dart';
 import 'package:quan_cafe/auth/auth_service.dart';
 import 'package:quan_cafe/data/database.dart';
+import 'package:quan_cafe/data/ingredient_store.dart';
 
 void main() {
-  test(
-    'báo mỗi lần bán món sắp hết, không báo món khác, không báo khi nhập thêm',
-    () async {
-      final db = AppDatabase(NativeDatabase.memory());
-      final alert = StockAlert(db)..enabled = false;
-      final an = await AuthService(db)
-          .createStaff(name: 'An', pin: '1111', role: Role.staff);
-      final cat = (await db.rootCategories()).first;
-      Future<String> mk(String n, double q) => db.saveProduct(
-        categoryId: cat.id,
-        name: n,
-        price: 15000,
-        trackStock: true,
-        stockQty: q,
-        lowStockThreshold: 5,
-      );
-      final coca = await mk('Coca', 7);
-      await mk('Sting', 2); // đã sắp hết từ trước, không bán thì không báo
-      Future<Product> p(String id) =>
-          (db.select(db.products)..where((t) => t.id.equals(id))).getSingle();
-      expect(alert.onProducts(await db.watchProducts().first), isEmpty);
+  test('báo mỗi lần bán làm nguyên liệu sắp hết, không báo nguyên liệu khác, không báo khi nhập thêm', () async {
+    final db = AppDatabase(NativeDatabase.memory());
+    final alert = StockAlert(db)..enabled = false;
+    final an = await AuthService(db)
+        .createStaff(name: 'An', pin: '1111', role: Role.staff);
+    final cat = (await db.rootCategories()).first;
+    final cfs = await db.saveProduct(
+      categoryId: cat.id,
+      name: 'Cà phê sữa',
+      price: 20000,
+    );
+    final milk = await db.saveIngredient(
+      name: 'Sữa đặc',
+      unit: 'ml',
+      lowThreshold: 50,
+    );
+    final sugar = await db.saveIngredient(
+      name: 'Đường',
+      unit: 'gam',
+      lowThreshold: 100,
+    );
+    await db.saveRecipe(cfs, {
+      '': [(milk, 20)],
+    });
+    await db.addIngredientStock(ingredientId: milk, quantity: 140);
+    await db.addIngredientStock(
+      ingredientId: sugar,
+      quantity: 50,
+    ); // sắp hết từ trước
+    Future<Product> p(String id) =>
+        (db.select(db.products)..where((t) => t.id.equals(id))).getSingle();
+    expect(alert.onIngredients(await db.watchIngredients().first), isEmpty);
 
-      Future<List<String>> sell(int n) async {
-        final o = await db.openOrderFor('Bàn 1', an.id);
-        await db.setItemQuantity(o, await p(coca), n);
-        await db.payOrder(o);
-        return alert
-            .onProducts(await db.watchProducts().first)
-            .map((e) => e.name)
-            .toList();
-      }
+    Future<List<String>> sell(int n) async {
+      final o = await db.openOrderFor('Bàn 1', an.id);
+      await db.setItemQuantity(o, await p(cfs), n);
+      await db.payOrder(o);
+      return alert
+          .onIngredients(await db.watchIngredients().first)
+          .map((e) => e.name)
+          .toList();
+    }
 
-      expect(await sell(1), isEmpty); // còn 6
-      expect(await sell(2), ['Coca']); // còn 4
-      expect(await sell(1), ['Coca']); // còn 3: báo lại mỗi lần bán
-      await db.addStock(productId: coca, quantity: 1);
-      expect(alert.onProducts(await db.watchProducts().first), isEmpty);
-      expect(await sell(4), ['Coca']); // hết
-      expect((await p(coca)).stockQty, 0);
-    },
-  );
+    expect(await sell(1), isEmpty); // còn 120
+    expect(await sell(4), ['Sữa đặc']); // còn 40
+    expect(await sell(1), ['Sữa đặc']); // còn 20: báo lại mỗi lần bán
+    await db.addIngredientStock(ingredientId: milk, quantity: 10);
+    expect(alert.onIngredients(await db.watchIngredients().first), isEmpty);
+    expect(await sell(2), ['Sữa đặc']); // hết (âm 10)
+    final m = (await db.allIngredients()).firstWhere((i) => i.id == milk);
+    expect(m.stockQty, -10);
+    expect(StockAlert.phrase(m), 'Đã hết Sữa đặc');
+  });
 
   test('ca theo thứ trong tuần và ca riêng 1 ngày', () async {
     final db = AppDatabase(NativeDatabase.memory());

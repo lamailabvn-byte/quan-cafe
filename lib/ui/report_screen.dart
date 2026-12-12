@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../data/database.dart';
+import '../data/ingredient_store.dart';
 import '../printing/escpos.dart' show paymentLabels;
 import '../printing/money.dart';
 import '../reports/excel_export.dart';
@@ -233,26 +234,30 @@ class _ShopTab extends StatelessWidget {
       (
         SalesReport,
         List<(StockEntry, Product)>,
-        List<Product>,
+        List<Ingredient>,
         List<CashRow>,
         List<CashRow>,
+        int,
       )
     >(
       future: (() async => (
         await db.salesReport(range.start, range.end),
         await db.stockEntriesBetween(range.start, range.end),
-        await db.lowStockProducts(),
+        await db.lowIngredients(),
         await db.revenueByPeriod(range.start, range.end),
         await db.revenueByPeriod(range.start, range.end, monthly: true),
+        await db.ingredientImportCost(range.start, range.end),
       ))(),
       builder: (context, snap) {
         if (!snap.hasData)
           return const Center(child: CircularProgressIndicator());
-        final (sales, entries, low, daily, monthly) = snap.data!;
-        final importCost = entries.fold<int>(
-          0,
-          (s, e) => s + (e.$1.unitCost * e.$1.quantity).round(),
-        );
+        final (sales, entries, low, daily, monthly, ingCost) = snap.data!;
+        final importCost =
+            ingCost +
+            entries.fold<int>(
+              0,
+              (s, e) => s + (e.$1.unitCost * e.$1.quantity).round(),
+            );
         final maxAmount = sales.topProducts.isEmpty
             ? 1
             : sales.topProducts.first.$3;
@@ -345,7 +350,7 @@ class _ShopTab extends StatelessWidget {
                   ),
                 ),
               ),
-            _title('Hàng sắp hết'),
+            _title('Nguyên liệu sắp hết'),
             if (low.isEmpty)
               const Card(child: ListTile(title: Text('Không có'))),
             for (final p in low)
@@ -358,7 +363,7 @@ class _ShopTab extends StatelessWidget {
                         : AppColors.warning,
                   ),
                   title: Text(p.name),
-                  trailing: Text('còn ${fmtQty(p.stockQty)} ${p.unit}'),
+                  trailing: Text('còn ${fmtAmount(p.stockQty)} ${p.unit}'),
                 ),
               ),
           ],
