@@ -110,17 +110,23 @@ void main() {
       price: 15000,
       trackStock: true,
     );
-    await db.addStock(productId: pid, quantity: 24, unitCost: 270000); // gõ nhầm
+    await db.addStock(
+      productId: pid,
+      quantity: 24,
+      unitCost: 270000,
+    ); // gõ nhầm
     final e = (await db.watchStockHistory().first).single.$1;
     await db.updateStockEntry(e.id, quantity: 24, unitCost: 11250);
-    var p = await (db.select(db.products)..where((t) => t.id.equals(pid)))
-        .getSingle();
+    var p = await (db.select(
+      db.products,
+    )..where((t) => t.id.equals(pid))).getSingle();
     expect(p.stockQty, 24);
     expect((await db.watchStockHistory().first).single.$1.unitCost, 11250);
     await db.deleteStockEntry(e.id);
     expect(await db.watchStockHistory().first, isEmpty);
-    p = await (db.select(db.products)..where((t) => t.id.equals(pid)))
-        .getSingle();
+    p = await (db.select(
+      db.products,
+    )..where((t) => t.id.equals(pid))).getSingle();
     expect(p.stockQty, 0);
   });
 

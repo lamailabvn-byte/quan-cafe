@@ -124,4 +124,19 @@ void main() {
     expect((await db.allIngredients()).single.id, real);
     expect(await db.recipeOf(id), isEmpty);
   });
+
+  test('chủ quán thêm / bỏ đơn vị riêng', () async {
+    final db = AppDatabase(NativeDatabase.memory());
+    expect(await db.ingredientUnitChoices(), presetIngredientUnits);
+    await db.addIngredientUnit('gam');
+    await db.addIngredientUnit('ml'); // có sẵn rồi thì bỏ qua
+    await db.addIngredientUnit('gói');
+    expect(await db.ingredientUnitChoices(), [
+      ...presetIngredientUnits,
+      'gam',
+      'gói',
+    ]);
+    await db.removeIngredientUnit('gam');
+    expect(await db.customIngredientUnits(), ['gói']);
+  });
 }

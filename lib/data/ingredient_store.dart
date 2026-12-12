@@ -600,6 +600,42 @@ WHERE i.deleted = 0
   });
 }
 
+/// Đơn vị có sẵn khi thêm nguyên liệu. Chủ quán / Admin thêm được đơn vị riêng
+/// (lưu chung cả quán trong shop_config 'ingredient_units', cách nhau dấu phẩy).
+const presetIngredientUnits = ['ml', 'hũ', 'chai', 'cây', 'kg'];
+
+extension IngredientUnits on AppDatabase {
+  Future<List<String>> customIngredientUnits() async {
+    final v = await getConfig('ingredient_units') ?? '';
+    return [
+      for (final u in v.split(','))
+        if (u.trim().isNotEmpty && !presetIngredientUnits.contains(u.trim()))
+          u.trim(),
+    ];
+  }
+
+  Future<List<String>> ingredientUnitChoices() async => [
+    ...presetIngredientUnits,
+    ...await customIngredientUnits(),
+  ];
+
+  Future<void> addIngredientUnit(String unit) async {
+    final u = unit.trim().replaceAll(',', ' ');
+    if (u.isEmpty || presetIngredientUnits.contains(u)) return;
+    final cur = await customIngredientUnits();
+    if (cur.contains(u)) return;
+    await setConfig('ingredient_units', [...cur, u].join(','));
+    await log('ingredient', 'Thêm đơn vị $u');
+  }
+
+  Future<void> removeIngredientUnit(String unit) async {
+    final cur = await customIngredientUnits();
+    if (!cur.remove(unit)) return;
+    await setConfig('ingredient_units', cur.join(','));
+    await log('ingredient', 'Xóa đơn vị $unit');
+  }
+}
+
 extension IngredientCleanup on AppDatabase {
   /// Nguyên liệu do nút "Chuyển kho cũ" (bản 1.26) tạo ra từ món: trùng tên một món
   /// và chỉ nằm trong công thức của đúng món đó, lượng 1.

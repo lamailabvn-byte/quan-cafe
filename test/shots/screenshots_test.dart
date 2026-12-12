@@ -272,6 +272,7 @@ void main() {
       );
       final o9 = await table('Bàn 20', {'Cà phê sữa đá': 2});
       await db.payOrder(o9);
+      await db.addIngredientUnit('gói');
       await db.setSetting('attendance_device', '1');
       await auth.login(owner.id, '1234');
     });
@@ -351,6 +352,10 @@ void main() {
     'c_nhap_kho': (phone, () => const StockScreen()),
     'n_nguyen_lieu': (tablet, () => const StockScreen()),
     'n_kiem_kho': (phone, () => const StockCountScreen()),
+    'n_them_nguyen_lieu': (
+      phone,
+      () => _DialogHost((c) => showIngredientDialog(c)),
+    ),
     'n_cong_thuc': (
       const Size(1024, 768),
       () => _DialogHost((c) => showRecipeDialog(c, traSua)),

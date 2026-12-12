@@ -223,42 +223,48 @@ void main() {
     await c.close();
   });
 
-  test('đồng bộ nhanh: ghi thẳng dòng realtime, chỉ kéo bảng vừa đổi', () async {
-    final auth = AuthService(a);
-    final chu = await auth.createStaff(
-      name: 'Chủ',
-      pin: '1234',
-      role: Role.owner,
-    );
-    await SyncEngine(a, server, shop).run();
-    await SyncEngine(b, server, shop).run();
-    // Máy A mở bàn, gọi món, chỉ đẩy lên.
-    final cat = (await a.rootCategories()).first;
-    final pid = await a.saveProduct(
-      categoryId: cat.id,
-      name: 'Bạc xỉu',
-      price: 25000,
-    );
-    final p = await (a.select(
-      a.products,
-    )..where((t) => t.id.equals(pid))).getSingle();
-    final o = await a.openOrderFor('Bàn 4', chu.id);
-    await a.addVariant(o, p);
-    final calls = server.upsertCalls;
-    final r = await SyncEngine(a, server, shop).run(pushOnly: true);
-    expect(r.pushed, greaterThan(0));
-    expect(r.pulled, 0);
-    expect(server.upsertCalls, greaterThan(calls));
-    // Máy B nhận realtime: ghi thẳng đơn (chưa có món nên món sẽ lỗi khóa ngoại -> false).
-    final eng = SyncEngine(b, server, shop);
-    final item = server.tables['order_items']!.values.first;
-    expect(await eng.applyRow('order_items', {...item}), isFalse);
-    final ord = server.tables['orders']![o]!;
-    expect(await eng.applyRow('orders', {...ord}), isTrue);
-    expect((await b.watchOpenOrders().first).single.tableLabel, 'Bàn 4');
-    expect(await eng.applyRow('orders', {...ord, 'shop_id': 'khac'}), isFalse);
-    // Kéo riêng vài bảng thì món về đủ.
-    await eng.run(pullOnly: {'products', 'orders', 'order_items'});
-    expect(await b.watchOrderItems(o).first, hasLength(1));
-  });
+  test(
+    'đồng bộ nhanh: ghi thẳng dòng realtime, chỉ kéo bảng vừa đổi',
+    () async {
+      final auth = AuthService(a);
+      final chu = await auth.createStaff(
+        name: 'Chủ',
+        pin: '1234',
+        role: Role.owner,
+      );
+      await SyncEngine(a, server, shop).run();
+      await SyncEngine(b, server, shop).run();
+      // Máy A mở bàn, gọi món, chỉ đẩy lên.
+      final cat = (await a.rootCategories()).first;
+      final pid = await a.saveProduct(
+        categoryId: cat.id,
+        name: 'Bạc xỉu',
+        price: 25000,
+      );
+      final p = await (a.select(
+        a.products,
+      )..where((t) => t.id.equals(pid))).getSingle();
+      final o = await a.openOrderFor('Bàn 4', chu.id);
+      await a.addVariant(o, p);
+      final calls = server.upsertCalls;
+      final r = await SyncEngine(a, server, shop).run(pushOnly: true);
+      expect(r.pushed, greaterThan(0));
+      expect(r.pulled, 0);
+      expect(server.upsertCalls, greaterThan(calls));
+      // Máy B nhận realtime: ghi thẳng đơn (chưa có món nên món sẽ lỗi khóa ngoại -> false).
+      final eng = SyncEngine(b, server, shop);
+      final item = server.tables['order_items']!.values.first;
+      expect(await eng.applyRow('order_items', {...item}), isFalse);
+      final ord = server.tables['orders']![o]!;
+      expect(await eng.applyRow('orders', {...ord}), isTrue);
+      expect((await b.watchOpenOrders().first).single.tableLabel, 'Bàn 4');
+      expect(
+        await eng.applyRow('orders', {...ord, 'shop_id': 'khac'}),
+        isFalse,
+      );
+      // Kéo riêng vài bảng thì món về đủ.
+      await eng.run(pullOnly: {'products', 'orders', 'order_items'});
+      expect(await b.watchOrderItems(o).first, hasLength(1));
+    },
+  );
 }

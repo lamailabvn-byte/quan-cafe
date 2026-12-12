@@ -426,8 +426,6 @@ class _History extends StatelessWidget {
 
 double? _num(String s) => double.tryParse(s.trim().replaceAll(',', '.'));
 
-const ingredientUnits = ['ml', 'hũ', 'chai', 'cây', 'kg'];
-
 /// Thêm / sửa nguyên liệu.
 Future<String?> showIngredientDialog(
   BuildContext context, {
@@ -447,6 +445,9 @@ Future<String?> showIngredientDialog(
   );
   var active = i?.active ?? true;
   final form = GlobalKey<FormState>();
+  final owner = context.read<AuthService>().isOwner;
+  var units = await db.ingredientUnitChoices();
+  if (!context.mounted) return null;
   return showDialog<String>(
     context: context,
     builder: (ctx) => StatefulBuilder(
@@ -474,26 +475,108 @@ Future<String?> showIngredientDialog(
                   const SizedBox(height: 12),
                   TextFormField(
                     controller: unit,
+                    readOnly: !owner,
                     onChanged: (_) => setState(() {}),
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       labelText: 'Đơn vị tính (dùng trong công thức)',
+                      helperText: owner ? null : 'Chọn một đơn vị bên dưới',
                     ),
                     validator: (v) =>
-                        (v ?? '').trim().isEmpty ? 'Nhập đơn vị' : null,
+                        (v ?? '').trim().isEmpty ? 'Chọn đơn vị' : null,
                   ),
                   const SizedBox(height: 6),
                   Wrap(
                     spacing: 6,
                     runSpacing: 4,
                     children: [
-                      for (final u in ingredientUnits)
-                        ChoiceChip(
-                          label: Text(u),
-                          selected: unit.text.trim() == u,
-                          onSelected: (_) => setState(() => unit.text = u),
+                      for (final u in units)
+                        GestureDetector(
+                          onLongPress:
+                              owner && !presetIngredientUnits.contains(u)
+                              ? () async {
+                                  final ok = await showDialog<bool>(
+                                    context: ctx,
+                                    builder: (c2) => AlertDialog(
+                                      title: Text('Bỏ đơn vị "$u"?'),
+                                      content: const Text(
+                                        'Chỉ bỏ khỏi danh sách chọn nhanh, '
+                                        'nguyên liệu đang dùng đơn vị này không đổi.',
+                                      ),
+                                      actions: [
+                                        TextButton(
+                                          onPressed: () =>
+                                              Navigator.pop(c2, false),
+                                          child: const Text('Không'),
+                                        ),
+                                        FilledButton(
+                                          onPressed: () =>
+                                              Navigator.pop(c2, true),
+                                          child: const Text('Bỏ'),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                  if (ok != true) return;
+                                  await db.removeIngredientUnit(u);
+                                  final next = await db.ingredientUnitChoices();
+                                  setState(() => units = next);
+                                }
+                              : null,
+                          child: ChoiceChip(
+                            label: Text(u),
+                            selected: unit.text.trim() == u,
+                            onSelected: (_) => setState(() => unit.text = u),
+                          ),
+                        ),
+                      if (owner)
+                        ActionChip(
+                          avatar: const Icon(Icons.add, size: 18),
+                          label: const Text('Đơn vị khác'),
+                          onPressed: () async {
+                            final c = TextEditingController();
+                            final v = await showDialog<String>(
+                              context: ctx,
+                              builder: (c2) => AlertDialog(
+                                title: const Text('Thêm đơn vị'),
+                                content: TextField(
+                                  controller: c,
+                                  autofocus: true,
+                                  decoration: const InputDecoration(
+                                    hintText: 'VD: gam, lít, gói, trái, miếng',
+                                  ),
+                                  onSubmitted: (x) => Navigator.pop(c2, x),
+                                ),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () => Navigator.pop(c2),
+                                    child: const Text('Hủy'),
+                                  ),
+                                  FilledButton(
+                                    onPressed: () => Navigator.pop(c2, c.text),
+                                    child: const Text('Thêm'),
+                                  ),
+                                ],
+                              ),
+                            );
+                            if (v == null || v.trim().isEmpty) return;
+                            await db.addIngredientUnit(v);
+                            final next = await db.ingredientUnitChoices();
+                            setState(() {
+                              units = next;
+                              unit.text = v.trim().replaceAll(',', ' ');
+                            });
+                          },
                         ),
                     ],
                   ),
+                  if (owner && units.length > presetIngredientUnits.length)
+                    const Padding(
+                      padding: EdgeInsets.only(top: 4),
+                      child: Text(
+                        'Giữ lâu vào đơn vị tự thêm để bỏ khỏi danh sách.',
+                        style: TextStyle(fontSize: 12, color: Colors.black54),
+                      ),
+                    ),
                   const SizedBox(height: 12),
                   TextFormField(
                     controller: low,
