@@ -6,6 +6,7 @@ import 'dart:math';
 import 'package:crypto/crypto.dart';
 import 'package:drift/drift.dart';
 import 'package:flutter/foundation.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show Supabase;
 
 import '../auth/auth_service.dart';
 import '../config.dart';
@@ -33,6 +34,13 @@ class HubServer extends ChangeNotifier {
   final String? _webRoot;
 
   HttpServer? _server;
+
+  /// Cổng https (bản 1.28) cho app mở từ link chung gọi vào, dùng chứng chỉ thật
+  /// của tên pos.<tên miền> (lấy từ Supabase, tự gia hạn).
+  HttpServer? _secure;
+  static const securePort = 8443;
+  String? secureError;
+  bool get secureRunning => _secure != null;
   String? error;
   bool get running => _server != null;
 
@@ -77,6 +85,8 @@ class HubServer extends ChangeNotifier {
       _server!.autoCompress = true;
       _server!.listen(_handle, onError: (Object e) => debugPrint('Hub: $e'));
       error = null;
+      await startSecure();
+      _scheduleCert();
     } catch (e) {
       error = '$e';
       debugPrint('Không mở được máy chủ trong quán: $e');
@@ -84,8 +94,83 @@ class HubServer extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Mở (hoặc mở lại khi có chứng chỉ mới) cổng https. Chưa có chứng chỉ thì thôi.
+  Future<void> startSecure() async {
+    await _secure?.close(force: true);
+    _secure = null;
+    if (_server == null) return;
+    final chain = await db.getSetting('hub_cert_chain') ?? '';
+    final key = await db.getSetting('hub_cert_key') ?? '';
+    if (chain.isEmpty || key.isEmpty) {
+      secureError = null;
+      notifyListeners();
+      return;
+    }
+    try {
+      final ctx = SecurityContext()
+        ..useCertificateChainBytes(utf8.encode(chain))
+        ..usePrivateKeyBytes(utf8.encode(key));
+      _secure = await HttpServer.bindSecure(
+        InternetAddress.anyIPv4,
+        securePort,
+        ctx,
+        shared: true,
+      );
+      _secure!.autoCompress = true;
+      _secure!.listen(
+        _handle,
+        onError: (Object e) => debugPrint('Hub https: $e'),
+      );
+      secureError = null;
+    } catch (e) {
+      secureError = '$e';
+      debugPrint('Không mở được cổng https: $e');
+    }
+    notifyListeners();
+  }
+
+  /// Hạn chứng chỉ https đang dùng (hiện ở Cài đặt).
+  DateTime? certExpires;
+  Timer? _certTimer;
+
+  /// Lấy chứng chỉ mới nhất trên Supabase (máy chủ GitHub tự xin / gia hạn
+  /// Let's Encrypt hằng tuần). Có bản mới thì lưu vào máy và mở lại cổng https.
+  Future<void> refreshCert() async {
+    try {
+      final rows = await Supabase.instance.client.rpc('hub_cert') as List;
+      if (rows.isEmpty) return;
+      final r = rows.first as Map;
+      certExpires = DateTime.tryParse('${r['expires_at']}');
+      final chain = '${r['fullchain'] ?? ''}', key = '${r['privkey'] ?? ''}';
+      if (chain.isEmpty || key.isEmpty) return;
+      if (chain != (await db.getSetting('hub_cert_chain') ?? '') ||
+          _secure == null) {
+        await db.setSetting('hub_cert_chain', chain);
+        await db.setSetting('hub_cert_key', key);
+        await db.setSetting('hub_cert_host', '${r['host'] ?? ''}');
+        await startSecure();
+      }
+      notifyListeners();
+    } catch (e) {
+      // Chưa chạy file SQL 1.28 / chưa có mạng: dùng chứng chỉ đã lưu.
+      debugPrint('Không lấy được chứng chỉ máy chủ: $e');
+    }
+  }
+
+  void _scheduleCert() {
+    _certTimer ??= Timer.periodic(
+      const Duration(hours: 6),
+      (_) => refreshCert(),
+    );
+    Timer(const Duration(seconds: 20), refreshCert);
+  }
+
   Future<void> stop() async {
+    _certTimer?.cancel();
+    _certTimer = null;
     _stockTimer?.cancel();
+    await _secure?.close(force: true);
+    _secure = null;
     await _server?.close(force: true);
     _server = null;
     await _dbSub?.cancel();
@@ -204,6 +289,11 @@ END''');
       _clients[req.connectionInfo?.remoteAddress.address ?? '?'] =
           DateTime.now();
       if (path.startsWith('/api/hub/')) {
+        _cors(req);
+        if (req.method == 'OPTIONS') {
+          res.statusCode = HttpStatus.noContent;
+          return;
+        }
         await _api(req, path.substring('/api/hub/'.length));
       } else if (req.method == 'GET' || req.method == 'HEAD') {
         await _static(req, path);
@@ -219,6 +309,21 @@ END''');
       try {
         await res.close();
       } catch (_) {}
+    }
+  }
+
+  /// Bản 1.28: app mở từ link chung (https://yenlan...) gọi sang máy POS
+  /// (https://pos...:8443) là khác trang nên cần cho phép. Không dùng cookie,
+  /// vé đăng nhập nằm trong header nên cho mọi trang gọi cũng không sao.
+  void _cors(HttpRequest req) {
+    final h = req.response.headers;
+    h.set('access-control-allow-origin', '*');
+    h.set('access-control-allow-methods', 'GET, POST, OPTIONS');
+    h.set('access-control-allow-headers', 'content-type, x-hub-token');
+    h.set('access-control-max-age', '86400');
+    // Chrome hỏi trước khi trang ngoài internet gọi vào máy trong mạng nội bộ.
+    if (req.headers.value('access-control-request-private-network') != null) {
+      h.set('access-control-allow-private-network', 'true');
     }
   }
 
@@ -240,6 +345,8 @@ END''');
         'ok': true,
         'version': appVersion,
         'has_shop': sid != null && sid.isNotEmpty,
+        'shop_id': sid ?? '',
+        'secure': _secure != null,
         'shop_name': await db.getSetting('shop_name') ?? '',
       });
     }
@@ -253,10 +360,23 @@ END''');
           'error': 'Máy POS chưa vào quán (chưa đăng nhập tài khoản quán)',
         });
       }
-      final s = await db.staffByUsername(user);
-      if (s == null ||
-          s.passwordHash == null ||
-          s.passwordHash != AuthService.hashPin(s.id, pw)) {
+      // Bản 1.28: máy đã vào quán qua mạng (link chung) tự xin vé bằng mã băm
+      // mật khẩu của người đang dùng máy (đã có sẵn trong dữ liệu đồng bộ),
+      // khỏi bắt nhân viên gõ lại mật khẩu khi điện thoại bắt wifi quán.
+      final hashIn = '${b['password_hash'] ?? ''}';
+      final s = hashIn.isNotEmpty
+          ? await (db.select(db.staff)
+                  ..where((x) => x.id.equals('${b['staff_id'] ?? ''}')))
+                .getSingleOrNull()
+          : await db.staffByUsername(user);
+      final ok =
+          s != null &&
+          !s.deleted &&
+          s.passwordHash != null &&
+          (hashIn.isNotEmpty
+              ? s.passwordHash == hashIn
+              : s.passwordHash == AuthService.hashPin(s.id, pw));
+      if (!ok) {
         return _json(res, 401, {'error': 'Sai tên đăng nhập hoặc mật khẩu'});
       }
       if (!s.active) {

@@ -1,0 +1,91 @@
+name: Chứng chỉ máy POS (https link chung)
+
+# Bản 1.28: xin / gia hạn chứng chỉ Let's Encrypt cho tên máy POS
+# (vd. pos.lamphongtro.vn, trỏ về IP máy POS trong quán) bằng bản ghi DNS trên Cloudflare,
+# rồi ghi vào bảng hub_certs trên Supabase. App Windows trên máy POS tự lấy về (6 tiếng/lần).
+#
+# Cần secret:
+#   CLOUDFLARE_DNS_TOKEN  token Cloudflare chỉ có quyền Zone > DNS > Edit cho tên miền
+#   SUPABASE_SECRET_KEY   (đã có từ bản 1.27)
+# Tùy chọn: biến (Variables) POS_HOST (mặc định pos.lamphongtro.vn), ACME_EMAIL.
+
+on:
+  schedule:
+    - cron: "17 19 * * 1" # thứ Hai 2:17 sáng giờ VN
+  workflow_dispatch:
+    inputs:
+      ep_cap_moi:
+        description: "Xin chứng chỉ mới dù còn hạn"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  cert:
+    runs-on: ubuntu-latest
+    env:
+      HOST: ${{ vars.POS_HOST || 'pos.lamphongtro.vn' }}
+      KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+      CF_DNS_API_TOKEN: ${{ secrets.CLOUDFLARE_DNS_TOKEN }}
+      ACME_EMAIL: ${{ vars.ACME_EMAIL }}
+      FORCE: ${{ github.event_name == 'workflow_dispatch' && inputs.ep_cap_moi }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Kiểm tra hạn chứng chỉ đang có
+        id: check
+        run: |
+          set -euo pipefail
+          test -n "$KEY" || { echo "Chưa có secret SUPABASE_SECRET_KEY"; exit 1; }
+          test -n "$CF_DNS_API_TOKEN" || { echo "Chưa có secret CLOUDFLARE_DNS_TOKEN"; exit 1; }
+          URL=$(grep -oE "https://[a-z0-9]+\.supabase\.co" lib/config.dart | head -1)
+          echo "URL=$URL" >> "$GITHUB_ENV"
+          EXP=$(curl -sS --fail-with-body "$URL/rest/v1/hub_certs?host=eq.$HOST&select=expires_at" \
+            -H "apikey: $KEY" -H "Authorization: Bearer $KEY" | python3 -c 'import json,sys; r=json.load(sys.stdin); print(r[0]["expires_at"] if r else "")')
+          echo "Chứng chỉ hiện tại hết hạn: ${EXP:-chưa có}"
+          NEED=true
+          if [ -n "$EXP" ] && [ "$FORCE" != "true" ]; then
+            LEFT=$(( ( $(date -d "$EXP" +%s) - $(date +%s) ) / 86400 ))
+            echo "Còn $LEFT ngày"
+            [ "$LEFT" -gt 30 ] && NEED=false
+          fi
+          echo "need=$NEED" >> "$GITHUB_OUTPUT"
+      - name: Xin chứng chỉ (lego + DNS Cloudflare)
+        if: steps.check.outputs.need == 'true'
+        run: |
+          set -euo pipefail
+          gh release download --repo go-acme/lego --pattern '*_linux_amd64.tar.gz' --dir /tmp/lego
+          tar -xzf /tmp/lego/*.tar.gz -C /tmp/lego lego
+          EMAIL_ARG=()
+          [ -n "${ACME_EMAIL:-}" ] && EMAIL_ARG=(--email "$ACME_EMAIL")
+          /tmp/lego/lego --accept-tos "${EMAIL_ARG[@]}" --path /tmp/lego/data \
+            --dns cloudflare --dns.resolvers 1.1.1.1:53 \
+            --domains "$HOST" --key-type ec256 run
+      - name: Ghi lên Supabase
+        if: steps.check.outputs.need == 'true'
+        run: |
+          set -euo pipefail
+          D=/tmp/lego/data/certificates
+          # Quán của chủ: lấy quán đầu tiên (app hiện chỉ có 1 quán). Có biến SHOP_ID thì dùng biến.
+          SHOP="${{ vars.SHOP_ID }}"
+          if [ -z "$SHOP" ]; then
+            SHOP=$(curl -sS --fail-with-body "$URL/rest/v1/shops?select=id&order=created_at.asc&limit=1" \
+              -H "apikey: $KEY" -H "Authorization: Bearer $KEY" | python3 -c 'import json,sys; print(json.load(sys.stdin)[0]["id"])')
+          fi
+          EXP=$(openssl x509 -in "$D/$HOST.crt" -noout -enddate | cut -d= -f2)
+          python3 - "$D/$HOST.crt" "$D/$HOST.key" "$SHOP" "$(date -u -d "$EXP" +%Y-%m-%dT%H:%M:%SZ)" > /tmp/row.json <<'PY'
+          import datetime, json, os, sys
+          crt, key, shop, exp = sys.argv[1:5]
+          now = datetime.datetime.now(datetime.timezone.utc).isoformat()
+          print(json.dumps({"host": os.environ["HOST"], "shop_id": shop,
+                            "fullchain": open(crt).read(), "privkey": open(key).read(),
+                            "expires_at": exp, "updated_at": now}))
+          PY
+          curl -sS --fail-with-body -X POST "$URL/rest/v1/hub_certs" \
+            -H "apikey: $KEY" -H "Authorization: Bearer $KEY" \
+            -H "Content-Type: application/json" \
+            -H "Prefer: resolution=merge-duplicates,return=minimal" \
+            --data-binary @/tmp/row.json
+          echo "Đã lưu chứng chỉ cho $HOST, hết hạn $EXP"

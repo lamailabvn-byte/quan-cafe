@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../config.dart';
 import '../data/database.dart';
 import '../hub/hub_remote.dart';
+import '../ui/hub_section.dart' show hubHostPlatform;
 import 'supabase_remote.dart';
 import 'sync_engine.dart';
 
@@ -52,6 +53,140 @@ class SyncService extends ChangeNotifier {
     notifyListeners();
   }
 
+  // ---------- Tự chọn đường đồng bộ (bản 1.28) ----------
+  // Máy mở app bằng link chung (vd. https://yenlan.lamphongtro.vn) vẫn đăng nhập
+  // tài khoản quán trên Supabase như cũ. Cứ ~20 giây máy thử gọi máy POS
+  // (https://pos.lamphongtro.vn:8443, chỉ thấy được khi bắt wifi quán):
+  // - thấy máy POS: mọi đồng bộ đi qua máy POS (máy POS lo đẩy lên Supabase);
+  // - không thấy (4G/5G, máy POS tắt, lỗi): đồng bộ thẳng Supabase như cũ.
+  // Đơn chưa gửi được đi theo đường nào đang thông. Mỗi dòng có id riêng nên
+  // không bị nhân đôi; mỗi đường có mốc kéo riêng.
+
+  /// Địa chỉ máy POS để tự dò. null = không dò (tắt trong Cài đặt / máy POS).
+  String? autoHubBase;
+  String? _autoToken;
+
+  /// Đang đồng bộ qua máy POS (tự dò thấy).
+  bool viaHub = false;
+  Timer? _probeTimer;
+  bool _probing = false;
+
+  /// Lần dò gần nhất: null = chưa dò, chuỗi = lý do không dùng được.
+  String? autoHubStatus;
+
+  bool get _useHub => hubMode || viaHub;
+  String? get _hubBase => hubMode ? hubUrl : (viaHub ? autoHubBase : null);
+  String? get _hubTok => hubMode ? _hubToken : (viaHub ? _autoToken : null);
+
+  static const probeEvery = Duration(seconds: 20);
+
+  Future<void> _loadAutoHub() async {
+    if (hubMode || hubHostPlatform) {
+      autoHubBase = null;
+      return;
+    }
+    final v = (await db.getSetting('hub_auto_url'))?.trim() ?? '';
+    autoHubBase = v == 'off'
+        ? null
+        : (v.isEmpty
+              ? (defaultHubAutoUrl.isEmpty ? null : defaultHubAutoUrl)
+              : v);
+    final t = await db.getSetting('hub_auto_token');
+    _autoToken = t == null || t.isEmpty ? null : t;
+    _probeTimer?.cancel();
+    if (autoHubBase != null) {
+      _probeTimer = Timer.periodic(probeEvery, (_) => _probe());
+      Timer(const Duration(seconds: 2), _probe);
+    }
+  }
+
+  /// Đổi địa chỉ máy POS để tự dò ('' = mặc định, 'off' = tắt).
+  Future<void> setAutoHubUrl(String v) async {
+    v = v.trim();
+    if (v.endsWith('/')) v = v.substring(0, v.length - 1);
+    await db.setSetting('hub_auto_url', v);
+    await db.setSetting('hub_auto_token', '');
+    if (viaHub) _leaveHub('đổi địa chỉ');
+    await _loadAutoHub();
+    notifyListeners();
+  }
+
+  /// Thử gọi máy POS. Thấy (và đúng quán) thì chuyển sang đồng bộ qua máy POS.
+  Future<void> _probe() async {
+    final base = autoHubBase;
+    if (_probing || base == null || hubMode || !connected) return;
+    _probing = true;
+    try {
+      final info = await HubRemote.info(base);
+      if (autoHubBase != base) return;
+      final sid = '${info['shop_id'] ?? ''}';
+      if (sid.isEmpty || sid != shopId) {
+        autoHubStatus = 'Máy POS chưa vào đúng quán';
+        if (viaHub) _leaveHub(autoHubStatus!);
+        return;
+      }
+      if (_autoToken == null && !await _autoLogin(base)) return;
+      if (!viaHub) _enterHub();
+      autoHubStatus = null;
+    } catch (e) {
+      // Không thấy máy POS: bình thường khi dùng 4G/5G hoặc ở ngoài quán.
+      autoHubStatus = 'Không thấy máy POS';
+      if (viaHub) _leaveHub('$e');
+    } finally {
+      _probing = false;
+    }
+  }
+
+  /// Xin vé máy chủ bằng người đang dùng máy (mã băm mật khẩu có sẵn trong máy).
+  Future<bool> _autoLogin(String base) async {
+    final id = await db.getSetting('session_staff') ?? '';
+    if (id.isEmpty) {
+      autoHubStatus = 'Chưa có người đăng nhập trên máy';
+      return false;
+    }
+    final s = await (db.select(
+      db.staff,
+    )..where((x) => x.id.equals(id))).getSingleOrNull();
+    final hash = s?.passwordHash;
+    if (s == null || hash == null) {
+      autoHubStatus = 'Người đang dùng máy chưa có mật khẩu';
+      return false;
+    }
+    try {
+      final r = await HubRemote.loginWithHash(base, s.id, hash);
+      if (r.shopId != shopId) {
+        autoHubStatus = 'Máy POS chưa vào đúng quán';
+        return false;
+      }
+      _autoToken = r.token;
+      await db.setSetting('hub_auto_token', r.token);
+      return true;
+    } on HubException catch (e) {
+      autoHubStatus = e.message;
+      return false;
+    }
+  }
+
+  void _enterHub() {
+    viaHub = true;
+    _hubSeq = 0;
+    _stopRealtime(); // tắt kênh Supabase, nghe máy POS thay
+    debugPrint('Đồng bộ qua máy POS ($autoHubBase)');
+    notifyListeners();
+    _kick(const Duration(milliseconds: 100), full: true);
+  }
+
+  void _leaveHub(String why) {
+    if (!viaHub) return;
+    viaHub = false;
+    _hubSeq = 0;
+    realtimeOn = false;
+    debugPrint('Thôi đồng bộ qua máy POS: $why');
+    notifyListeners();
+    _startFast(); // mở lại kênh Supabase (vừa nối là kéo đủ một lượt)
+    _kick(const Duration(milliseconds: 100), full: true);
+  }
+
   Future<String?> _hubLogin(String username, String password) async {
     try {
       final r = await HubRemote.login(hubUrl!, username.trim(), password);
@@ -85,11 +220,11 @@ class SyncService extends ChangeNotifier {
     if (_hubPolling) return;
     _hubPolling = true;
     try {
-      while (hubMode && connected) {
-        final url = hubUrl!, token = _hubToken!;
+      while (_useHub && connected && _hubTok != null) {
+        final url = _hubBase!, token = _hubTok!;
         try {
           final r = await HubRemote(url, token).waitChanges(_hubSeq);
-          if (hubUrl != url || _hubToken != token) continue;
+          if (_hubBase != url || _hubTok != token) continue;
           if (!realtimeOn) {
             realtimeOn = true;
             notifyListeners();
@@ -112,6 +247,15 @@ class SyncService extends ChangeNotifier {
           if (realtimeOn) {
             realtimeOn = false;
             notifyListeners();
+          }
+          if (viaHub) {
+            // Đang tự dùng máy POS mà máy POS không trả lời: về Supabase ngay.
+            if (e is HubException && e.status == 401) {
+              _autoToken = null;
+              await db.setSetting('hub_auto_token', '');
+            }
+            _leaveHub('$e');
+            break;
           }
           if (e is HubException && e.status == 401) {
             lastError = '$e';
@@ -169,7 +313,7 @@ class SyncService extends ChangeNotifier {
       if (!connected) return;
       _kick(const Duration(milliseconds: 300), onlyIfUnsynced: true);
     });
-    if (hubMode) {
+    if (_useHub) {
       if (connected) unawaited(_hubPoll());
       return;
     }
@@ -214,7 +358,7 @@ class SyncService extends ChangeNotifier {
   Future<void> _onRemote(String table, Map<String, dynamic> row) async {
     final client = _client;
     final sid = shopId;
-    if (hubMode) return;
+    if (_useHub) return;
     if (client != null && sid != null && row.isNotEmpty) {
       await SyncEngine(db, SupabaseRemote(client), sid).applyRow(table, row);
     }
@@ -267,10 +411,13 @@ class SyncService extends ChangeNotifier {
   /// Kết nối Supabase (null khi chưa cấu hình / đang chạy thử / đang dùng máy chủ POS).
   SupabaseClient? get client => hubMode ? null : _client;
 
+  /// Gửi lệnh in thẳng sang máy POS được (mở từ máy POS hoặc đang tự dùng máy POS).
+  bool get canHubPrint => _useHub && connected && _hubTok != null;
+
   /// Gửi lệnh in sang máy POS (chế độ máy chủ trong quán).
   Future<String> hubPrint(String kind, Map<String, dynamic> data) async {
     await syncAndWait();
-    return HubRemote(hubUrl!, _hubToken!).print(kind, data);
+    return HubRemote(_hubBase!, _hubTok!).print(kind, data);
   }
 
   /// Đồng bộ ngay và chờ xong (đợi lượt đang chạy xong trước). Dùng trước khi gửi lệnh in.
@@ -406,6 +553,7 @@ class SyncService extends ChangeNotifier {
     }
     if (!configured) return;
     shopId = await db.getSetting('remote_shop_id');
+    await _loadAutoHub();
     // Bản 1.23: máy đã có dữ liệu thì để app vẽ màn hình trước, vài giây sau mới đồng bộ
     // (máy POS yếu, đồng bộ đầy đủ lúc mở làm app mở chậm). Máy mới thì đồng bộ liền.
     var hasData = false;
@@ -532,6 +680,9 @@ class SyncService extends ChangeNotifier {
   /// để không bị trộn sang quán mới. Sau đó app hiện màn Đăng nhập / Đăng ký tài khoản quán.
   Future<void> switchShopAccount() async {
     await syncNow();
+    viaHub = false;
+    _autoToken = null;
+    await db.setSetting('hub_auto_token', '');
     if (hubMode) {
       _hubToken = null;
       await db.setSetting('hub_token', '');
@@ -571,10 +722,10 @@ class SyncService extends ChangeNotifier {
     notifyListeners();
     try {
       lastResult =
-          await (hubMode
+          await (_useHub && _hubTok != null
                   ? SyncEngine(
                       db,
-                      HubRemote(hubUrl!, _hubToken!),
+                      HubRemote(_hubBase!, _hubTok!),
                       shopId!,
                       cursorPrefix: 'hub_cursor_',
                       inclusiveCursor: false,
@@ -584,6 +735,15 @@ class SyncService extends ChangeNotifier {
       lastSyncAt = DateTime.now();
       lastError = null;
     } catch (e) {
+      if (viaHub) {
+        // Máy POS lỗi / mất wifi: chuyển về Supabase và thử lại ngay, không báo lỗi.
+        if (e is HubException && e.status == 401) {
+          _autoToken = null;
+          await db.setSetting('hub_auto_token', '');
+        }
+        _leaveHub('$e');
+        return;
+      }
       lastError = '$e';
       debugPrint('Đồng bộ lỗi: $e');
     } finally {
@@ -602,6 +762,7 @@ class SyncService extends ChangeNotifier {
 
   @override
   void dispose() {
+    _probeTimer?.cancel();
     _timer?.cancel();
     _kickTimer?.cancel();
     _localSub?.cancel();
