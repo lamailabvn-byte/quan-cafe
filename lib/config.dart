@@ -13,8 +13,8 @@ bool get supabaseConfigured =>
     supabaseUrl.isNotEmpty && supabaseAnonKey.isNotEmpty;
 
 /// Phiên bản app (khớp với "version:" trong pubspec.yaml). Dùng để kiểm tra bản mới.
-const appVersion = '1.26.0';
-const appBuild = 42;
+const appVersion = '1.26.1';
+const appBuild = 43;
 
 /// Nơi để file update/version.json và file APK mới (cùng chỗ với bản web).
 const defaultUpdateBase = 'https://yenlancoffee.9-an-au.workers.dev';

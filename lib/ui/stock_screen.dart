@@ -33,12 +33,11 @@ class StockScreen extends StatelessWidget {
                   MaterialPageRoute(builder: (_) => const StockCountScreen()),
                 ),
               ),
-            if (owner)
-              IconButton(
-                tooltip: 'Thêm nguyên liệu',
-                icon: const Icon(Icons.add_box),
-                onPressed: () => showIngredientDialog(context),
-              ),
+            IconButton(
+              tooltip: 'Thêm nguyên liệu',
+              icon: const Icon(Icons.add_box),
+              onPressed: () => showIngredientDialog(context),
+            ),
           ],
           bottom: TabBar(
             tabs: [
@@ -69,10 +68,26 @@ class StockScreen extends StatelessWidget {
             ],
           ),
         ),
-        floatingActionButton: FloatingActionButton.extended(
-          icon: const Icon(Icons.add_shopping_cart),
-          label: const Text('Nhập hàng'),
-          onPressed: () => showStockEntryDialog(context),
+        floatingActionButton: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            FloatingActionButton.extended(
+              heroTag: 'add_ingredient',
+              backgroundColor: Colors.white,
+              foregroundColor: AppColors.primary,
+              icon: const Icon(Icons.add_box),
+              label: const Text('Thêm nguyên liệu'),
+              onPressed: () => showIngredientDialog(context),
+            ),
+            const SizedBox(height: 12),
+            FloatingActionButton.extended(
+              heroTag: 'stock_in',
+              icon: const Icon(Icons.add_shopping_cart),
+              label: const Text('Nhập hàng'),
+              onPressed: () => showStockEntryDialog(context),
+            ),
+          ],
         ),
         body: const TabBarView(children: [_IngredientList(), _History()]),
       ),
@@ -123,7 +138,6 @@ class _IngredientListState extends State<_IngredientList> {
           return ListView(
             padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
             children: [
-              if (owner) const _LegacyBanner(),
               if (all.length > 8)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
@@ -166,12 +180,24 @@ class _IngredientListState extends State<_IngredientList> {
               if (all.isEmpty)
                 Padding(
                   padding: const EdgeInsets.all(24),
-                  child: Text(
-                    owner
-                        ? 'Chưa có nguyên liệu nào. Bấm nút ➕ trên cùng để thêm '
-                              '(VD: Cà phê - ml, Sữa đặc - ml, Dâu - trái).'
-                        : 'Chưa có nguyên liệu nào. Nhờ chủ quán thêm nguyên liệu.',
-                    textAlign: TextAlign.center,
+                  child: Column(
+                    children: [
+                      const Text(
+                        'Chưa có nguyên liệu nào.\nThêm nguyên liệu rồi bấm "Nhập" để nhập số lượng '
+                        '(VD: Cà phê - ml, Sữa đặc - hũ, Siro - chai).',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 16),
+                      ),
+                      const SizedBox(height: 16),
+                      FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(200, 52),
+                        ),
+                        icon: const Icon(Icons.add_box),
+                        label: const Text('Thêm nguyên liệu'),
+                        onPressed: () => showIngredientDialog(context),
+                      ),
+                    ],
                   ),
                 ),
               for (final i in list)
@@ -251,65 +277,6 @@ class _IngredientTile extends StatelessWidget {
   }
 }
 
-/// Món còn theo dõi kho kiểu cũ (đếm cái): nút chuyển sang nguyên liệu.
-class _LegacyBanner extends StatelessWidget {
-  const _LegacyBanner();
-
-  @override
-  Widget build(BuildContext context) {
-    final db = context.read<AppDatabase>();
-    return StreamBuilder<List<Product>>(
-      stream: db.watchProducts(),
-      builder: (context, _) => FutureBuilder<List<Product>>(
-        future: db.legacyStockProducts(),
-        builder: (context, snap) {
-          final list = snap.data ?? const <Product>[];
-          if (list.isEmpty) return const SizedBox.shrink();
-          return Card(
-            color: const Color(0xFFE3F2FD),
-            margin: const EdgeInsets.only(bottom: 10),
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '${list.length} món đang theo dõi kho kiểu cũ (đếm theo ly/cái)',
-                    style: const TextStyle(fontWeight: FontWeight.w800),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '${list.take(6).map((p) => p.name).join(', ')}'
-                    '${list.length > 6 ? '...' : ''}\n'
-                    'Bấm chuyển: mỗi món thành 1 nguyên liệu cùng tên, giữ nguyên số tồn '
-                    'và phiếu nhập cũ, công thức 1 món = 1 đơn vị. Món pha chế thì '
-                    'sửa lại công thức sau (Nhập món > bấm vào món > Công thức).',
-                  ),
-                  const SizedBox(height: 8),
-                  FilledButton.icon(
-                    icon: const Icon(Icons.swap_horiz),
-                    label: const Text('Chuyển sang nguyên liệu'),
-                    onPressed: () async {
-                      final n = await db.migrateLegacyStock();
-                      if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text('Đã chuyển $n món sang nguyên liệu'),
-                          ),
-                        );
-                      }
-                    },
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-}
-
 class _History extends StatelessWidget {
   const _History();
 
@@ -378,18 +345,7 @@ class _History extends StatelessWidget {
 
 double? _num(String s) => double.tryParse(s.trim().replaceAll(',', '.'));
 
-const ingredientUnits = [
-  'ml',
-  'gam',
-  'miếng',
-  'trái',
-  'cái',
-  'gói',
-  'lon',
-  'chai',
-  'hộp',
-  'muỗng',
-];
+const ingredientUnits = ['ml', 'hũ', 'chai', 'cây', 'kg'];
 
 /// Thêm / sửa nguyên liệu.
 Future<String?> showIngredientDialog(
@@ -585,12 +541,12 @@ Future<void> showStockEntryDialog(
   final all = (await db.allIngredients()).where((i) => i.active).toList();
   if (!context.mounted) return;
   if (all.isEmpty && entry == null) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Chưa có nguyên liệu nào. Thêm nguyên liệu trước.'),
-      ),
+    final id = await showIngredientDialog(context);
+    if (id == null || !context.mounted) return;
+    return showStockEntryDialog(
+      context,
+      ingredient: (await db.allIngredients()).where((i) => i.id == id).first,
     );
-    return;
   }
   final byId = {for (final i in await db.allIngredients()) i.id: i};
   if (!context.mounted) return;
@@ -636,6 +592,7 @@ Future<void> showStockEntryDialog(
                   children: [
                     if (entry == null)
                       DropdownButtonFormField<String>(
+                        key: ValueKey('ing-$selected-${all.length}'),
                         initialValue: selected,
                         isExpanded: true,
                         menuMaxHeight: 420,
@@ -653,6 +610,28 @@ Future<void> showStockEntryDialog(
                         ],
                         onChanged: (v) => setState(() => selected = v),
                         validator: (v) => v == null ? 'Chọn nguyên liệu' : null,
+                      ),
+                    if (entry == null)
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          icon: const Icon(Icons.add_box),
+                          label: const Text('Nguyên liệu mới'),
+                          onPressed: () async {
+                            final id = await showIngredientDialog(ctx);
+                            if (id == null) return;
+                            final fresh = await db.allIngredients();
+                            setState(() {
+                              all
+                                ..clear()
+                                ..addAll(fresh.where((i) => i.active));
+                              byId
+                                ..clear()
+                                ..addAll({for (final i in fresh) i.id: i});
+                              selected = id;
+                            });
+                          },
+                        ),
                       )
                     else
                       ListTile(
