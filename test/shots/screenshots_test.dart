@@ -25,6 +25,7 @@ import 'package:quan_cafe/ui/stock_alert_listener.dart';
 import 'package:quan_cafe/ui/schedule_screen.dart';
 import 'package:quan_cafe/ui/order_actions.dart' show showAddDialog;
 import 'package:quan_cafe/ui/tables_screen.dart';
+import 'package:quan_cafe/ui/sync_banner.dart';
 import 'package:quan_cafe/ui/theme.dart';
 
 Future<void> _loadFonts() async {
@@ -284,6 +285,14 @@ void main() {
     '8_lich_su_ban': (tablet, () => const SalesHistoryScreen()),
     '9_lich_su_ban_dien_thoai': (phone, () => const SalesHistoryScreen()),
     '2c_so_do_ban_1900': (const Size(1900, 930), () => const TablesScreen()),
+    'm_mat_ket_noi_1900': (
+      const Size(1900, 930),
+      () => const SyncBanner(debugOffline: true, child: TablesScreen()),
+    ),
+    'm_mat_ket_noi_dien_thoai': (
+      phone,
+      () => const SyncBanner(debugOffline: true, child: TablesScreen()),
+    ),
     '3c_goi_mon_1900': (
       const Size(1900, 930),
       () => OrderScreen(orderId: order7),

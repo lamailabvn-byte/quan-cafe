@@ -434,6 +434,10 @@ class SyncService extends ChangeNotifier {
       if (_again) {
         _again = false;
         _kick(const Duration(milliseconds: 200), onlyIfUnsynced: true);
+      } else if (lastError != null) {
+        // Bản 1.24: đang mất kết nối thì 15 giây thử lại một lần, có mạng là
+        // thanh "MẤT KẾT NỐI" tắt ngay và đơn trên máy được gửi lên liền.
+        _kick(const Duration(seconds: 15), full: true);
       }
     }
   }

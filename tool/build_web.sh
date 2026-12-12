@@ -10,7 +10,7 @@ VER=$(grep '^version:' ../../pubspec.yaml | awk '{print $2}')
 # Lưu sẵn mọi thứ app cần, bỏ file .symbols / bản skwasm (không dùng) / update.
 FILES=$(find . -type f \
   ! -name '*.symbols' ! -name '*.map' ! -path './update/*' ! -name 'version.json' \
-  ! -name 'qc_sw.js' ! -name '.last_build_id' ! -path './canvaskit/skwasm*' ! -path './canvaskit/webparagraph/*' \
+  ! -name 'qc_sw.js' ! -name 'index.html' ! -name '.last_build_id' ! -path './canvaskit/skwasm*' ! -path './canvaskit/webparagraph/*' \
   ! -path './canvaskit/wimp*' ! -path './assets/NOTICES' \
   | sed 's#^\./##' | sort | python3 -c 'import sys,json;print(json.dumps([l.strip() for l in sys.stdin if l.strip()]))')
 STAMP="$VER-$(date +%s)"
