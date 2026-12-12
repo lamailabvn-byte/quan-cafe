@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -10,6 +11,7 @@ import 'package:quan_cafe/hub/hub_remote.dart';
 import 'package:quan_cafe/hub/hub_server_io.dart';
 import 'package:quan_cafe/sync/sync_engine.dart';
 import 'package:quan_cafe/sync/sync_service.dart';
+import 'package:quan_cafe/ui/sync_banner.dart';
 
 /// Bản 1.25: máy POS làm máy chủ trong quán, điện thoại đồng bộ qua wifi.
 void main() {
@@ -195,6 +197,26 @@ void main() {
       () => HubRemote.login(base, 'an.nv', 'matkhau1'),
       throwsA(isA<HubException>().having((e) => e.status, 'status', 409)),
     );
+  });
+
+  test('bàn có 2 đơn mở thì báo, không tự gộp', () async {
+    final an = (await pos.staffByUsername('an.nv'))!;
+    await pos.openOrderFor('Bàn 3', an.id);
+    final open1 = await pos.watchOpenOrders().first;
+    expect(DuplicateTablesBanner.duplicates(open1), isEmpty);
+    // Đơn thứ 2 (gọi ở nơi khác lúc mất mạng) về tới máy POS.
+    await pos
+        .into(pos.orders)
+        .insert(
+          OrdersCompanion.insert(
+            id: newId(),
+            code: 'X-1',
+            staffId: an.id,
+            tableLabel: const Value('Bàn 3'),
+          ),
+        );
+    final open2 = await pos.watchOpenOrders().first;
+    expect(DuplicateTablesBanner.duplicates(open2), ['Bàn 3']);
   });
 
   test('nhận ra địa chỉ máy chủ trong quán', () {

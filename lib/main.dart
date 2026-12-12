@@ -77,12 +77,14 @@ class QuanCafeApp extends StatelessWidget {
       navigatorKey: navigatorKey,
       navigatorObservers: [shiftRouteTracker],
       builder: (context, child) => SyncBanner(
-        child: ShiftLockWatcher(
-          navigatorKey: navigatorKey,
-          child: StockAlertListener(
-            alert: context.read<StockAlert?>(),
+        child: DuplicateTablesBanner(
+          child: ShiftLockWatcher(
             navigatorKey: navigatorKey,
-            child: child ?? const SizedBox.shrink(),
+            child: StockAlertListener(
+              alert: context.read<StockAlert?>(),
+              navigatorKey: navigatorKey,
+              child: child ?? const SizedBox.shrink(),
+            ),
           ),
         ),
       ),
