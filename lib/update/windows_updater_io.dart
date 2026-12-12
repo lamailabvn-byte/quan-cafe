@@ -49,18 +49,29 @@ class WindowsUpdater extends ChangeNotifier {
   static Future<bool> applyPendingOnStart() async {
     if (!supported) return false;
     try {
+      // Script cài đang chạy (người dùng bấm mở app trong lúc chờ): thoát luôn,
+      // script sẽ tự mở lại app khi chép xong.
+      final running = File('${_root.path}\\running.txt');
+      if (running.existsSync() &&
+          DateTime.now().difference(running.lastModifiedSync()).inMinutes < 3) {
+        return true;
+      }
       final info = await _readReady();
       if (info == null) return false;
-      // Lần trước đã thử cài bản này mà app vẫn là bản cũ: bỏ qua để app mở bình thường.
+      // Đã thử cài bản này 2 lần mà app vẫn là bản cũ: bỏ qua để app mở bình thường.
       final attempt = File('${_root.path}\\attempt.txt');
-      if (attempt.existsSync() &&
-          attempt.readAsStringSync().trim() == '${info['build']}') {
-        _skipFile.writeAsStringSync('${info['build']}');
+      final prev = attempt.existsSync()
+          ? attempt.readAsStringSync().trim()
+          : '';
+      final build = '${info['build']}';
+      final tries = prev == '$build#2' ? 3 : (prev == '$build#1' ? 2 : 1);
+      if (tries > 2) {
+        _skipFile.writeAsStringSync(build);
         _readyInfo.deleteSync();
         _ready.deleteSync(recursive: true);
         return false;
       }
-      attempt.writeAsStringSync('${info['build']}');
+      attempt.writeAsStringSync('$build#$tries');
       return await _launchApply(info);
     } catch (e) {
       debugPrint('Tự cập nhật: lỗi lúc mở app: $e');
@@ -83,8 +94,9 @@ class WindowsUpdater extends ChangeNotifier {
   }
 
   /// Kiểm tra và tải ngầm bản mới. Trả về thông báo ngắn.
-  Future<String> checkNow() async {
+  Future<String> checkNow({bool manual = false}) async {
     if (!supported) return 'Chỉ có trên app Windows';
+    if (manual && _skipFile.existsSync()) _skipFile.deleteSync();
     if (_busy) return status;
     _busy = true;
     try {
@@ -126,7 +138,7 @@ class WindowsUpdater extends ChangeNotifier {
   Future<void> applyNow() async {
     final info = await _readReady();
     if (info == null) return;
-    File('${_root.path}\\attempt.txt').writeAsStringSync('${info['build']}');
+    File('${_root.path}\\attempt.txt').writeAsStringSync('${info['build']}#1');
     if (await _launchApply(info)) exit(0);
   }
 
@@ -243,6 +255,10 @@ class WindowsUpdater extends ChangeNotifier {
 const _applyScript = r'''
 param([int]$ProcId, [string]$Src, [string]$Dst, [string]$Root, [string]$Exe, [string]$Build)
 $log = Join-Path $Root 'apply.log'
+$run = Join-Path $Root 'running.txt'
+$Build | Out-File $run -Encoding ascii
+$Host.UI.RawUI.WindowTitle = 'Dang cap nhat Yen Lan Coffee...'
+Write-Host 'DANG CAP NHAT COFFEE YEN LAN - VUI LONG CHO, APP SE TU MO LAI'
 "$(Get-Date) bat dau cai ban $Build vao $Dst" | Out-File $log -Encoding utf8
 # Cho app cu tat han (toi da 30 giay).
 for ($i = 0; $i -lt 60; $i++) {
@@ -264,6 +280,7 @@ if ($rc -ge 8) {
 }
 Remove-Item (Join-Path $Root 'ready.json') -Force -ErrorAction SilentlyContinue
 Remove-Item $Src -Recurse -Force -ErrorAction SilentlyContinue
+Remove-Item $run -Force -ErrorAction SilentlyContinue
 Start-Process -FilePath (Join-Path $Dst $Exe) -WorkingDirectory $Dst
 "$(Get-Date) xong" | Out-File $log -Append -Encoding utf8
 ''';

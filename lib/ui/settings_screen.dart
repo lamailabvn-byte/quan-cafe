@@ -144,7 +144,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (WindowsUpdater.supported) {
       final w = WindowsUpdater.instance;
       m.showSnackBar(const SnackBar(content: Text('Đang kiểm tra bản mới...')));
-      final msg = await w.checkNow();
+      final msg = await w.checkNow(manual: true);
       if (!mounted) return;
       m.hideCurrentSnackBar();
       if (w.readyVersion != null) {

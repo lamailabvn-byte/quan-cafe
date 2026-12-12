@@ -32,14 +32,15 @@ const defaultUpdateBase = 'https://yenlancoffee.9-an-au.workers.dev';
 const windowsUpdateBase = '$supabaseUrl/storage/v1/object/public/app/windows';
 
 /// Tên app hiện trên màn hình, icon, bill.
-const appName = 'Coffee Yến Lan';
+const appName = 'Yến Lan Coffee';
 
-/// Tên quán: bản cũ lưu sẵn 'Quán Cafe' thì coi như chưa đặt, dùng tên app.
+/// Tên quán: bản cũ lưu sẵn 'Quán Cafe' (hoặc tên app cũ 'Coffee Yến Lan') thì coi như chưa đặt, dùng tên app.
 String shopDisplayName(String? s) {
   final t = (s ?? '').trim();
   return t.isEmpty ||
           t.toLowerCase() == 'quán cafe' ||
-          t.toLowerCase() == 'quan cafe'
+          t.toLowerCase() == 'quan cafe' ||
+          t.toLowerCase() == 'coffee yến lan'
       ? appName
       : t;
 }
