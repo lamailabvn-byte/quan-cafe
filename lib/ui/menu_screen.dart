@@ -3,7 +3,9 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../data/database.dart';
+import '../data/ingredient_store.dart';
 import '../printing/money.dart';
+import 'recipe_dialog.dart';
 
 /// Nhập món: cây danh mục cha/con, thêm/sửa/xóa danh mục và món.
 class MenuScreen extends StatelessWidget {
@@ -26,25 +28,29 @@ class MenuScreen extends StatelessWidget {
         stream: db.watchCategories(),
         builder: (context, catSnap) => StreamBuilder<List<Product>>(
           stream: db.watchProducts(),
-          builder: (context, prodSnap) {
-            if (!catSnap.hasData || !prodSnap.hasData) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            final cats = catSnap.data!;
-            final prods = prodSnap.data!;
-            return ListView(
-              padding: const EdgeInsets.only(bottom: 96),
-              children: [
-                for (final c in cats.where((c) => c.parentId == null))
-                  _CategoryNode(
-                    category: c,
-                    all: cats,
-                    products: prods,
-                    depth: 0,
-                  ),
-              ],
-            );
-          },
+          builder: (context, prodSnap) => StreamBuilder<Set<String>>(
+            stream: db.watchRecipeProductIds(),
+            builder: (context, recipeSnap) {
+              if (!catSnap.hasData || !prodSnap.hasData) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              final cats = catSnap.data!;
+              final prods = prodSnap.data!;
+              return ListView(
+                padding: const EdgeInsets.only(bottom: 96),
+                children: [
+                  for (final c in cats.where((c) => c.parentId == null))
+                    _CategoryNode(
+                      category: c,
+                      all: cats,
+                      products: prods,
+                      depth: 0,
+                      withRecipe: recipeSnap.data ?? const {},
+                    ),
+                ],
+              );
+            },
+          ),
         ),
       ),
     );
@@ -57,11 +63,13 @@ class _CategoryNode extends StatelessWidget {
     required this.all,
     required this.products,
     required this.depth,
+    this.withRecipe = const {},
   });
   final Category category;
   final List<Category> all;
   final List<Product> products;
   final int depth;
+  final Set<String> withRecipe;
 
   @override
   Widget build(BuildContext context) {
@@ -123,6 +131,7 @@ class _CategoryNode extends StatelessWidget {
               all: all,
               products: products,
               depth: depth + 1,
+              withRecipe: withRecipe,
             ),
           for (final p in items)
             ListTile(
@@ -145,11 +154,27 @@ class _CategoryNode extends StatelessWidget {
                   if (p.priceM != null) 'M ${formatMoney(p.priceM!)}đ',
                   if (p.priceL != null) 'L ${formatMoney(p.priceL!)}đ',
                   if (p.trackStock)
-                    'kho: ${p.stockQty.toStringAsFixed(p.stockQty % 1 == 0 ? 0 : 1)}',
+                    'kho cũ: ${p.stockQty.toStringAsFixed(p.stockQty % 1 == 0 ? 0 : 1)}',
+                  if (withRecipe.contains(p.id)) 'có công thức ✓',
                   if (!p.active) 'đang ẩn',
                 ].join(' · '),
               ),
-              trailing: const Icon(Icons.edit),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    tooltip: 'Công thức (trừ nguyên liệu)',
+                    icon: Icon(
+                      Icons.science_outlined,
+                      color: withRecipe.contains(p.id)
+                          ? Colors.green.shade700
+                          : null,
+                    ),
+                    onPressed: () => showRecipeDialog(context, p),
+                  ),
+                  const Icon(Icons.edit),
+                ],
+              ),
               onTap: () => showProductDialog(
                 context,
                 categoryId: category.id,
@@ -353,15 +378,32 @@ class _ProductDialogState extends State<_ProductDialog> {
                     ],
                   ),
                 ],
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Theo dõi kho'),
-                  subtitle: const Text(
-                    'Trừ số lượng khi bán, cảnh báo khi sắp hết',
+                if (p != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: OutlinedButton.icon(
+                      icon: const Icon(Icons.science_outlined),
+                      label: const Text('Công thức (trừ nguyên liệu khi bán)'),
+                      onPressed: () => showRecipeDialog(context, p!),
+                    ),
+                  )
+                else
+                  const Padding(
+                    padding: EdgeInsets.only(top: 8),
+                    child: Text(
+                      'Lưu món xong bấm biểu tượng 🧪 cạnh món để nhập công thức.',
+                    ),
                   ),
-                  value: _track,
-                  onChanged: (v) => setState(() => _track = v),
-                ),
+                if (_track)
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Theo dõi kho kiểu cũ (đếm theo món)'),
+                    subtitle: const Text(
+                      'Trừ số lượng khi bán, cảnh báo khi sắp hết',
+                    ),
+                    value: _track,
+                    onChanged: (v) => setState(() => _track = v),
+                  ),
                 if (_track) const SizedBox(height: 4),
                 if (_track)
                   Row(

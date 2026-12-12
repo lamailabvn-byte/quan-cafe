@@ -700,6 +700,19 @@ class AppDatabase extends _$AppDatabase {
             ..orderBy([(o) => OrderingTerm(expression: o.createdAt)]))
           .watch();
 
+  /// Đơn đã thu tiền từ [since] (mới nhất trước), để đọc "Bàn 5 đã thanh toán".
+  Stream<List<Order>> watchRecentPaid(DateTime since) =>
+      (select(orders)
+            ..where(
+              (o) =>
+                  o.status.equals('paid') &
+                  o.deleted.equals(false) &
+                  o.paidAt.isBiggerOrEqualValue(since),
+            )
+            ..orderBy([(o) => OrderingTerm.desc(o.paidAt)])
+            ..limit(30))
+          .watch();
+
   Stream<Order?> watchOrder(String id) =>
       (select(orders)..where((o) => o.id.equals(id))).watchSingleOrNull();
 

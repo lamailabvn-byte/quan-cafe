@@ -61,8 +61,7 @@ extension IngredientStore on AppDatabase {
     bool active = true,
   }) async {
     final iid = id ?? newId();
-    final hasPack =
-        (packName ?? '').trim().isNotEmpty && (packSize ?? 0) > 0;
+    final hasPack = (packName ?? '').trim().isNotEmpty && (packSize ?? 0) > 0;
     final c = IngredientsCompanion(
       id: Value(iid),
       name: Value(name.trim()),
@@ -97,15 +96,15 @@ extension IngredientStore on AppDatabase {
         synced: const Value(false),
       ),
     );
-    await (update(recipeItems)
-          ..where((r) => r.ingredientId.equals(id) & r.deleted.equals(false)))
-        .write(
-          RecipeItemsCompanion(
-            deleted: const Value(true),
-            updatedAt: Value(now),
-            synced: const Value(false),
-          ),
-        );
+    await (update(
+      recipeItems,
+    )..where((r) => r.ingredientId.equals(id) & r.deleted.equals(false))).write(
+      RecipeItemsCompanion(
+        deleted: const Value(true),
+        updatedAt: Value(now),
+        synced: const Value(false),
+      ),
+    );
     await log('ingredient', 'Xóa nguyên liệu ${ing.name}');
   });
 
@@ -409,7 +408,13 @@ LEFT JOIN base b ON b.ing = i.id
 LEFT JOIN usage us ON us.ing = i.id
 WHERE i.deleted = 0
 ''',
-      readsFrom: {ingredients, ingredientEntries, recipeItems, orders, orderItems},
+      readsFrom: {
+        ingredients,
+        ingredientEntries,
+        recipeItems,
+        orders,
+        orderItems,
+      },
     ).get();
     final changes = <(String, double)>[];
     for (final r in rows) {
@@ -495,21 +500,16 @@ WHERE i.deleted = 0
         (size == 'L' ? mine['M'] : null) ??
         mine[''] ??
         const <RecipeItem>[];
-    return [
-      ...main,
-      for (final t in tops) ...?idx[t]?[''],
-    ];
+    return [...main, for (final t in tops) ...?idx[t]?['']];
   }
 
   // ---------- Chuyển kho cũ ----------
   /// Món đang theo dõi kho kiểu đếm cái (bản cũ) mà chưa có công thức.
   Future<List<Product>> legacyStockProducts() async {
     final withRecipe = (await recipeIndex()).keys.toSet();
-    final list =
-        await (select(products)..where(
-              (p) => p.trackStock.equals(true) & p.deleted.equals(false),
-            ))
-            .get();
+    final list = await (select(
+      products,
+    )..where((p) => p.trackStock.equals(true) & p.deleted.equals(false))).get();
     return list.where((p) => !withRecipe.contains(p.id)).toList();
   }
 
