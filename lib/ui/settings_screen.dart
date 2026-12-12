@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import 'hub_section.dart';
+
 import '../auth/auth_service.dart';
 import '../payment/vietqr.dart';
 
@@ -559,6 +561,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               const SizedBox(height: 24),
               const _SyncSection(),
+              const SizedBox(height: 24),
+              const HubSection(),
               const SizedBox(height: 24),
               const WipeTestDataCard(),
               const SizedBox(height: 24),
