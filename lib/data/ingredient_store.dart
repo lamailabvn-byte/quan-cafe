@@ -600,6 +600,74 @@ WHERE i.deleted = 0
   });
 }
 
+extension IngredientCleanup on AppDatabase {
+  /// Nguyên liệu do nút "Chuyển kho cũ" (bản 1.26) tạo ra từ món: trùng tên một món
+  /// và chỉ nằm trong công thức của đúng món đó, lượng 1.
+  Future<List<Ingredient>> ingredientsMadeFromProducts() async {
+    final ings = await allIngredients();
+    final prods = await (select(
+      products,
+    )..where((p) => p.deleted.equals(false))).get();
+    final byId = {for (final p in prods) p.id: p};
+    final recipes = await (select(
+      recipeItems,
+    )..where((r) => r.deleted.equals(false))).get();
+    final uses = <String, List<RecipeItem>>{};
+    for (final r in recipes) {
+      (uses[r.ingredientId] ??= []).add(r);
+    }
+    return [
+      for (final i in ings)
+        if ((uses[i.id] ?? const []).isNotEmpty &&
+            uses[i.id]!.every(
+              (r) =>
+                  r.amount == 1 &&
+                  byId[r.productId]?.name.trim().toLowerCase() ==
+                      i.name.trim().toLowerCase(),
+            ))
+          i,
+    ];
+  }
+
+  /// Xóa các nguyên liệu tạo từ món (kèm công thức 1:1 và phiếu chép sang).
+  /// Đồng bộ lên server nên máy khác cũng mất theo. Trả về số nguyên liệu đã xóa.
+  Future<int> deleteIngredientsMadeFromProducts() => transaction(() async {
+    final list = await ingredientsMadeFromProducts();
+    if (list.isEmpty) return 0;
+    final ids = [for (final i in list) i.id];
+    final now = DateTime.now();
+    const del = Value(true);
+    await (update(
+      recipeItems,
+    )..where((r) => r.ingredientId.isIn(ids) & r.deleted.equals(false))).write(
+      RecipeItemsCompanion(
+        deleted: del,
+        updatedAt: Value(now),
+        synced: const Value(false),
+      ),
+    );
+    await (update(
+      ingredientEntries,
+    )..where((e) => e.ingredientId.isIn(ids) & e.deleted.equals(false))).write(
+      IngredientEntriesCompanion(
+        deleted: del,
+        updatedAt: Value(now),
+        synced: const Value(false),
+      ),
+    );
+    await (update(ingredients)..where((i) => i.id.isIn(ids))).write(
+      IngredientsCompanion(
+        deleted: del,
+        updatedAt: Value(now),
+        synced: const Value(false),
+      ),
+    );
+    await log('ingredient', 'Xóa ${ids.length} nguyên liệu tạo từ món');
+    await recomputeIngredients();
+    return ids.length;
+  });
+}
+
 /// Số lượng gọn: 40, 12.5, 0.25.
 String fmtAmount(double v) {
   if (v == v.roundToDouble()) return v.toInt().toString();

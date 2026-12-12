@@ -128,8 +128,7 @@ class SyncEngine {
     for (final t in want) {
       pulled += await _optional(t, () => _pull(t));
     }
-    if (pullOnly == null ||
-        pullOnly.any(stockTables.contains)) {
+    if (pullOnly == null || pullOnly.any(stockTables.contains)) {
       await db.recomputeStock();
     }
     return SyncResult(pushed, pulled);

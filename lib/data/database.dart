@@ -1608,7 +1608,8 @@ class AppDatabase extends _$AppDatabase {
         if (lines.isEmpty) continue;
         var c = 0.0;
         for (final l in lines) {
-          c += l.amount * IngredientStore.unitCostAt(ingCost[l.ingredientId], t);
+          c +=
+              l.amount * IngredientStore.unitCostAt(ingCost[l.ingredientId], t);
         }
         r(t).stockCost += (c * row.read<int>('q')).round();
       }

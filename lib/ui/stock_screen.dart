@@ -138,6 +138,7 @@ class _IngredientListState extends State<_IngredientList> {
           return ListView(
             padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
             children: [
+              if (owner) const _MadeFromProductsBanner(),
               if (all.length > 8)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
@@ -272,6 +273,86 @@ class _IngredientTile extends StatelessWidget {
           onPressed: () => showStockEntryDialog(context, ingredient: ing),
           child: const Text('Nhập'),
         ),
+      ),
+    );
+  }
+}
+
+/// Bản 1.26 lỡ chuyển các món thành nguyên liệu: nút xóa hết 1 lần.
+class _MadeFromProductsBanner extends StatelessWidget {
+  const _MadeFromProductsBanner();
+
+  @override
+  Widget build(BuildContext context) {
+    final db = context.read<AppDatabase>();
+    return StreamBuilder<List<Ingredient>>(
+      stream: db.watchIngredients(),
+      builder: (context, _) => FutureBuilder<List<Ingredient>>(
+        future: db.ingredientsMadeFromProducts(),
+        builder: (context, snap) {
+          final n = snap.data?.length ?? 0;
+          if (n == 0) return const SizedBox.shrink();
+          return Card(
+            color: const Color(0xFFFFF8E1),
+            margin: const EdgeInsets.only(bottom: 10),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Có $n nguyên liệu bị tạo từ tên món (Bạc xỉu, Cơm...)',
+                    style: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 4),
+                  const Text(
+                    'Đây không phải nguyên liệu thật. Bấm nút dưới để xóa hết 1 lần, '
+                    'nguyên liệu tự thêm vẫn giữ nguyên. Món bên Nhập món không bị ảnh hưởng.',
+                  ),
+                  const SizedBox(height: 8),
+                  FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.danger,
+                    ),
+                    icon: const Icon(Icons.delete_sweep),
+                    label: Text('Xóa $n nguyên liệu này'),
+                    onPressed: () async {
+                      final ok = await showDialog<bool>(
+                        context: context,
+                        builder: (c) => AlertDialog(
+                          title: Text('Xóa $n nguyên liệu tạo từ món?'),
+                          content: const Text(
+                            'Xóa luôn trên mọi máy. Món trong Nhập món vẫn còn.',
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.pop(c, false),
+                              child: const Text('Không'),
+                            ),
+                            FilledButton(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: AppColors.danger,
+                              ),
+                              onPressed: () => Navigator.pop(c, true),
+                              child: const Text('Xóa'),
+                            ),
+                          ],
+                        ),
+                      );
+                      if (ok != true) return;
+                      final d = await db.deleteIngredientsMadeFromProducts();
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text('Đã xóa $d nguyên liệu')),
+                        );
+                      }
+                    },
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
       ),
     );
   }
