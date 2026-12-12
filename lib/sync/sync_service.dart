@@ -149,6 +149,9 @@ class SyncService extends ChangeNotifier {
     'shift_registrations',
     'categories',
     'pay_adjustments',
+    'ingredients',
+    'recipe_items',
+    'ingredient_entries',
   ];
   StreamSubscription<Set<drift.TableUpdate>>? _localSub;
   RealtimeChannel? _channel;

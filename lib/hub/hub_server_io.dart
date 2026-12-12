@@ -364,12 +364,7 @@ END''');
           failed.add('${r['id']}: $e');
         }
       }
-      if (const {
-        'products',
-        'stock_entries',
-        'orders',
-        'order_items',
-      }.contains(name)) {
+      if (SyncEngine.stockTables.contains(name)) {
         _stockTimer?.cancel();
         _stockTimer = Timer(
           const Duration(milliseconds: 800),

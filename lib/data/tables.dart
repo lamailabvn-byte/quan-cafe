@@ -225,3 +225,40 @@ class ActivityLog extends Table with SyncColumns {
   TextColumn get orderId => text().nullable()();
   IntColumn get amount => integer().nullable()();
 }
+
+/// Nguyên liệu (bản 1.26): cà phê, sữa đặc, dâu, ly nhựa... Kho trừ theo công thức món.
+/// [stockQty] do mỗi máy tự tính (nhập - đã dùng theo công thức), không gửi lên server.
+class Ingredients extends Table with SyncColumns {
+  TextColumn get name => text().withLength(min: 1, max: 100)();
+  TextColumn get unit => text().withDefault(const Constant('gam'))();
+  RealColumn get lowThreshold => real().withDefault(const Constant(0))();
+
+  /// Quy cách nhập (không bắt buộc): 1 [packName] = [packSize] [unit]. VD 1 hộp = 380 gam.
+  TextColumn get packName => text().nullable()();
+  RealColumn get packSize => real().nullable()();
+  RealColumn get stockQty => real().withDefault(const Constant(0))();
+  BoolColumn get active => boolean().withDefault(const Constant(true))();
+  IntColumn get sortOrder => integer().withDefault(const Constant(0))();
+}
+
+/// Công thức: 1 phần món [productId] (theo [size]) dùng [amount] nguyên liệu.
+/// size: '' = tại chỗ / món không size / topping, 'M', 'L' = mang về theo size.
+class RecipeItems extends Table with SyncColumns {
+  TextColumn get productId => text().references(Products, #id)();
+  TextColumn get size => text().withDefault(const Constant(''))();
+  TextColumn get ingredientId => text().references(Ingredients, #id)();
+  RealColumn get amount => real()();
+}
+
+/// Phiếu kho nguyên liệu. kind 'in' = nhập hàng ([quantity] theo đơn vị gốc, [totalCost]
+/// tiền cả lô). kind 'count' = kiểm kho: tồn thực tế lúc đó là [quantity].
+class IngredientEntries extends Table with SyncColumns {
+  TextColumn get ingredientId => text().references(Ingredients, #id)();
+  TextColumn get kind => text().withDefault(const Constant('in'))();
+  RealColumn get quantity => real()();
+  IntColumn get totalCost => integer().withDefault(const Constant(0))();
+  TextColumn get supplier => text().nullable()();
+  TextColumn get note => text().nullable()();
+  TextColumn get staffId => text().nullable()();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+}
