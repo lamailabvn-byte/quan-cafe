@@ -10,6 +10,6 @@ class WindowsUpdater extends ChangeNotifier {
   String status = '';
   static Future<bool> applyPendingOnStart() async => false;
   void start() {}
-  Future<String> checkNow() async => '';
+  Future<String> checkNow({bool manual = false}) async => '';
   Future<void> applyNow() async {}
 }

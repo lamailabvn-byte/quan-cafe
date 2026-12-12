@@ -105,7 +105,7 @@ jobs:
         run: |
           TAG="windows-v${VER}-${GITHUB_RUN_NUMBER}"
           gh release create "$TAG" "$ZIP" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "Coffee Yến Lan Windows ($TAG)" --prerelease \
+            --title "Yến Lan Coffee Windows ($TAG)" --prerelease \
             --notes "App Windows cho máy POS (Win10). Giải nén vào C:\\CoffeeYenLan, chạy CoffeeYenLan.exe. Có máy chủ trong quán cho điện thoại." \
             || gh release upload "$TAG" "$ZIP" --clobber --repo "$GITHUB_REPOSITORY"
       # Tự cập nhật (bản 1.27): chỉ khi bấm Run workflow và chọn "phat_hanh".

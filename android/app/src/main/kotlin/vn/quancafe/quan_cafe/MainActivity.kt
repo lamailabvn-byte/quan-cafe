@@ -65,7 +65,7 @@ class MainActivity : FlutterActivity() {
                     startActivity(
                         Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))
                     )
-                    result.error("PERMISSION", "Bật 'Cho phép cài từ nguồn này' cho Coffee Yến Lan rồi bấm Cập nhật lại", null)
+                    result.error("PERMISSION", "Bật 'Cho phép cài từ nguồn này' cho Yến Lan Coffee rồi bấm Cập nhật lại", null)
                     return@setMethodCallHandler
                 }
                 val uri = FileProvider.getUriForFile(this, "$packageName.updates", File(path))
