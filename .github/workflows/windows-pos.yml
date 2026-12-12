@@ -117,6 +117,7 @@ jobs:
         env:
           KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
           NOTES: ${{ inputs.ghi_chu }}
+          PYTHONUTF8: "1"
         run: |
           set -euo pipefail
           test -n "$KEY" || { echo "Chưa có secret SUPABASE_SECRET_KEY"; exit 1; }
