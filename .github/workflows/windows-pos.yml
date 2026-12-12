@@ -59,6 +59,10 @@ jobs:
           $name = "CoffeeYenLan-Windows-$ver.zip"
           Rename-Item build/windows/x64/runner/Release/quan_cafe.exe "CoffeeYenLan.exe"
           Copy-Item tool/windows/*.bat build/windows/x64/runner/Release/
+          # Thư viện Visual C++ mà app Flutter cần (Win10 cài mới có thể chưa có).
+          foreach ($d in 'msvcp140.dll','vcruntime140.dll','vcruntime140_1.dll') {
+            Copy-Item "C:\Windows\System32\$d" build/windows/x64/runner/Release/
+          }
           Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath $name
           Get-Item $name | Format-List Name, Length
           "ZIP=$name" | Out-File -FilePath $env:GITHUB_ENV -Append
