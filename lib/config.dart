@@ -13,7 +13,7 @@ bool get supabaseConfigured =>
     supabaseUrl.isNotEmpty && supabaseAnonKey.isNotEmpty;
 
 /// Phiên bản app (khớp với "version:" trong pubspec.yaml). Dùng để kiểm tra bản mới.
-const appVersion = '1.26.3';
+const appVersion = '1.26.4';
 const appBuild = 45;
 
 /// Nơi để file update/version.json và file APK mới (cùng chỗ với bản web).
