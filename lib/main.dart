@@ -22,11 +22,17 @@ import 'ui/shift_lock_watcher.dart';
 import 'ui/stock_alert_listener.dart';
 import 'ui/sync_banner.dart';
 import 'ui/theme.dart';
+import 'update/exit.dart' if (dart.library.js_interop) 'update/exit_web.dart';
+import 'update/windows_updater.dart';
 
 final navigatorKey = GlobalKey<NavigatorState>();
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // App Windows: có bản mới đã tải sẵn thì cài trước khi mở (app tự mở lại).
+  if (await WindowsUpdater.applyPendingOnStart()) {
+    exit(0);
+  }
   if (supabaseConfigured) {
     await Supabase.initialize(url: supabaseUrl, anonKey: supabaseAnonKey);
   }
@@ -43,6 +49,7 @@ Future<void> main() async {
       if (v != '0') hub.start();
     });
   }
+  WindowsUpdater.instance.start();
   runApp(
     MultiProvider(
       providers: [

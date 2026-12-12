@@ -13,6 +13,7 @@ import '../alerts/stock_alert.dart';
 import '../config.dart';
 import '../data/database.dart';
 import '../update/update_service.dart';
+import '../update/windows_updater.dart';
 import '../printing/printer_service.dart';
 import '../sync/sync_service.dart';
 import '../sync/print_relay.dart';
@@ -140,6 +141,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final m = ScaffoldMessenger.of(context);
     await _save();
     if (!mounted) return;
+    if (WindowsUpdater.supported) {
+      final w = WindowsUpdater.instance;
+      m.showSnackBar(const SnackBar(content: Text('Đang kiểm tra bản mới...')));
+      final msg = await w.checkNow();
+      if (!mounted) return;
+      m.hideCurrentSnackBar();
+      if (w.readyVersion != null) {
+        await confirmWindowsUpdate(context);
+      } else {
+        m.showSnackBar(SnackBar(content: Text(msg)));
+      }
+      return;
+    }
     final up = UpdateService(context.read<AppDatabase>());
     try {
       final info = await up.check();
@@ -329,7 +343,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ],
               ),
-              if (!kIsWeb) ...[
+              if (WindowsUpdater.supported)
+                ListenableBuilder(
+                  listenable: WindowsUpdater.instance,
+                  builder: (_, _) => Text(
+                    'App tự tải bản mới (mỗi 3 tiếng), mở lại app là cài. '
+                    '${WindowsUpdater.instance.status}',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                ),
+              if (!kIsWeb && !WindowsUpdater.supported) ...[
                 const SizedBox(height: 8),
                 TextField(
                   controller: _updateUrl,

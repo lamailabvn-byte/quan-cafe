@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../config.dart';
 import '../data/database.dart';
+import 'windows_updater.dart';
 import 'reload.dart' if (dart.library.js_interop) 'reload_web.dart';
 
 /// Thông tin bản mới trong file update/version.json:
@@ -180,5 +181,71 @@ class _UpdateCheckState extends State<UpdateCheck> {
   }
 
   @override
-  Widget build(BuildContext context) => const SizedBox.shrink();
+  Widget build(BuildContext context) {
+    if (!WindowsUpdater.supported) return const SizedBox.shrink();
+    return ListenableBuilder(
+      listenable: WindowsUpdater.instance,
+      builder: (context, _) {
+        final v = WindowsUpdater.instance.readyVersion;
+        if (v == null) return const SizedBox.shrink();
+        return Material(
+          color: const Color(0xFF1E8A3A),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+            child: Row(
+              children: [
+                const Icon(Icons.system_update, color: Colors.white),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Có bản mới $v, lần mở app sau sẽ tự cài.',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                TextButton(
+                  style: TextButton.styleFrom(foregroundColor: Colors.white),
+                  onPressed: () => confirmWindowsUpdate(context),
+                  child: const Text('CẬP NHẬT NGAY'),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Hỏi trước khi cài bản Windows mới (app tắt ~20 giây rồi tự mở lại).
+Future<void> confirmWindowsUpdate(BuildContext context) async {
+  final w = WindowsUpdater.instance;
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      icon: const Icon(Icons.system_update, size: 40),
+      title: Text('Cài bản ${w.readyVersion} ngay?'),
+      content: Text(
+        [
+          'Bạn đang dùng bản $appVersion.',
+          if ((w.readyNotes ?? '').isNotEmpty) w.readyNotes!,
+          'App sẽ tắt khoảng 20 giây rồi tự mở lại. Dữ liệu và bàn đang mở '
+              'vẫn giữ nguyên. Đừng bấm khi đang tính tiền.',
+        ].join('\n\n'),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, false),
+          child: const Text('Để sau'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(ctx, true),
+          child: const Text('Cài ngay'),
+        ),
+      ],
+    ),
+  );
+  if (ok == true) await w.applyNow();
 }

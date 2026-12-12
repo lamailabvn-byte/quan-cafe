@@ -13,11 +13,16 @@ bool get supabaseConfigured =>
     supabaseUrl.isNotEmpty && supabaseAnonKey.isNotEmpty;
 
 /// Phiên bản app (khớp với "version:" trong pubspec.yaml). Dùng để kiểm tra bản mới.
-const appVersion = '1.26.3';
-const appBuild = 45;
+const appVersion = '1.27.0';
+const appBuild = 47;
 
 /// Nơi để file update/version.json và file APK mới (cùng chỗ với bản web).
 const defaultUpdateBase = 'https://yenlancoffee.9-an-au.workers.dev';
+
+/// Nơi để bản app Windows mới (Supabase Storage, thư mục công khai "app/windows"):
+/// version.json + file .zip. Cloudflare không nhận file > 25MB nên không để ở đó.
+const windowsUpdateBase =
+    '$supabaseUrl/storage/v1/object/public/app/windows';
 
 /// Tên app hiện trên màn hình, icon, bill.
 const appName = 'Coffee Yến Lan';

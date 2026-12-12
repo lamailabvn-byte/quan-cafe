@@ -5,9 +5,18 @@ name: App Windows (máy POS)
 
 on:
   push:
-    branches: [claude/project-thread-9cg5l0, claude/project-thread-kqf1ow]
+    branches: [claude/project-thread-9cg5l0, claude/project-thread-kqf1ow, claude/project-thread-nc9vff]
     paths-ignore: ['**.md']
   workflow_dispatch:
+    inputs:
+      phat_hanh:
+        description: 'Đưa lên chỗ tự cập nhật (máy POS tự tải và cài khi mở lại app)'
+        type: boolean
+        default: false
+      ghi_chu:
+        description: 'Ghi chú bản mới (hiện trên máy POS)'
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -67,6 +76,28 @@ jobs:
           Get-Item $name | Format-List Name, Length
           "ZIP=$name" | Out-File -FilePath $env:GITHUB_ENV -Append
           "VER=$ver" | Out-File -FilePath $env:GITHUB_ENV -Append
+      # Thử script tự cập nhật (lấy y nguyên từ lib/update/windows_updater_io.dart).
+      - name: Thử script tự cập nhật
+        shell: pwsh
+        run: |
+          $src = Get-Content lib/update/windows_updater_io.dart -Raw
+          $ps = [regex]::Match($src, "(?s)r'''(.*?)'''").Groups[1].Value
+          $root = "$env:RUNNER_TEMP\upd"; $dst = "$env:RUNNER_TEMP\app test"
+          New-Item -ItemType Directory -Force "$root", "$dst" | Out-Null
+          Set-Content "$root\apply.ps1" $ps -Encoding utf8
+          Copy-Item build/windows/x64/runner/Release/* "$dst" -Recurse
+          Set-Content "$dst\old.txt" 'cu'
+          Expand-Archive -LiteralPath $env:ZIP -DestinationPath "$root\ready" -Force
+          Set-Content "$root\ready\new.txt" 'moi'
+          Set-Content "$root\ready.json" '{}'
+          $p = Start-Process ping -ArgumentList '-n','4','127.0.0.1' -PassThru -WindowStyle Hidden
+          powershell -NoProfile -ExecutionPolicy Bypass -File "$root\apply.ps1" -ProcId $p.Id -Src "$root\ready" -Dst "$dst" -Root "$root" -Exe 'khong-co.exe' -Build 99
+          Get-Content "$root\apply.log"
+          if (-not (Test-Path "$dst\new.txt")) { throw 'Không chép được bản mới' }
+          if (-not (Test-Path "$dst\CoffeeYenLan.exe")) { throw 'Mất file exe' }
+          if (-not (Test-Path "$root\backup\old.txt")) { throw 'Không có bản lưu' }
+          if (Test-Path "$root\ready") { throw 'Chưa dọn thư mục chờ' }
+          'Script tự cập nhật OK'
       - name: Đưa lên Releases
         shell: bash
         env:
@@ -77,3 +108,30 @@ jobs:
             --title "Coffee Yến Lan Windows ($TAG)" --prerelease \
             --notes "App Windows cho máy POS (Win10). Giải nén vào C:\\CoffeeYenLan, chạy CoffeeYenLan.exe. Có máy chủ trong quán cho điện thoại." \
             || gh release upload "$TAG" "$ZIP" --clobber --repo "$GITHUB_REPOSITORY"
+      # Tự cập nhật (bản 1.27): chỉ khi bấm Run workflow và chọn "phat_hanh".
+      # Đẩy zip + version.json lên Supabase Storage (thư mục công khai app/windows).
+      # Cần secret SUPABASE_SECRET_KEY (khóa secret / service_role của Supabase).
+      - name: Đưa lên chỗ tự cập nhật (Supabase Storage)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.phat_hanh }}
+        shell: bash
+        env:
+          KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          NOTES: ${{ inputs.ghi_chu }}
+        run: |
+          set -euo pipefail
+          test -n "$KEY" || { echo "Chưa có secret SUPABASE_SECRET_KEY"; exit 1; }
+          URL=$(grep -oE "https://[a-z0-9]+\.supabase\.co" lib/config.dart | head -1)
+          BUILD=$(grep -oE '^version:\s*[0-9.]+\+[0-9]+' pubspec.yaml | sed 's/.*+//')
+          SHA=$(sha256sum "$ZIP" | cut -d' ' -f1)
+          up() {
+            curl -sS --fail-with-body -X POST "$URL/storage/v1/object/app/windows/$1" \
+              -H "apikey: $KEY" -H "Authorization: Bearer $KEY" \
+              -H "x-upsert: true" -H "cache-control: $3" -H "Content-Type: $2" \
+              --data-binary "@$4"
+            echo
+          }
+          up "$ZIP" application/zip "max-age=31536000" "$ZIP"
+          python -c 'import json,os,sys; print(json.dumps({"build":int(sys.argv[1]),"version":sys.argv[2],"zip":sys.argv[3],"sha256":sys.argv[4],"notes":os.environ.get("NOTES","")},ensure_ascii=False))' \
+            "$BUILD" "$VER" "$ZIP" "$SHA" > version.json
+          cat version.json
+          up version.json application/json "max-age=60" version.json
