@@ -123,9 +123,15 @@ CREATE TABLE IF NOT EXISTS hub_log (
 )''');
     for (final t in SyncEngine(db, _NoRemote(), '').tables) {
       final n = t.actualTableName;
+      // Không dùng INSERT OR REPLACE trong trigger: khi câu lệnh ngoài là UPSERT
+      // (đồng bộ ghi dòng), SQLite lấy cách xử lý trùng của câu ngoài -> lỗi UNIQUE.
+      const body = '''
+  DELETE FROM hub_log WHERE tbl = '%T' AND row_id = NEW.id;
+  INSERT INTO hub_log (tbl, row_id) VALUES ('%T', NEW.id);''';
+      final log = body.replaceAll('%T', n);
+      await db.customStatement('DROP TRIGGER IF EXISTS hub_ai_$n');
       await db.customStatement('''
-CREATE TRIGGER IF NOT EXISTS hub_ai_$n AFTER INSERT ON $n BEGIN
-  INSERT OR REPLACE INTO hub_log (tbl, row_id) VALUES ('$n', NEW.id);
+CREATE TRIGGER hub_ai_$n AFTER INSERT ON $n BEGIN$log
 END''');
       // Ghi khi dòng được sửa, trừ khi app chỉ đánh dấu đã đồng bộ hay tính lại
       // tồn kho (UPDATE OF chỉ chạy khi câu lệnh có sửa một trong các cột này).
@@ -135,8 +141,7 @@ END''');
       ].join(', ');
       await db.customStatement('DROP TRIGGER IF EXISTS hub_au_$n');
       await db.customStatement('''
-CREATE TRIGGER hub_au_$n AFTER UPDATE OF $cols ON $n BEGIN
-  INSERT OR REPLACE INTO hub_log (tbl, row_id) VALUES ('$n', NEW.id);
+CREATE TRIGGER hub_au_$n AFTER UPDATE OF $cols ON $n BEGIN$log
 END''');
       // Dòng có từ trước khi bật máy chủ.
       await db.customStatement(

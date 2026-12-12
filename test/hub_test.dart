@@ -140,6 +140,20 @@ void main() {
     expect(phoneItems, hasLength(1));
     expect(phoneItems.first.quantity, 3);
 
+    // Điện thoại sửa đơn đã có trên máy POS (ghi đè dòng cũ) -> vẫn đẩy được.
+    await (phone.update(phone.orders)..where((x) => x.id.equals(oid))).write(
+      OrdersCompanion(
+        discount: const Value(5000),
+        updatedAt: Value(DateTime.now().add(const Duration(seconds: 2))),
+        synced: const Value(false),
+      ),
+    );
+    await eng.run();
+    final o2 = await (pos.select(
+      pos.orders,
+    )..where((x) => x.id.equals(oid))).getSingle();
+    expect(o2.discount, 5000);
+
     // Chạy lại đồng bộ không làm đổi số lượng.
     await eng.run();
     await eng.run();
