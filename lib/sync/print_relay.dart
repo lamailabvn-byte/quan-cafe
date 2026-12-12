@@ -154,6 +154,7 @@ class PrintRelay extends ChangeNotifier {
 
   /// Máy không có máy in: gửi lệnh in sang máy tính tiền, chờ tối đa ~8 giây xem đã in chưa.
   Future<String> send(String kind, Map<String, dynamic> data) async {
+    if (sync.hubMode && sync.connected) return sync.hubPrint(kind, data);
     final c = sync.client;
     final sid = sync.shopId;
     if (c == null || sid == null || !sync.connected) {

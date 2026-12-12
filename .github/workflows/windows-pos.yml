@@ -1,0 +1,79 @@
+# Build app Windows cho máy POS (có máy chủ trong quán + app web cho điện thoại),
+# đưa file .zip lên trang Releases. Chạy khi đẩy lên nhánh làm bản máy chủ hoặc bấm
+# "Run workflow" trong tab Actions. Không đụng gì tới web Cloudflare đang chạy.
+name: App Windows (máy POS)
+
+on:
+  push:
+    branches: [claude/project-thread-9cg5l0]
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.1
+          cache: true
+      - run: flutter pub get
+      - name: Build app web (máy POS phát cho điện thoại)
+        run: bash tool/build_web.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hub_web
+          path: build/web
+          retention-days: 3
+
+  windows:
+    needs: web
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      # flutter-action cần unzip, máy Windows của GitHub không có: tự tải Flutter bằng git.
+      - name: Cài Flutter 3.50.1
+        shell: pwsh
+        run: |
+          git clone --depth 1 --branch 3.50.1 https://github.com/flutter/flutter.git C:\flutter
+          "C:\flutter\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+      - run: flutter --version
+      - run: flutter config --enable-windows-desktop
+      - run: flutter pub get
+      - run: flutter build windows --release
+      - uses: actions/download-artifact@v4
+        with:
+          name: hub_web
+          path: build/windows/x64/runner/Release/data/hub_web
+      - name: Đóng gói .zip
+        shell: pwsh
+        run: |
+          $ver = (Select-String -Path pubspec.yaml -Pattern '^version:\s*([0-9.]+)').Matches[0].Groups[1].Value
+          $name = "CoffeeYenLan-Windows-$ver.zip"
+          Rename-Item build/windows/x64/runner/Release/quan_cafe.exe "CoffeeYenLan.exe"
+          Copy-Item tool/windows/*.bat build/windows/x64/runner/Release/
+          # Thư viện Visual C++ mà app Flutter cần (Win10 cài mới có thể chưa có).
+          foreach ($d in 'msvcp140.dll','vcruntime140.dll','vcruntime140_1.dll') {
+            Copy-Item "C:\Windows\System32\$d" build/windows/x64/runner/Release/
+          }
+          Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath $name
+          Get-Item $name | Format-List Name, Length
+          "ZIP=$name" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "VER=$ver" | Out-File -FilePath $env:GITHUB_ENV -Append
+      - name: Đưa lên Releases
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="windows-v${VER}-${GITHUB_RUN_NUMBER}"
+          gh release create "$TAG" "$ZIP" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Coffee Yến Lan Windows ($TAG)" --prerelease \
+            --notes "App Windows cho máy POS (Win10). Giải nén vào C:\\CoffeeYenLan, chạy CoffeeYenLan.exe. Có máy chủ trong quán cho điện thoại." \
+            || gh release upload "$TAG" "$ZIP" --clobber --repo "$GITHUB_REPOSITORY"

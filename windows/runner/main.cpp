@@ -13,6 +13,18 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     CreateAndAttachConsole();
   }
 
+  // Chỉ chạy 1 app trên máy (2 app cùng lúc sẽ tranh nhau dữ liệu và cổng máy chủ):
+  // mở lần 2 thì đưa cửa sổ đang chạy lên trước.
+  ::CreateMutexW(nullptr, TRUE, L"Local\\CoffeeYenLanPOS");
+  if (::GetLastError() == ERROR_ALREADY_EXISTS) {
+    HWND existing = ::FindWindowW(nullptr, L"Coffee Y\x1EBFn Lan");
+    if (existing) {
+      ::ShowWindow(existing, SW_RESTORE);
+      ::SetForegroundWindow(existing);
+    }
+    return EXIT_SUCCESS;
+  }
+
   // Initialize COM, so that it is available for use in the library and/or
   // plugins.
   ::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
@@ -27,7 +39,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   FlutterWindow window(project);
   Win32Window::Point origin(10, 10);
   Win32Window::Size size(1280, 720);
-  if (!window.Create(L"quan_cafe", origin, size)) {
+  if (!window.Create(L"Coffee Y\x1EBFn Lan", origin, size)) {
     return EXIT_FAILURE;
   }
   window.SetQuitOnClose(true);

@@ -9,10 +9,12 @@ import 'config.dart';
 import 'data/connection/reset_native.dart'
     if (dart.library.js_interop) 'data/connection/reset_web.dart';
 import 'data/database.dart';
+import 'hub/hub_server.dart';
 import 'sync/print_relay.dart';
 import 'sync/sync_service.dart';
 import 'ui/change_password_screen.dart';
 import 'ui/home_screen.dart';
+import 'ui/hub_section.dart';
 import 'ui/account_screen.dart';
 import 'ui/login_screen.dart';
 import 'ui/setup_owner_screen.dart';
@@ -34,6 +36,13 @@ Future<void> main() async {
   final printRelay = PrintRelay(db, sync);
   final auth = AuthService(db)..restore();
   auth.addListener(() => printRelay.refresh());
+  // Bản 1.25: app Windows trên máy POS làm máy chủ trong quán.
+  final hub = hubHostPlatform ? HubServer(db) : null;
+  if (hub != null) {
+    db.getSetting('hub_enabled').then((v) {
+      if (v != '0') hub.start();
+    });
+  }
   runApp(
     MultiProvider(
       providers: [
@@ -42,6 +51,7 @@ Future<void> main() async {
         ChangeNotifierProvider.value(value: sync),
         Provider<StockAlert?>.value(value: stockAlert),
         ChangeNotifierProvider<PrintRelay?>.value(value: printRelay),
+        ChangeNotifierProvider<HubServer?>.value(value: hub),
       ],
       child: const QuanCafeApp(),
     ),
@@ -67,12 +77,14 @@ class QuanCafeApp extends StatelessWidget {
       navigatorKey: navigatorKey,
       navigatorObservers: [shiftRouteTracker],
       builder: (context, child) => SyncBanner(
-        child: ShiftLockWatcher(
-          navigatorKey: navigatorKey,
-          child: StockAlertListener(
-            alert: context.read<StockAlert?>(),
+        child: DuplicateTablesBanner(
+          child: ShiftLockWatcher(
             navigatorKey: navigatorKey,
-            child: child ?? const SizedBox.shrink(),
+            child: StockAlertListener(
+              alert: context.read<StockAlert?>(),
+              navigatorKey: navigatorKey,
+              child: child ?? const SizedBox.shrink(),
+            ),
           ),
         ),
       ),

@@ -8,11 +8,24 @@ import 'remote.dart';
 /// - Kéo: lấy các dòng server_updated_at mới hơn lần kéo trước, ghi vào máy nếu mới hơn bản đang có.
 /// - Tồn kho được tính lại từ phiếu nhập và đơn đã bán, nên nhiều máy cùng bán không bị lệch.
 class SyncEngine {
-  SyncEngine(this.db, this.remote, this.shopId);
+  SyncEngine(
+    this.db,
+    this.remote,
+    this.shopId, {
+    this.cursorPrefix = 'sync_cursor_',
+    this.inclusiveCursor = true,
+  });
 
   final AppDatabase db;
   final SyncRemote remote;
   final String shopId;
+
+  /// Khóa lưu mốc kéo về của từng bảng. Máy chủ trong quán (POS) dùng mốc riêng
+  /// ('hub_cursor_') để không lẫn với mốc của Supabase.
+  final String cursorPrefix;
+
+  /// Supabase trả các dòng có mốc >= since (trùng dòng cuối); máy chủ POS trả > since.
+  final bool inclusiveCursor;
 
   static const pageSize = 500;
 
@@ -250,6 +263,34 @@ DELETE FROM shifts WHERE synced = 0
     return data.length - heldIds.length;
   }
 
+  /// Bảng đồng bộ theo tên (null nếu không phải bảng đồng bộ).
+  TableInfo<Table, dynamic>? tableByName(String name) =>
+      tables.where((x) => x.actualTableName == name).firstOrNull;
+
+  /// Dòng trên máy -> dạng gửi lên server (ngày giờ ISO, true/false).
+  Map<String, dynamic> toRemote(
+    TableInfo<Table, dynamic> t,
+    Map<String, dynamic> row,
+  ) => _toRemote(t, row);
+
+  /// Dòng dạng server -> dòng trên máy. [synced] = false: máy chủ POS nhận từ
+  /// máy trong quán, còn phải đẩy tiếp lên Supabase.
+  Map<String, dynamic> toLocal(
+    TableInfo<Table, dynamic> t,
+    Map<String, dynamic> row, {
+    bool synced = true,
+  }) {
+    final out = _toLocal(t, row);
+    if (!synced) out['synced'] = 0;
+    return out;
+  }
+
+  /// Ghi các dòng vào máy (giữ bản có updated_at mới hơn).
+  Future<void> upsertLocal(
+    TableInfo<Table, dynamic> t,
+    List<Map<String, dynamic>> rows,
+  ) => _upsertLocal(t, rows);
+
   Map<String, dynamic> _toRemote(
     TableInfo<Table, dynamic> t,
     Map<String, dynamic> row,
@@ -274,7 +315,7 @@ DELETE FROM shifts WHERE synced = 0
   // ---------- Kéo về ----------
   Future<int> _pull(TableInfo<Table, dynamic> t) async {
     final name = t.actualTableName;
-    final cursorKey = 'sync_cursor_$name';
+    final cursorKey = '$cursorPrefix$name';
     var since = await db.getSetting(cursorKey);
     var total = 0;
     while (true) {
@@ -285,7 +326,10 @@ DELETE FROM shifts WHERE synced = 0
       await _upsertLocal(t, local);
       total += rows.length;
       final last = rows.last['server_updated_at'] as String;
-      final newCursor = last == since && rows.length == pageSize ? null : last;
+      final newCursor =
+          inclusiveCursor && last == since && rows.length == pageSize
+          ? null
+          : last;
       if (newCursor == null)
         break; // tránh lặp vô hạn khi cả trang cùng một thời điểm
       since = newCursor;
