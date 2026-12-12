@@ -266,6 +266,13 @@ class SyncService extends ChangeNotifier {
     accountMode = await db.getSetting('account_mode');
     if (!configured) return;
     shopId = await db.getSetting('remote_shop_id');
+    // Bản 1.23: máy đã có dữ liệu thì để app vẽ màn hình trước, vài giây sau mới đồng bộ
+    // (máy POS yếu, đồng bộ đầy đủ lúc mở làm app mở chậm). Máy mới thì đồng bộ liền.
+    var hasData = false;
+    try {
+      hasData = await db.hasOwner();
+    } catch (_) {}
+    if (hasData) await Future<void>.delayed(const Duration(seconds: 4));
     _timer?.cancel();
     _timer = Timer.periodic(interval, (_) => syncNow());
     notifyListeners();
@@ -427,6 +434,10 @@ class SyncService extends ChangeNotifier {
       if (_again) {
         _again = false;
         _kick(const Duration(milliseconds: 200), onlyIfUnsynced: true);
+      } else if (lastError != null) {
+        // Bản 1.24: đang mất kết nối thì 15 giây thử lại một lần, có mạng là
+        // thanh "MẤT KẾT NỐI" tắt ngay và đơn trên máy được gửi lên liền.
+        _kick(const Duration(seconds: 15), full: true);
       }
     }
   }

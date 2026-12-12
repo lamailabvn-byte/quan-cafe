@@ -1206,8 +1206,9 @@ class LineTools extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final has = (it.note ?? '').isNotEmpty;
-    const muted = Color(0xFF4A5470);
-    const hot = Color(0xFFE65100);
+    // Màu đậm, chữ to để nhân viên nhìn thấy rõ (bản cũ xám nhạt bị chìm).
+    const muted = Color(0xFF0F2C78);
+    const hot = Color(0xFFD84315);
     Widget chip(
       IconData icon,
       String text,
@@ -1217,11 +1218,11 @@ class LineTools extends StatelessWidget {
     ) => InkWell(
       onTap: f,
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 3),
+        padding: const EdgeInsets.symmetric(vertical: 5),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 16, color: c),
+            Icon(icon, size: 19, color: c),
             const SizedBox(width: 4),
             Flexible(
               child: Text(
@@ -1229,9 +1230,11 @@ class LineTools extends StatelessWidget {
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: bold ? FontWeight.w600 : FontWeight.normal,
+                  fontSize: 14.5,
+                  fontWeight: bold ? FontWeight.w800 : FontWeight.w700,
                   color: c,
+                  decoration: TextDecoration.underline,
+                  decorationColor: c,
                 ),
               ),
             ),

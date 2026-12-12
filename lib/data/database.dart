@@ -38,7 +38,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? openConnection());
 
   @override
-  int get schemaVersion => 13;
+  int get schemaVersion => 14;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -75,6 +75,10 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from < 12) await m.createTable(payAdjustments);
       if (from < 13) await m.createTable(activityLog);
+      if (from < 14 && from >= 8) {
+        await m.addColumn(cashClosings, cashClosings.expenseTotal);
+        await m.addColumn(cashClosings, cashClosings.otherIncome);
+      }
       if (from < 7) {
         await m.addColumn(attendance, attendance.paidFrom);
         await m.addColumn(attendance, attendance.editLog);
@@ -391,9 +395,31 @@ class AppDatabase extends _$AppDatabase {
     appSettings,
   )..where((s) => s.key.equals(key))).getSingleOrNull())?.value;
 
-  Future<Map<String, String>> allSettings() async => {
-    for (final s in await select(appSettings).get()) s.key: s.value,
-  };
+  /// Tài khoản nhận tiền: lưu chung cả quán (shop_config, đồng bộ) để máy nào cũng hiện
+  /// đúng mã QR. Máy cũ chỉ có bản lưu riêng trên máy thì vẫn dùng bản đó.
+  static const sharedPaymentKeys = [
+    'bank_bin',
+    'bank_account',
+    'bank_holder',
+    'momo_bin',
+    'momo_account',
+    'momo_holder',
+  ];
+
+  Future<Map<String, String>> allSettings() async {
+    final m = {for (final s in await select(appSettings).get()) s.key: s.value};
+    for (final k in sharedPaymentKeys) {
+      final v = await getConfig(k);
+      if (v != null) m[k] = v;
+    }
+    return m;
+  }
+
+  /// Lưu tài khoản nhận tiền cho cả quán (và trên máy này).
+  Future<void> setPaymentSetting(String key, String value) async {
+    await setSetting(key, value);
+    await setConfig(key, value);
+  }
 
   Future<void> setSetting(String key, String value) => into(
     appSettings,
@@ -635,7 +661,7 @@ class AppDatabase extends _$AppDatabase {
       }
       await log(
         'pay',
-        'Bán ${lines.length} món (${paymentMethod == 'transfer' ? 'chuyển khoản' : 'tiền mặt'})',
+        'Bán ${lines.length} món (${paymentLogLabel(paymentMethod)})',
         orderId: orderId,
         amount: subtotal - disc,
         staffId: staffId,
@@ -856,7 +882,8 @@ class AppDatabase extends _$AppDatabase {
             ..limit(1))
           .getSingleOrNull();
 
-  /// Tiền bán được từ lần chốt ca trước (hoặc từ đầu ngày) tới [now].
+  /// Tiền bán được từ lần chốt ca trước (hoặc từ đầu ngày) tới [now],
+  /// kèm các khoản chi / thu khác trong sổ thu chi cùng khoảng giờ đó.
   Future<ShiftCash> currentShiftCash({DateTime? now}) async {
     final t = now ?? DateTime.now();
     final last = await lastClosing();
@@ -864,26 +891,83 @@ class AppDatabase extends _$AppDatabase {
     final from =
         last?.closedAt.add(const Duration(seconds: 1)) ??
         DateTime(t.year, t.month, t.day);
-    var cash = 0, transfer = 0, count = 0;
-    for (final (o, _) in await paidOrders(
-      from,
-      t.add(const Duration(seconds: 1)),
-    )) {
+    final end = t.add(const Duration(seconds: 1));
+    var cash = 0, transfer = 0, momo = 0, count = 0;
+    for (final (o, _) in await paidOrders(from, end)) {
       count++;
       if ((o.paymentMethod ?? 'cash') == 'cash') {
         cash += o.total;
       } else {
         transfer += o.total;
+        if (o.paymentMethod == 'momo') momo += o.total;
       }
+    }
+    final items = await expensesWithNames(from, end);
+    final dayStart = DateTime(t.year, t.month, t.day);
+    var dayChi = 0;
+    for (final (e, _) in await expensesWithNames(dayStart, end)) {
+      if (e.kind == 'chi') dayChi += e.amount;
     }
     return ShiftCash(
       from: from,
       openingCash: last == null ? 0 : last.counted - last.withdrawn,
       cash: cash,
       transfer: transfer,
+      momo: momo,
       count: count,
+      items: items,
+      dayExpense: dayChi,
     );
   }
+
+  /// Các khoản thu chi trong [from, to), cũ trước mới sau, kèm tên người nhập.
+  Future<List<(Expense, String)>> expensesWithNames(
+    DateTime from,
+    DateTime to,
+  ) async {
+    final q =
+        select(expenses)
+            .join([leftOuterJoin(staff, staff.id.equalsExp(expenses.staffId))])
+          ..where(
+            expenses.deleted.equals(false) &
+                expenses.at.isBiggerOrEqualValue(from) &
+                expenses.at.isSmallerThanValue(to),
+          )
+          ..orderBy([OrderingTerm.asc(expenses.at)]);
+    return [
+      for (final r in await q.get())
+        (
+          r.readTable(expenses),
+          r.readTableOrNull(staff)?.name ??
+              (r.readTable(expenses).staffId == null ? 'không rõ' : '?'),
+        ),
+    ];
+  }
+
+  /// Phần chuyển khoản qua MoMo của một lần chốt ca (tính lại từ đơn đã thu).
+  Future<int> closingMomo(CashClosing c) async {
+    var momo = 0;
+    for (final (o, _) in await paidOrders(
+      c.fromTime,
+      c.closedAt.add(const Duration(seconds: 1)),
+    )) {
+      if (o.paymentMethod == 'momo') momo += o.total;
+    }
+    return momo;
+  }
+
+  /// Các khoản thu chi thuộc một lần chốt ca.
+  Future<List<(Expense, String)>> closingExpenses(CashClosing c) =>
+      expensesWithNames(c.fromTime, c.closedAt.add(const Duration(seconds: 1)));
+
+  /// Giờ chốt ca gần nhất (khoản thu chi trước giờ này đã nằm trong phiếu chốt).
+  Stream<DateTime?> watchLastClosedAt() =>
+      (select(cashClosings)
+            ..where((c) => c.deleted.equals(false))
+            ..orderBy([(c) => OrderingTerm.desc(c.closedAt)])
+            ..limit(1))
+          .watchSingleOrNull()
+          .map((c) => c?.closedAt);
 
   Future<CashClosing> closeShift({
     required String staffId,
@@ -908,16 +992,26 @@ class AppDatabase extends _$AppDatabase {
         counted: Value(counted),
         withdrawn: Value(withdrawn),
         note: Value(note == null || note.trim().isEmpty ? null : note.trim()),
+        expenseTotal: Value(data.expense),
+        otherIncome: Value(data.otherIncome),
       ),
     );
     return (select(cashClosings)..where((c) => c.id.equals(id))).getSingle();
   }
 
-  Stream<List<(CashClosing, String)>> watchClosings({int limit = 60}) {
+  Stream<List<(CashClosing, String)>> watchClosings({
+    int limit = 60,
+    DateTime? since,
+  }) {
     final q =
         select(cashClosings)
             .join([innerJoin(staff, staff.id.equalsExp(cashClosings.staffId))])
-          ..where(cashClosings.deleted.equals(false))
+          ..where(
+            cashClosings.deleted.equals(false) &
+                (since == null
+                    ? const Constant(true)
+                    : cashClosings.closedAt.isBiggerOrEqualValue(since)),
+          )
           ..orderBy([OrderingTerm.desc(cashClosings.closedAt)])
           ..limit(limit);
     return q.watch().map(
@@ -1661,6 +1755,8 @@ class AppDatabase extends _$AppDatabase {
           r.cash += o.total;
         case 'transfer':
           r.transfer += o.total;
+        case 'momo':
+          r.momo += o.total;
         default:
           r.other += o.total;
       }
@@ -1699,7 +1795,7 @@ class AppDatabase extends _$AppDatabase {
     );
     await log(
       'pay',
-      'Thanh toán ${o.code} (${paymentMethod == 'transfer' ? 'chuyển khoản' : 'tiền mặt'})'
+      'Thanh toán ${o.code} (${paymentLogLabel(paymentMethod)})'
           '${disc > 0 ? ' · giảm ${formatMoney(disc)}' : ''}',
       orderId: orderId,
       tableLabel: o.tableLabel,
@@ -1852,6 +1948,17 @@ WHERE track_stock = 1
       ),
     );
     return null;
+  }
+
+  /// Đổi mật khẩu (đã băm) của một người, đồng bộ lên server như các thay đổi khác.
+  Future<void> setStaffPassword(String id, String hash) async {
+    await (update(staff)..where((s) => s.id.equals(id))).write(
+      StaffCompanion(
+        passwordHash: Value(hash),
+        updatedAt: Value(DateTime.now()),
+        synced: const Value(false),
+      ),
+    );
   }
 
   /// Cách tính lương: theo giờ ('hour') hoặc theo ca ('shift', kèm lương 1 ca).
@@ -2173,6 +2280,64 @@ WHERE track_stock = 1
     );
   }
 
+  /// Đánh dấu trong editLog của lượt app tự chấm công về.
+  static const autoCheckoutMark = 'Tự động: chấm về';
+
+  static bool isAutoCheckout(AttendanceData a) =>
+      (a.editLog ?? '').contains(autoCheckoutMark);
+
+  /// Các lượt nhân viên (role staff) còn đang trong ca mà đã quá giờ hết ca + số phút quy định.
+  /// Trả về (lượt, giờ hết ca).
+  Future<List<(AttendanceData, DateTime)>> overdueSessions({
+    DateTime? now,
+  }) async {
+    final mins = await lockAfterShiftMinutes();
+    if (mins <= 0) return const [];
+    final t = now ?? DateTime.now();
+    final q = select(attendance).join([
+      innerJoin(staff, staff.id.equalsExp(attendance.staffId)),
+    ])..where(attendance.checkOut.isNull() & attendance.deleted.equals(false));
+    final out = <(AttendanceData, DateTime)>[];
+    for (final r in await q.get()) {
+      if (r.readTable(staff).role != 'staff') continue;
+      final a = r.readTable(attendance);
+      final lock = await shiftLockAt(a);
+      if (lock == null || t.isBefore(lock)) continue;
+      out.add((a, lock.subtract(Duration(minutes: mins))));
+    }
+    return out;
+  }
+
+  /// Quá giờ hết ca + số phút quy định mà nhân viên chưa chấm công về: app tự ghi giờ về
+  /// bằng giờ hết ca, ghi "Tự động" vào lịch sử để chủ quán kiểm tra. Máy nào chạy trước
+  /// cũng được, chạy lại không ghi đè (chỉ sửa lượt còn đang làm). Trả về số lượt đã chấm.
+  Future<int> autoCheckOutOverdue({DateTime? now}) async {
+    final t = now ?? DateTime.now();
+    final mins = await lockAfterShiftMinutes();
+    var n = 0;
+    for (final (a, end) in await overdueSessions(now: t)) {
+      String two(int v) => v.toString().padLeft(2, '0');
+      final line =
+          '${two(t.day)}/${two(t.month)} ${two(t.hour)}:${two(t.minute)} '
+          '$autoCheckoutMark ${two(end.hour)}:${two(end.minute)} '
+          '(quá giờ hết ca $mins phút chưa chấm công về)';
+      n +=
+          await (update(
+            attendance,
+          )..where((x) => x.id.equals(a.id) & x.checkOut.isNull())).write(
+            AttendanceCompanion(
+              checkOut: Value(end),
+              editLog: Value(
+                [if ((a.editLog ?? '').isNotEmpty) a.editLog!, line].join('\n'),
+              ),
+              updatedAt: Value(t),
+              synced: const Value(false),
+            ),
+          );
+    }
+    return n;
+  }
+
   /// Tính giờ khóa: lấy ca đăng ký đang chạy lúc vào ca (hoặc bắt đầu trong 3 tiếng sau đó),
   /// nối thêm các ca đăng ký liền nhau (ca sau bắt đầu trước giờ khóa của ca trước),
   /// khóa sau giờ hết ca cuối cùng [lockMinutes] phút. Không đăng ký ca nào lúc đó thì lấy
@@ -2276,6 +2441,56 @@ WHERE track_stock = 1
       ),
     );
     return null;
+  }
+
+  /// Chủ quán / Admin thêm giờ công phát sinh (làm ngoài giờ mà không chấm công được):
+  /// thêm một lượt chấm công từ [from] đến [to], ghi lý do + người thêm.
+  Future<String?> addExtraAttendance(
+    String staffId, {
+    required DateTime from,
+    required DateTime to,
+    required String reason,
+    required String editorName,
+  }) async {
+    if (reason.trim().isEmpty) return 'Phải ghi lý do';
+    if (!to.isAfter(from)) return 'Số giờ phải lớn hơn 0';
+    if (to.difference(from).inHours > 24) return 'Tối đa 24 giờ một lần';
+    String two(int v) => v.toString().padLeft(2, '0');
+    String t(DateTime d) => '${two(d.hour)}:${two(d.minute)}';
+    final now = DateTime.now();
+    await into(attendance).insert(
+      AttendanceCompanion.insert(
+        id: newId(),
+        staffId: staffId,
+        checkIn: from,
+        checkOut: Value(to),
+        editLog: Value(
+          '${two(now.day)}/${two(now.month)} ${t(now)} $editorName '
+          '$extraAttendanceMark ${t(from)}-${t(to)}. Lý do: ${reason.trim()}',
+        ),
+      ),
+    );
+    return null;
+  }
+
+  static const extraAttendanceMark = 'thêm giờ phát sinh';
+
+  static bool isExtraAttendance(AttendanceData a) =>
+      (a.editLog ?? '').contains(extraAttendanceMark);
+
+  /// Xóa một lượt giờ phát sinh (chỉ lượt do chủ quán thêm tay).
+  Future<void> deleteExtraAttendance(String id) async {
+    final a = await (select(
+      attendance,
+    )..where((t) => t.id.equals(id))).getSingleOrNull();
+    if (a == null || !isExtraAttendance(a)) return;
+    await (update(attendance)..where((t) => t.id.equals(id))).write(
+      AttendanceCompanion(
+        deleted: const Value(true),
+        updatedAt: Value(DateTime.now()),
+        synced: const Value(false),
+      ),
+    );
   }
 
   Stream<List<(AttendanceData, StaffData)>> watchAttendance(
@@ -2684,6 +2899,13 @@ WHERE track_stock = 1
       );
 }
 
+/// Tên hình thức thanh toán ghi trong nhật ký thao tác.
+String paymentLogLabel(String? m) => switch (m) {
+  'transfer' => 'chuyển khoản ngân hàng',
+  'momo' => 'MoMo',
+  _ => 'tiền mặt',
+};
+
 DateTime dayOnly(DateTime d) => DateTime(d.year, d.month, d.day);
 
 /// Giờ công của một lượt chấm (tính từ giờ ca nếu vào sớm).
@@ -2866,25 +3088,54 @@ class ShiftCash {
     required this.openingCash,
     required this.cash,
     required this.transfer,
+    this.momo = 0,
     required this.count,
+    this.items = const [],
+    this.dayExpense = 0,
   });
   final DateTime from;
   final int openingCash;
   final int cash;
+
+  /// Các khoản thu chi trong ca (kèm tên người nhập).
+  final List<(Expense, String)> items;
+
+  /// Tổng chi cả ngày hôm nay (để đối chiếu).
+  final int dayExpense;
+
+  int get expense =>
+      items.where((x) => x.$1.kind == 'chi').fold(0, (a, x) => a + x.$1.amount);
+  int get otherIncome =>
+      items.where((x) => x.$1.kind == 'thu').fold(0, (a, x) => a + x.$1.amount);
+
+  /// Tất cả chuyển khoản (ngân hàng + MoMo).
   final int transfer;
+
+  /// Phần chuyển khoản qua MoMo (đã nằm trong [transfer]).
+  final int momo;
   final int count;
-  int get expected => openingCash + cash;
+  int get expected => openingCash + cash + otherIncome - expense;
+}
+
+extension CashClosingMath on CashClosing {
+  /// Két phải có = đầu ca + bán tiền mặt + thu khác − chi trong ca.
+  int get expected => openingCash + cashSales + otherIncome - expenseTotal;
+  int get diff => counted - expected;
+
+  /// Tổng tiền ca = tiền mặt đếm được trong két + chuyển khoản (NH + MoMo).
+  int get totalMoney => counted + transferSales;
 }
 
 class CashRow {
   CashRow(this.period);
   final DateTime period; // ngày (hoặc tháng)
   int cash = 0;
-  int transfer = 0;
+  int transfer = 0; // chuyển khoản ngân hàng
+  int momo = 0;
   int other = 0;
   int count = 0;
   int discount = 0;
-  int get total => cash + transfer + other;
+  int get total => cash + transfer + momo + other;
 }
 
 class SaleRecord {

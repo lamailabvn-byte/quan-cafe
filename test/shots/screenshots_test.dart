@@ -19,11 +19,13 @@ import 'package:quan_cafe/ui/login_screen.dart';
 import 'package:quan_cafe/ui/order_screen.dart';
 import 'package:quan_cafe/ui/report_screen.dart';
 import 'package:quan_cafe/ui/cash_book_screen.dart';
+import 'package:quan_cafe/ui/close_shift_screen.dart';
 import 'package:quan_cafe/ui/wipe_test_data.dart';
 import 'package:quan_cafe/ui/stock_alert_listener.dart';
 import 'package:quan_cafe/ui/schedule_screen.dart';
 import 'package:quan_cafe/ui/order_actions.dart' show showAddDialog;
 import 'package:quan_cafe/ui/tables_screen.dart';
+import 'package:quan_cafe/ui/sync_banner.dart';
 import 'package:quan_cafe/ui/theme.dart';
 
 Future<void> _loadFonts() async {
@@ -283,6 +285,14 @@ void main() {
     '8_lich_su_ban': (tablet, () => const SalesHistoryScreen()),
     '9_lich_su_ban_dien_thoai': (phone, () => const SalesHistoryScreen()),
     '2c_so_do_ban_1900': (const Size(1900, 930), () => const TablesScreen()),
+    'm_mat_ket_noi_1900': (
+      const Size(1900, 930),
+      () => const SyncBanner(debugOffline: true, child: TablesScreen()),
+    ),
+    'm_mat_ket_noi_dien_thoai': (
+      phone,
+      () => const SyncBanner(debugOffline: true, child: TablesScreen()),
+    ),
     '3c_goi_mon_1900': (
       const Size(1900, 930),
       () => OrderScreen(orderId: order7),
@@ -310,7 +320,9 @@ void main() {
     'g_mang_ve_size': (tablet, () => OrderScreen(orderId: takeaway2)),
     'm_them_mon_tai_cho': (
       phone,
-      () => _DialogHost((c) => showAddDialog(c, traSua, tops, tableLabel: 'Bàn 3')),
+      () => _DialogHost(
+        (c) => showAddDialog(c, traSua, tops, tableLabel: 'Bàn 3'),
+      ),
     ),
     'n_bang_luong': (
       const Size(1024, 768),
@@ -335,4 +347,114 @@ void main() {
       await shot(tester, e.key, e.value.$1, e.value.$2());
     }, skip: !enabled);
   }
+
+  for (final (name, size) in [
+    ('q_chot_ca', const Size(560, 1700)),
+    ('q2_chot_ca_may_tinh', const Size(1280, 1500)),
+  ]) {
+    testWidgets(name, (tester) async {
+      await seed(tester);
+      await tester.runAsync(() async {
+        final t = DateTime.now();
+        final day = DateTime(t.year, t.month, t.day);
+        await db.addExpense(
+          kind: 'chi',
+          category: 'Đá',
+          amount: 30000,
+          staffId: anId,
+          at: day.add(const Duration(minutes: 1)),
+        );
+        await db.closeShift(
+          staffId: anId,
+          data: await db.currentShiftCash(
+            now: day.add(const Duration(minutes: 2)),
+          ),
+          openingCash: 500000,
+          counted: 470000,
+          withdrawn: 0,
+          now: day.add(const Duration(minutes: 2)),
+        );
+        await db.addExpense(
+          kind: 'chi',
+          category: 'Sữa',
+          amount: 120000,
+          note: '4 hộp Ông Thọ',
+          staffId: binhId,
+        );
+        await db.addExpense(
+          kind: 'chi',
+          category: 'Gas',
+          amount: 350000,
+          staffId: anId,
+        );
+        await db.addExpense(
+          kind: 'thu',
+          category: 'Bán ve chai',
+          amount: 25000,
+          staffId: binhId,
+        );
+      });
+      await shot(tester, name, size, const CloseShiftScreen());
+    }, skip: !enabled);
+  }
+
+  testWidgets('p_thanh_toan_momo', (tester) async {
+    await seed(tester);
+    await tester.runAsync(() async {
+      await db.setPaymentSetting('bank_bin', '970436');
+      await db.setPaymentSetting('bank_account', '0123456789');
+      await db.setPaymentSetting('momo_account', '99MM25291M22007658');
+      await db.setPaymentSetting('momo_holder', 'COFFEE YEN LAN');
+    });
+    final o = await tester.runAsync(
+      () =>
+          (db.select(db.orders)..where((t) => t.id.equals(order7))).getSingle(),
+    );
+    debugDisableShadows = false;
+    const size = Size(1024, 900);
+    await tester.binding.setSurfaceSize(size);
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          Provider<AppDatabase>.value(value: db),
+          ChangeNotifierProvider.value(value: auth),
+          ChangeNotifierProvider(create: (_) => SyncService(db)),
+        ],
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: buildTheme().copyWith(
+            textTheme: buildTheme().textTheme.apply(fontFamily: 'Roboto'),
+          ),
+          home: _DialogHost((c) => showPayment(c, o!)),
+        ),
+      ),
+    );
+    Future<void> settle() async {
+      for (var i = 0; i < 6; i++) {
+        await tester.runAsync(
+          () => Future.delayed(const Duration(milliseconds: 60)),
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    await settle();
+    await tester.tap(find.text('CHUYỂN KHOẢN'));
+    await settle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('p_thanh_toan_ngan_hang.png'),
+    );
+    await tester.tap(find.text('MOMO'));
+    await settle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('p_thanh_toan_momo.png'),
+    );
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 2));
+    debugDisableShadows = true;
+  }, skip: !enabled);
 }

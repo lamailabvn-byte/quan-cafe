@@ -21,8 +21,12 @@ class VietQr {
     ('970440', 'SeABank'),
     ('970431', 'Eximbank'),
     ('970449', 'LPBank'),
+    ('970454', 'BVBank (Bản Việt)'),
     ('970428', 'Nam A Bank'),
   ];
+
+  /// Ví MoMo nhận tiền qua tài khoản ảo ở BVBank (Bản Việt).
+  static const momoBin = '970454';
 
   static String bankName(String bin) =>
       banks.where((b) => b.$1 == bin).firstOrNull?.$2 ?? bin;

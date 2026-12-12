@@ -69,6 +69,36 @@ class AuthService extends ChangeNotifier {
   static String hashPin(String staffId, String pin) =>
       sha256.convert(utf8.encode('$staffId:$pin')).toString();
 
+  /// Mật khẩu mặc định: ai còn dùng mật khẩu này thì phải đổi ngay khi đăng nhập.
+  static const defaultPassword = '123456';
+
+  /// Người đang đăng nhập có mật khẩu riêng (tên đăng nhập + mật khẩu).
+  bool get hasPassword => _current?.passwordHash != null;
+
+  /// Còn dùng mật khẩu mặc định 123456 -> bắt đổi trước khi vào app.
+  bool get mustChangePassword {
+    final c = _current;
+    return c != null &&
+        c.passwordHash != null &&
+        c.passwordHash == hashPin(c.id, defaultPassword);
+  }
+
+  /// Tự đổi mật khẩu của mình. Trả về null nếu xong, hoặc câu báo lỗi.
+  Future<String?> changePassword(String oldPw, String newPw) async {
+    final c = _current;
+    if (c == null || c.passwordHash == null)
+      return 'Tài khoản này chưa có mật khẩu';
+    if (c.passwordHash != hashPin(c.id, oldPw)) return 'Mật khẩu cũ không đúng';
+    if (!isValidPassword(newPw)) return 'Mật khẩu mới ít nhất 6 ký tự';
+    if (newPw == defaultPassword)
+      return 'Không dùng lại mật khẩu mặc định 123456';
+    if (newPw == oldPw) return 'Mật khẩu mới phải khác mật khẩu cũ';
+    await db.setStaffPassword(c.id, hashPin(c.id, newPw));
+    await db.log('password', 'Tự đổi mật khẩu');
+    await refreshCurrent();
+    return null;
+  }
+
   static bool isValidPin(String pin) => RegExp(r'^\d{4,6}$').hasMatch(pin);
 
   /// Tên đăng nhập: 3-30 ký tự chữ thường không dấu, số, dấu chấm hoặc gạch dưới.
