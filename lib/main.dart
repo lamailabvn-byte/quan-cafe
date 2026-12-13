@@ -23,6 +23,7 @@ import 'ui/stock_alert_listener.dart';
 import 'ui/sync_banner.dart';
 import 'ui/theme.dart';
 import 'update/exit.dart' if (dart.library.js_interop) 'update/exit_web.dart';
+import 'update/old_session.dart';
 import 'update/windows_updater.dart';
 
 final navigatorKey = GlobalKey<NavigatorState>();
@@ -33,6 +34,7 @@ Future<void> main() async {
   if (await WindowsUpdater.applyPendingOnStart()) {
     exit(0);
   }
+  await migrateOldSupportDir();
   if (supabaseConfigured) {
     await Supabase.initialize(url: supabaseUrl, anonKey: supabaseAnonKey);
   }
