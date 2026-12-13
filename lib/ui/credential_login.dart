@@ -29,7 +29,10 @@ Future<String?> signInWithCredentials(
   // Máy đã có dữ liệu quán: kiểm tra ngay trên máy (không cần mạng).
   if (await auth.loginWithPassword(user, password)) {
     // Máy nhân viên: gắn máy với người vừa đăng nhập (khi có mạng).
-    if (sync.isStaffDevice) sync.staffLogin(user, password).ignore();
+    // Máy đã vào quán mà mất phiếu đăng nhập (vd. 1.27.2 đổi tên app): gắn lại luôn.
+    if (sync.isStaffDevice || (sync.configured && !sync.connected)) {
+      sync.staffLogin(user, password).ignore();
+    }
     return null;
   }
   // Có người này trên máy mà sai mật khẩu: chỉ hỏi lại server khi máy đã vào quán
