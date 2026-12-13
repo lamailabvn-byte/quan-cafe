@@ -13,6 +13,7 @@ import '../alerts/stock_alert.dart';
 import '../config.dart';
 import '../data/database.dart';
 import '../update/update_service.dart';
+import '../update/windows_updater.dart';
 import '../printing/printer_service.dart';
 import '../sync/sync_service.dart';
 import '../sync/print_relay.dart';
@@ -39,6 +40,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final _momoHolder = TextEditingController();
   final _updateUrl = TextEditingController();
   bool _voice = true;
+  bool _payVoice = true;
   bool? _viVoice;
   bool _attendanceDevice = false;
   String? _printer;
@@ -86,6 +88,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _tables.text = s['table_count'] ?? '40';
       _updateUrl.text = s['update_url'] ?? defaultUpdateBase;
       _voice = s['stock_voice'] != '0';
+      _payVoice = s['pay_voice'] != '0';
       _attendanceDevice = s['attendance_device'] == '1';
       _printers = printers;
       _loaded = true;
@@ -129,6 +132,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (n != null && n > 0 && n <= 200)
       await db.setSetting('table_count', '$n');
     await alert?.setEnabled(_voice);
+    await alert?.setPayVoice(_payVoice);
     await db.setSetting('attendance_device', _attendanceDevice ? '1' : '0');
     await db.setSetting('update_url', _updateUrl.text.trim());
   }
@@ -137,6 +141,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final m = ScaffoldMessenger.of(context);
     await _save();
     if (!mounted) return;
+    if (WindowsUpdater.supported) {
+      final w = WindowsUpdater.instance;
+      m.showSnackBar(const SnackBar(content: Text('Đang kiểm tra bản mới...')));
+      final msg = await w.checkNow(manual: true);
+      if (!mounted) return;
+      m.hideCurrentSnackBar();
+      if (w.readyVersion != null) {
+        await confirmWindowsUpdate(context);
+      } else {
+        m.showSnackBar(SnackBar(content: Text(msg)));
+      }
+      return;
+    }
     final up = UpdateService(context.read<AppDatabase>());
     try {
       final info = await up.check();
@@ -326,7 +343,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ],
               ),
-              if (!kIsWeb) ...[
+              if (WindowsUpdater.supported)
+                ListenableBuilder(
+                  listenable: WindowsUpdater.instance,
+                  builder: (_, _) => Text(
+                    'App tự tải bản mới (mỗi 3 tiếng), mở lại app là cài. '
+                    '${WindowsUpdater.instance.status}',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                ),
+              if (!kIsWeb && !WindowsUpdater.supported) ...[
                 const SizedBox(height: 8),
                 TextField(
                   controller: _updateUrl,
@@ -338,15 +364,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ],
               const SizedBox(height: 24),
               Text('Máy in', style: Theme.of(context).textTheme.titleMedium),
-              if (kIsWeb)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 8),
-                  child: Text(
-                    'Bản web in qua app QuanCafe-In trên máy tính tiền Windows '
-                    '(chạy được cả Win 7). Tải về: <địa chỉ trang web>/tools/QuanCafe-In.zip, '
-                    'giải nén rồi chạy CaiDat.bat 1 lần.',
-                  ),
-                ),
               if (!_ps.supported)
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 8),
@@ -372,7 +389,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 Row(
                   children: [
-                    if (_printers.isEmpty)
+                    if (_printers.isEmpty && kIsWeb)
+                      // Bản 1.28.3: điện thoại không cắm máy in -> bill in ở máy
+                      // tính tiền (qua wifi quán, hoặc qua mạng khi dùng 4G/5G).
+                      Expanded(
+                        child: Text(
+                          context.watch<SyncService>().canHubPrint
+                              ? 'Bill được in trực tiếp tại máy chủ (qua wifi)'
+                              : 'Bill gửi lên Server sang máy chủ',
+                          style: const TextStyle(color: Color(0xFF2E7D32)),
+                        ),
+                      )
+                    else if (_printers.isEmpty)
                       Expanded(
                         child: Text(
                           _ps.hint,
@@ -506,12 +534,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Đọc to cảnh báo hết hàng'),
+                title: const Text('Đọc to cảnh báo hết nguyên liệu'),
                 subtitle: const Text(
-                  'Bíp và đọc tên món khi sắp hết hoặc đã hết',
+                  'Bíp và đọc tên nguyên liệu khi sắp hết hoặc đã hết',
                 ),
                 value: _voice,
                 onChanged: (v) => setState(() => _voice = v),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Đọc khi thanh toán'),
+                subtitle: const Text(
+                  'VD: "Bàn 5 đã thanh toán 85 nghìn" (máy nào bán cũng đọc)',
+                ),
+                value: _payVoice,
+                onChanged: (v) => setState(() => _payVoice = v),
               ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,

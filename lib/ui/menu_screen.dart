@@ -2,8 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../auth/auth_service.dart';
 import '../data/database.dart';
+import '../data/ingredient_store.dart';
 import '../printing/money.dart';
+import 'recipe_dialog.dart';
 
 /// Nhập món: cây danh mục cha/con, thêm/sửa/xóa danh mục và món.
 class MenuScreen extends StatelessWidget {
@@ -12,39 +15,52 @@ class MenuScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final db = context.read<AppDatabase>();
+    final canEdit = context.read<AuthService>().can(Permission.manageMenu);
     return Scaffold(
-      appBar: AppBar(title: const Text('Nhập món')),
-      floatingActionButton: FloatingActionButton.extended(
-        icon: const Icon(Icons.create_new_folder),
-        label: const Text('Thêm mục Cha'),
-        onPressed: () async {
-          final name = await askText(context, 'Thêm mục Cha', 'VD: Bánh ngọt');
-          if (name != null) await db.addCategory(name);
-        },
+      appBar: AppBar(
+        title: Text(canEdit ? 'Nhập món' : 'Thực đơn & công thức (chỉ xem)'),
       ),
+      floatingActionButton: !canEdit
+          ? null
+          : FloatingActionButton.extended(
+              icon: const Icon(Icons.create_new_folder),
+              label: const Text('Thêm mục Cha'),
+              onPressed: () async {
+                final name = await askText(
+                  context,
+                  'Thêm mục Cha',
+                  'VD: Bánh ngọt',
+                );
+                if (name != null) await db.addCategory(name);
+              },
+            ),
       body: StreamBuilder<List<Category>>(
         stream: db.watchCategories(),
         builder: (context, catSnap) => StreamBuilder<List<Product>>(
           stream: db.watchProducts(),
-          builder: (context, prodSnap) {
-            if (!catSnap.hasData || !prodSnap.hasData) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            final cats = catSnap.data!;
-            final prods = prodSnap.data!;
-            return ListView(
-              padding: const EdgeInsets.only(bottom: 96),
-              children: [
-                for (final c in cats.where((c) => c.parentId == null))
-                  _CategoryNode(
-                    category: c,
-                    all: cats,
-                    products: prods,
-                    depth: 0,
-                  ),
-              ],
-            );
-          },
+          builder: (context, prodSnap) => StreamBuilder<Set<String>>(
+            stream: db.watchRecipeProductIds(),
+            builder: (context, recipeSnap) {
+              if (!catSnap.hasData || !prodSnap.hasData) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              final cats = catSnap.data!;
+              final prods = prodSnap.data!;
+              return ListView(
+                padding: const EdgeInsets.only(bottom: 96),
+                children: [
+                  for (final c in cats.where((c) => c.parentId == null))
+                    _CategoryNode(
+                      category: c,
+                      all: cats,
+                      products: prods,
+                      depth: 0,
+                      withRecipe: recipeSnap.data ?? const {},
+                    ),
+                ],
+              );
+            },
+          ),
         ),
       ),
     );
@@ -57,14 +73,17 @@ class _CategoryNode extends StatelessWidget {
     required this.all,
     required this.products,
     required this.depth,
+    this.withRecipe = const {},
   });
   final Category category;
   final List<Category> all;
   final List<Product> products;
   final int depth;
+  final Set<String> withRecipe;
 
   @override
   Widget build(BuildContext context) {
+    final canEdit = context.read<AuthService>().can(Permission.manageMenu);
     final db = context.read<AppDatabase>();
     final children = all.where((c) => c.parentId == category.id).toList();
     final items = products.where((p) => p.categoryId == category.id).toList();
@@ -81,41 +100,44 @@ class _CategoryNode extends StatelessWidget {
           ),
         ),
         subtitle: Text('${children.length} danh mục con, ${items.length} món'),
-        trailing: PopupMenuButton<String>(
-          onSelected: (v) async {
-            switch (v) {
-              case 'product':
-                await showProductDialog(context, categoryId: category.id);
-              case 'sub':
-                final n = await askText(
-                  context,
-                  'Thêm danh mục con trong "${category.name}"',
-                  'Tên danh mục (VD: Cà phê, Trà)',
-                );
-                if (n != null) await db.addCategory(n, parentId: category.id);
-              case 'rename':
-                final n = await askText(
-                  context,
-                  'Đổi tên',
-                  'Tên mới',
-                  initial: category.name,
-                );
-                if (n != null) await db.renameCategory(category.id, n);
-              case 'delete':
-                final err = await db.deleteCategory(category.id);
-                if (err != null && context.mounted) {
-                  ScaffoldMessenger.of(context)
-                      .showSnackBar(SnackBar(content: Text(err)));
-                }
-            }
-          },
-          itemBuilder: (_) => const [
-            PopupMenuItem(value: 'product', child: Text('Thêm món')),
-            PopupMenuItem(value: 'sub', child: Text('Thêm danh mục con')),
-            PopupMenuItem(value: 'rename', child: Text('Đổi tên')),
-            PopupMenuItem(value: 'delete', child: Text('Xóa')),
-          ],
-        ),
+        trailing: !context.read<AuthService>().can(Permission.manageMenu)
+            ? null
+            : PopupMenuButton<String>(
+                onSelected: (v) async {
+                  switch (v) {
+                    case 'product':
+                      await showProductDialog(context, categoryId: category.id);
+                    case 'sub':
+                      final n = await askText(
+                        context,
+                        'Thêm danh mục con trong "${category.name}"',
+                        'Tên danh mục (VD: Cà phê, Trà)',
+                      );
+                      if (n != null)
+                        await db.addCategory(n, parentId: category.id);
+                    case 'rename':
+                      final n = await askText(
+                        context,
+                        'Đổi tên',
+                        'Tên mới',
+                        initial: category.name,
+                      );
+                      if (n != null) await db.renameCategory(category.id, n);
+                    case 'delete':
+                      final err = await db.deleteCategory(category.id);
+                      if (err != null && context.mounted) {
+                        ScaffoldMessenger.of(context)
+                            .showSnackBar(SnackBar(content: Text(err)));
+                      }
+                  }
+                },
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: 'product', child: Text('Thêm món')),
+                  PopupMenuItem(value: 'sub', child: Text('Thêm danh mục con')),
+                  PopupMenuItem(value: 'rename', child: Text('Đổi tên')),
+                  PopupMenuItem(value: 'delete', child: Text('Xóa')),
+                ],
+              ),
         children: [
           for (final c in children)
             _CategoryNode(
@@ -123,6 +145,7 @@ class _CategoryNode extends StatelessWidget {
               all: all,
               products: products,
               depth: depth + 1,
+              withRecipe: withRecipe,
             ),
           for (final p in items)
             ListTile(
@@ -145,16 +168,35 @@ class _CategoryNode extends StatelessWidget {
                   if (p.priceM != null) 'M ${formatMoney(p.priceM!)}đ',
                   if (p.priceL != null) 'L ${formatMoney(p.priceL!)}đ',
                   if (p.trackStock)
-                    'kho: ${p.stockQty.toStringAsFixed(p.stockQty % 1 == 0 ? 0 : 1)}',
+                    'kho cũ: ${p.stockQty.toStringAsFixed(p.stockQty % 1 == 0 ? 0 : 1)}',
+                  if (withRecipe.contains(p.id)) 'có công thức ✓',
                   if (!p.active) 'đang ẩn',
                 ].join(' · '),
               ),
-              trailing: const Icon(Icons.edit),
-              onTap: () => showProductDialog(
-                context,
-                categoryId: category.id,
-                product: p,
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    tooltip: 'Công thức (trừ nguyên liệu)',
+                    icon: Icon(
+                      Icons.science_outlined,
+                      color: withRecipe.contains(p.id)
+                          ? Colors.green.shade700
+                          : null,
+                    ),
+                    onPressed: () =>
+                        showRecipeDialog(context, p, readOnly: !canEdit),
+                  ),
+                  if (canEdit) const Icon(Icons.edit),
+                ],
               ),
+              onTap: canEdit
+                  ? () => showProductDialog(
+                      context,
+                      categoryId: category.id,
+                      product: p,
+                    )
+                  : () => showRecipeDialog(context, p, readOnly: true),
             ),
           if (children.isEmpty && items.isEmpty)
             const ListTile(
@@ -353,15 +395,32 @@ class _ProductDialogState extends State<_ProductDialog> {
                     ],
                   ),
                 ],
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Theo dõi kho'),
-                  subtitle: const Text(
-                    'Trừ số lượng khi bán, cảnh báo khi sắp hết',
+                if (p != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: OutlinedButton.icon(
+                      icon: const Icon(Icons.science_outlined),
+                      label: const Text('Công thức (trừ nguyên liệu khi bán)'),
+                      onPressed: () => showRecipeDialog(context, p!),
+                    ),
+                  )
+                else
+                  const Padding(
+                    padding: EdgeInsets.only(top: 8),
+                    child: Text(
+                      'Lưu món xong bấm biểu tượng 🧪 cạnh món để nhập công thức.',
+                    ),
                   ),
-                  value: _track,
-                  onChanged: (v) => setState(() => _track = v),
-                ),
+                if (_track)
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Theo dõi kho kiểu cũ (đếm theo món)'),
+                    subtitle: const Text(
+                      'Trừ số lượng khi bán, cảnh báo khi sắp hết',
+                    ),
+                    value: _track,
+                    onChanged: (v) => setState(() => _track = v),
+                  ),
                 if (_track) const SizedBox(height: 4),
                 if (_track)
                   Row(

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// Bảng màu theo logo Coffee Yến Lan: xanh dương đậm, xanh lá, nền kem.
+/// Bảng màu theo logo Yến Lan Coffee: xanh dương đậm, xanh lá, nền kem.
 class AppColors {
   static const primary = Color(
     0xFF163A96,

@@ -17,7 +17,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   // mở lần 2 thì đưa cửa sổ đang chạy lên trước.
   ::CreateMutexW(nullptr, TRUE, L"Local\\CoffeeYenLanPOS");
   if (::GetLastError() == ERROR_ALREADY_EXISTS) {
-    HWND existing = ::FindWindowW(nullptr, L"Coffee Y\x1EBFn Lan");
+    HWND existing = ::FindWindowW(nullptr, L"Y\x1EBFn Lan Coffee");
     if (existing) {
       ::ShowWindow(existing, SW_RESTORE);
       ::SetForegroundWindow(existing);
@@ -39,7 +39,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   FlutterWindow window(project);
   Win32Window::Point origin(10, 10);
   Win32Window::Size size(1280, 720);
-  if (!window.Create(L"Coffee Y\x1EBFn Lan", origin, size)) {
+  if (!window.Create(L"Y\x1EBFn Lan Coffee", origin, size)) {
     return EXIT_FAILURE;
   }
   window.SetQuitOnClose(true);

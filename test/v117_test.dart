@@ -15,7 +15,11 @@ void main() {
       pin: '1234',
       role: Role.owner,
     );
-    final nv = await auth.createStaff(name: 'Hoa', pin: '5678', role: Role.staff);
+    final nv = await auth.createStaff(
+      name: 'Hoa',
+      pin: '5678',
+      role: Role.staff,
+    );
     expect(await auth.login(chu.id, '1234'), isTrue);
     expect(db.actorId, chu.id);
     final cat = (await db.rootCategories()).first;

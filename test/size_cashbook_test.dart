@@ -81,51 +81,54 @@ void main() {
     expect(bill, contains('Tra sua (L) + Thach'));
   });
 
-  test('sổ thu chi: lời lỗ = doanh thu + thu khác - chi - giá vốn món đã bán', () async {
-    final db = AppDatabase(NativeDatabase.memory());
-    final an = await AuthService(db)
-        .createStaff(name: 'An', pin: '1111', role: Role.staff);
-    final cat = (await db.rootCategories()).first;
-    final pid = await db.saveProduct(
-      categoryId: cat.id,
-      name: 'Cà phê',
-      price: 20000,
-    );
-    final p = await (db.select(
-      db.products,
-    )..where((t) => t.id.equals(pid))).getSingle();
-    final o = await db.openOrderFor('Bàn 1', an.id);
-    await db.setItemQuantity(o, p, 10);
-    await db.payOrder(o);
-    await db.addExpense(kind: 'chi', category: 'Đá', amount: 30000);
-    await db.addExpense(kind: 'chi', category: 'Điện', amount: 50000);
-    await db.addExpense(kind: 'thu', category: 'Bán ve chai', amount: 10000);
-    await db.addStock(productId: pid, quantity: 2, unitCost: 15000);
-    final now = DateTime.now();
-    final from = DateTime(now.year, now.month);
-    final to = DateTime(now.year, now.month + 1);
-    final rows = await db.profitByPeriod(from, to);
-    expect(rows.length, 1);
-    final r = rows.single;
-    expect(r.revenue, 200000);
-    expect(r.otherIncome, 10000);
-    expect(r.expense, 80000);
-    expect(r.stockCost, 150000); // 10 ly × 15.000 giá vốn
-    expect(r.profit, -20000);
-    final list = await db.watchExpenses(from, to).first;
-    await db.deleteExpense(list.firstWhere((e) => e.category == 'Điện').id);
-    expect(
-      (await db.profitByPeriod(from, to, monthly: true)).single.profit,
-      30000,
-    );
-    expect(Permission.cashBook.label, contains('thu chi'));
-    expect(
-      AuthService.defaultPermissions('owner'),
-      contains(Permission.cashBook),
-    );
-    expect(
-      AuthService.defaultPermissions('staff'),
-      isNot(contains(Permission.cashBook)),
-    );
-  });
+  test(
+    'sổ thu chi: lời lỗ = doanh thu + thu khác - chi - giá vốn món đã bán',
+    () async {
+      final db = AppDatabase(NativeDatabase.memory());
+      final an = await AuthService(db)
+          .createStaff(name: 'An', pin: '1111', role: Role.staff);
+      final cat = (await db.rootCategories()).first;
+      final pid = await db.saveProduct(
+        categoryId: cat.id,
+        name: 'Cà phê',
+        price: 20000,
+      );
+      final p = await (db.select(
+        db.products,
+      )..where((t) => t.id.equals(pid))).getSingle();
+      final o = await db.openOrderFor('Bàn 1', an.id);
+      await db.setItemQuantity(o, p, 10);
+      await db.payOrder(o);
+      await db.addExpense(kind: 'chi', category: 'Đá', amount: 30000);
+      await db.addExpense(kind: 'chi', category: 'Điện', amount: 50000);
+      await db.addExpense(kind: 'thu', category: 'Bán ve chai', amount: 10000);
+      await db.addStock(productId: pid, quantity: 2, unitCost: 15000);
+      final now = DateTime.now();
+      final from = DateTime(now.year, now.month);
+      final to = DateTime(now.year, now.month + 1);
+      final rows = await db.profitByPeriod(from, to);
+      expect(rows.length, 1);
+      final r = rows.single;
+      expect(r.revenue, 200000);
+      expect(r.otherIncome, 10000);
+      expect(r.expense, 80000);
+      expect(r.stockCost, 150000); // 10 ly × 15.000 giá vốn
+      expect(r.profit, -20000);
+      final list = await db.watchExpenses(from, to).first;
+      await db.deleteExpense(list.firstWhere((e) => e.category == 'Điện').id);
+      expect(
+        (await db.profitByPeriod(from, to, monthly: true)).single.profit,
+        30000,
+      );
+      expect(Permission.cashBook.label, contains('thu chi'));
+      expect(
+        AuthService.defaultPermissions('owner'),
+        contains(Permission.cashBook),
+      );
+      expect(
+        AuthService.defaultPermissions('staff'),
+        isNot(contains(Permission.cashBook)),
+      );
+    },
+  );
 }

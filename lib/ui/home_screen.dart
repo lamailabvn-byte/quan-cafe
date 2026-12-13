@@ -9,6 +9,7 @@ import 'common.dart';
 import '../sync/sync_service.dart';
 import 'account_screen.dart';
 import '../data/database.dart';
+import '../data/ingredient_store.dart';
 import 'attendance_screen.dart';
 import 'cash_book_screen.dart';
 import 'change_password_screen.dart';
@@ -115,7 +116,10 @@ class HomeScreen extends StatelessWidget {
             ]
             .where(
               (i) =>
-                  auth.can(i.$1) &&
+                  // Nhập món: ai bán hàng cũng xem được thực đơn + công thức,
+                  // sửa thì phải có quyền "Nhập món, sửa giá, sửa công thức".
+                  (auth.can(i.$1) ||
+                      (i.$3 == 'Nhập món' && auth.can(Permission.sell))) &&
                   (i.$3 != 'Nhật ký thao tác' || auth.isOwner),
             )
             .toList();
@@ -353,14 +357,14 @@ Future<bool> canSellNow(
   return false;
 }
 
-/// Số món hết/sắp hết hiện trên ô Nhập kho, nhấp nháy đỏ khi có món đã hết.
+/// Số nguyên liệu hết/sắp hết hiện trên ô Nhập kho, nhấp nháy đỏ khi có món đã hết.
 class _StockBadge extends StatelessWidget {
   const _StockBadge();
 
   @override
   Widget build(BuildContext context) {
-    return StreamBuilder<List<Product>>(
-      stream: context.read<AppDatabase>().watchLowStock(),
+    return StreamBuilder<List<Ingredient>>(
+      stream: context.read<AppDatabase>().watchLowIngredients(),
       builder: (context, snap) {
         final low = snap.data ?? [];
         if (low.isEmpty) return const SizedBox.shrink();
@@ -377,7 +381,7 @@ class _StockBadge extends StatelessWidget {
               borderRadius: BorderRadius.circular(20),
             ),
             child: Text(
-              out > 0 ? '$out món hết' : '${low.length} sắp hết',
+              out > 0 ? 'Hết $out NL' : '${low.length} NL sắp hết',
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w800,

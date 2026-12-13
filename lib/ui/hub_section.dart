@@ -22,6 +22,28 @@ class HubSection extends StatefulWidget {
   State<HubSection> createState() => _HubSectionState();
 }
 
+String _d(DateTime t) =>
+    '${t.day.toString().padLeft(2, '0')}/${t.month.toString().padLeft(2, '0')}/${t.year}';
+
+/// Bản 1.28: dòng cho biết máy đang đồng bộ qua máy POS hay qua internet.
+Widget _autoLine(SyncService sync) {
+  if (sync.autoHubBase == null) return const SizedBox.shrink();
+  return Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: Text(
+      sync.viaHub
+          ? 'Đang đồng bộ qua máy POS trong quán (wifi quán, không cần internet).'
+          : 'Đang đồng bộ qua internet'
+                '${sync.autoHubStatus == null ? '' : ' (${sync.autoHubStatus})'}'
+                '. Bắt wifi quán là tự chuyển sang máy POS.',
+      style: TextStyle(
+        color: sync.viaHub ? const Color(0xFF2E7D32) : null,
+        fontWeight: sync.viaHub ? FontWeight.bold : null,
+      ),
+    ),
+  );
+}
+
 class _HubSectionState extends State<HubSection> {
   List<String>? _addrs;
   bool? _enabled;
@@ -92,6 +114,18 @@ class _HubSectionState extends State<HubSection> {
               fontWeight: FontWeight.bold,
             ),
           ),
+          Text(
+            hub.secureRunning
+                ? 'Link chung: đang mở cổng https ${HubServer.securePort}'
+                      '${hub.certExpires == null ? '' : ' · chứng chỉ hạn ${_d(hub.certExpires!)}'}'
+                      '. Điện thoại mở link chung bắt wifi quán tự đi qua máy này.'
+                : hub.secureError != null
+                ? 'Cổng https lỗi: ${hub.secureError}'
+                : 'Link chung: chưa có chứng chỉ https (chờ cài tên miền).',
+            style: TextStyle(
+              color: hub.secureError != null ? Colors.red : null,
+            ),
+          ),
           const SizedBox(height: 8),
           if (_addrs == null)
             const LinearProgressIndicator()
@@ -143,6 +177,7 @@ class _HubSectionState extends State<HubSection> {
       ]);
     } else if (!kIsWeb) {
       children.addAll([
+        _autoLine(sync),
         const Text(
           'Nhập địa chỉ máy POS (vd. 192.168.1.50:8080) để máy này đồng bộ với '
           'máy POS qua wifi quán thay vì qua internet. Để trống = dùng cloud như cũ.',
@@ -170,6 +205,8 @@ class _HubSectionState extends State<HubSection> {
           child: const Text('Lưu địa chỉ'),
         ),
       ]);
+    } else if (sync.autoHubBase != null && sync.connected) {
+      children.add(_autoLine(sync));
     } else {
       return const SizedBox.shrink();
     }

@@ -6,6 +6,7 @@ import 'connection/native.dart'
 import 'package:uuid/uuid.dart';
 
 import '../printing/money.dart';
+import 'ingredient_store.dart';
 import 'tables.dart';
 
 part 'database.g.dart';
@@ -32,13 +33,16 @@ String newId() => _uuid.v4();
     ShopConfig,
     PayAdjustments,
     ActivityLog,
+    Ingredients,
+    RecipeItems,
+    IngredientEntries,
   ],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? openConnection());
 
   @override
-  int get schemaVersion => 14;
+  int get schemaVersion => 15;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -83,9 +87,21 @@ class AppDatabase extends _$AppDatabase {
         await m.addColumn(attendance, attendance.paidFrom);
         await m.addColumn(attendance, attendance.editLog);
       }
+      if (from < 15) {
+        await m.createTable(ingredients);
+        await m.createTable(recipeItems);
+        await m.createTable(ingredientEntries);
+      }
     },
     beforeOpen: (details) async {
       await customStatement('PRAGMA foreign_keys = ON');
+      // Tính tồn nguyên liệu cần tìm nhanh món theo đơn và đơn theo giờ thu tiền.
+      await customStatement(
+        'CREATE INDEX IF NOT EXISTS idx_order_items_order ON order_items (order_id)',
+      );
+      await customStatement(
+        'CREATE INDEX IF NOT EXISTS idx_orders_paid_at ON orders (paid_at)',
+      );
     },
   );
 
@@ -168,6 +184,9 @@ class AppDatabase extends _$AppDatabase {
       'shop_config',
       'pay_adjustments',
       'activity_log',
+      'ingredients',
+      'recipe_items',
+      'ingredient_entries',
     ]) {
       n += await customSelect('SELECT COUNT(*) AS c FROM $t WHERE synced = 0')
           .map((r) => r.read<int>('c'))
@@ -180,6 +199,9 @@ class AppDatabase extends _$AppDatabase {
   /// Giữ cài đặt riêng của máy như máy in, khổ giấy.
   Future<void> resetLocalShopData() => transaction(() async {
     for (final t in const [
+      'ingredient_entries',
+      'recipe_items',
+      'ingredients',
       'activity_log',
       'pay_adjustments',
       'item_voids',
@@ -666,6 +688,7 @@ class AppDatabase extends _$AppDatabase {
         amount: subtotal - disc,
         staffId: staffId,
       );
+      await recomputeIngredients();
       return orderId;
     });
   }
@@ -675,6 +698,19 @@ class AppDatabase extends _$AppDatabase {
       (select(orders)
             ..where((o) => o.status.equals('open') & o.deleted.equals(false))
             ..orderBy([(o) => OrderingTerm(expression: o.createdAt)]))
+          .watch();
+
+  /// Đơn đã thu tiền từ [since] (mới nhất trước), để đọc "Bàn 5 đã thanh toán".
+  Stream<List<Order>> watchRecentPaid(DateTime since) =>
+      (select(orders)
+            ..where(
+              (o) =>
+                  o.status.equals('paid') &
+                  o.deleted.equals(false) &
+                  o.paidAt.isBiggerOrEqualValue(since),
+            )
+            ..orderBy([(o) => OrderingTerm.desc(o.paidAt)])
+            ..limit(30))
           .watch();
 
   Stream<Order?> watchOrder(String id) =>
@@ -1088,6 +1124,7 @@ class AppDatabase extends _$AppDatabase {
     await customStatement('DELETE FROM order_extras WHERE order_id = ?', [
       orderId,
     ]);
+    await recomputeIngredients();
   });
 
   /// Dọn dữ liệu bán thử trước khi chạy thật. Giữ món, danh mục, bàn, nhân viên.
@@ -1130,7 +1167,11 @@ class AppDatabase extends _$AppDatabase {
       await soft('attendance');
       await soft('pay_adjustments');
     }
-    if (stockEntriesToo) await soft('stock_entries');
+    if (stockEntriesToo) {
+      await soft('stock_entries');
+      await soft('ingredient_entries');
+    }
+    await recomputeIngredients();
     return list.length;
   });
 
@@ -1542,7 +1583,38 @@ class AppDatabase extends _$AppDatabase {
         r(e.at).expense += e.amount;
       }
     }
-    // Giá vốn hàng bán: số món đã bán × giá nhập 1 đơn vị (phiếu nhập gần nhất trước lúc bán).
+    // Giá vốn theo nguyên liệu (bản 1.26): món có công thức tính theo lượng nguyên liệu
+    // × giá nhập 1 đơn vị (phiếu nhập gần nhất trước lúc bán), cộng cả topping.
+    final recipes = await recipeIndex();
+    final ingCost = await ingredientCostHistory();
+    final withRecipe = recipes.keys.toSet();
+    if (recipes.isNotEmpty) {
+      final sold = await customSelect(
+        'SELECT oi.product_id AS pid, oi.quantity AS q, oi.variant AS v, '
+        'o.paid_at AS t '
+        'FROM order_items oi JOIN orders o ON o.id = oi.order_id '
+        "WHERE o.status = 'paid' AND o.deleted = 0 AND oi.deleted = 0 "
+        'AND o.paid_at >= ? AND o.paid_at < ?',
+        variables: [Variable.withDateTime(from), Variable.withDateTime(to)],
+        readsFrom: {orders, orderItems},
+      ).get();
+      for (final row in sold) {
+        final t = row.read<DateTime>('t');
+        final lines = IngredientStore.recipeForLine(
+          recipes,
+          row.read<String>('pid'),
+          row.readNullable<String>('v'),
+        );
+        if (lines.isEmpty) continue;
+        var c = 0.0;
+        for (final l in lines) {
+          c +=
+              l.amount * IngredientStore.unitCostAt(ingCost[l.ingredientId], t);
+        }
+        r(t).stockCost += (c * row.read<int>('q')).round();
+      }
+    }
+    // Món chưa có công thức: số món đã bán × giá nhập 1 đơn vị (kho kiểu cũ).
     final costs =
         await (select(stockEntries)
               ..where(
@@ -1565,6 +1637,7 @@ class AppDatabase extends _$AppDatabase {
         readsFrom: {orders, orderItems},
       ).get();
       for (final row in sold) {
+        if (withRecipe.contains(row.read<String>('pid'))) continue;
         final list = byProduct[row.read<String>('pid')];
         if (list == null) continue;
         final t = row.read<DateTime>('t');
@@ -1721,6 +1794,7 @@ class AppDatabase extends _$AppDatabase {
         synced: const Value(false),
       ),
     );
+    await recomputeIngredients();
     // Bàn trống tự hủy (không có món) thì không cần ghi.
     if (reason == null) return;
     final o = await (select(
@@ -1813,6 +1887,7 @@ class AppDatabase extends _$AppDatabase {
         updates: {products},
       );
     }
+    await recomputeIngredients();
   });
 
   Future<(Order, List<OrderItem>)> orderWithItems(String orderId) async {
@@ -1879,6 +1954,7 @@ WHERE track_stock = 1
 ''',
       updates: {products},
     );
+    await recomputeIngredients();
   }
 
   // ---------- Nhân viên ----------

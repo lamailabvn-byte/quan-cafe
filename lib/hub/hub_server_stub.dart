@@ -10,6 +10,12 @@ class HubServer extends ChangeNotifier {
   final int port;
   String? error;
   bool get running => false;
+  static const securePort = 8443;
+  String? secureError;
+  bool get secureRunning => false;
+  DateTime? certExpires;
+  Future<void> startSecure() async {}
+  Future<void> refreshCert() async {}
   int get activeClients => 0;
   String get webRoot => '';
   Future<void> start() async {}

@@ -174,7 +174,10 @@ void main() {
         permissions: '',
       );
       await auth.refreshCurrent();
-      expect(auth.can(Permission.cancelOrder), isFalse); // v1.13: nhân viên mặc định không bớt/hủy được
+      expect(
+        auth.can(Permission.cancelOrder),
+        isFalse,
+      ); // v1.13: nhân viên mặc định không bớt/hủy được
       expect(auth.can(Permission.viewReports), isFalse);
       // Không đổi vai trò hay cho nghỉ Admin được.
       final admin = await db.ensureAdmin();
