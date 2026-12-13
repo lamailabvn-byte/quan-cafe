@@ -25,7 +25,7 @@ const defaultHubAutoUrl = String.fromEnvironment(
   defaultValue: 'https://pos.lamphongtro.vn:8443',
 );
 
-const defaultUpdateBase = 'https://yenlancoffee.9-an-au.workers.dev';
+const defaultUpdateBase = 'https://yenlan.lamphongtro.vn';
 
 /// Nơi để bản app Windows mới (Supabase Storage, thư mục công khai "app/windows"):
 /// version.json + file .zip. Cloudflare không nhận file > 25MB nên không để ở đó.
