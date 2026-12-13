@@ -395,8 +395,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       Expanded(
                         child: Text(
                           context.watch<SyncService>().canHubPrint
-                              ? 'Bill in ở máy tính tiền (qua wifi quán).'
-                              : 'Bill gửi qua mạng sang máy tính tiền in.',
+                              ? 'Bill được in trực tiếp tại máy chủ (qua wifi)'
+                              : 'Bill gửi lên Server sang máy chủ',
                           style: const TextStyle(color: Color(0xFF2E7D32)),
                         ),
                       )
