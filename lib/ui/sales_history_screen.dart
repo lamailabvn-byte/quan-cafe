@@ -203,6 +203,9 @@ class _SalesHistoryScreenState extends State<SalesHistoryScreen> {
                 final cash = paid
                     .where((r) => r.order.paymentMethod == 'cash')
                     .fold(0, (a, r) => a + r.order.total);
+                final momo = paid
+                    .where((r) => r.order.paymentMethod == 'momo')
+                    .fold(0, (a, r) => a + r.order.total);
                 return Column(
                   children: [
                     _Summary(
@@ -210,6 +213,7 @@ class _SalesHistoryScreenState extends State<SalesHistoryScreen> {
                       items: paid.fold(0, (a, r) => a + r.itemCount),
                       revenue: revenue,
                       cash: cash,
+                      momo: momo,
                     ),
                     Expanded(
                       child: list.isEmpty
@@ -259,8 +263,9 @@ class _Summary extends StatelessWidget {
     required this.items,
     required this.revenue,
     required this.cash,
+    this.momo = 0,
   });
-  final int orders, items, revenue, cash;
+  final int orders, items, revenue, cash, momo;
 
   @override
   Widget build(BuildContext context) {
@@ -302,9 +307,10 @@ class _Summary extends StatelessWidget {
           ];
           final bottom = [
             cell('Tiền mặt', '${formatMoney(cash)}đ'),
-            cell('Chuyển khoản', '${formatMoney(revenue - cash)}đ'),
+            cell('CK ngân hàng', '${formatMoney(revenue - cash - momo)}đ'),
+            cell('MoMo', '${formatMoney(momo)}đ'),
           ];
-          if (c.maxWidth >= 560) return Row(children: [...top, ...bottom]);
+          if (c.maxWidth >= 640) return Row(children: [...top, ...bottom]);
           return Column(
             children: [
               Row(children: top),

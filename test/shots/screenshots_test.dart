@@ -8,6 +8,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:quan_cafe/auth/auth_service.dart';
 import 'package:quan_cafe/data/database.dart';
+import 'package:quan_cafe/data/ingredient_store.dart';
+import 'package:quan_cafe/ui/recipe_dialog.dart';
 import 'package:quan_cafe/sync/sync_service.dart';
 import 'package:quan_cafe/ui/account_screen.dart';
 import 'package:quan_cafe/ui/sales_history_screen.dart';
@@ -19,11 +21,13 @@ import 'package:quan_cafe/ui/login_screen.dart';
 import 'package:quan_cafe/ui/order_screen.dart';
 import 'package:quan_cafe/ui/report_screen.dart';
 import 'package:quan_cafe/ui/cash_book_screen.dart';
+import 'package:quan_cafe/ui/close_shift_screen.dart';
 import 'package:quan_cafe/ui/wipe_test_data.dart';
 import 'package:quan_cafe/ui/stock_alert_listener.dart';
 import 'package:quan_cafe/ui/schedule_screen.dart';
 import 'package:quan_cafe/ui/order_actions.dart' show showAddDialog;
 import 'package:quan_cafe/ui/tables_screen.dart';
+import 'package:quan_cafe/ui/sync_banner.dart';
 import 'package:quan_cafe/ui/theme.dart';
 
 Future<void> _loadFonts() async {
@@ -221,6 +225,54 @@ void main() {
         kind: 'ung',
         amount: 50000,
       );
+      final cfI = await db.saveIngredient(
+        name: 'Cà phê pha sẵn',
+        unit: 'ml',
+        lowThreshold: 500,
+      );
+      final milkI = await db.saveIngredient(
+        name: 'Sữa đặc',
+        unit: 'ml',
+        lowThreshold: 400,
+        packName: 'hộp',
+        packSize: 380,
+      );
+      final teaI = await db.saveIngredient(
+        name: 'Trà ô long',
+        unit: 'ml',
+        lowThreshold: 300,
+      );
+      final pearlI = await db.saveIngredient(name: 'Trân châu', unit: 'gam');
+      await db.saveIngredient(name: 'Dâu tây', unit: 'trái', lowThreshold: 10);
+      await db.saveRecipe(ids['Cà phê sữa đá']!, {
+        '': [(cfI, 40), (milkI, 20)],
+      });
+      await db.saveRecipe(traSua.id, {
+        '': [(teaI, 150), (milkI, 30)],
+        'L': [(teaI, 220), (milkI, 45)],
+      });
+      await db.saveRecipe(tops[2].id, {
+        '': [(pearlI, 30)],
+      });
+      await db.addIngredientStock(
+        ingredientId: cfI,
+        quantity: 2000,
+        totalCost: 300000,
+      );
+      await db.addIngredientStock(
+        ingredientId: milkI,
+        quantity: 380 * 1,
+        totalCost: 25000,
+        note: '1 hộp',
+      );
+      await db.addIngredientStock(
+        ingredientId: teaI,
+        quantity: 250,
+        totalCost: 30000,
+      );
+      final o9 = await table('Bàn 20', {'Cà phê sữa đá': 2});
+      await db.payOrder(o9);
+      await db.addIngredientUnit('gói');
       await db.setSetting('attendance_device', '1');
       await auth.login(owner.id, '1234');
     });
@@ -283,6 +335,14 @@ void main() {
     '8_lich_su_ban': (tablet, () => const SalesHistoryScreen()),
     '9_lich_su_ban_dien_thoai': (phone, () => const SalesHistoryScreen()),
     '2c_so_do_ban_1900': (const Size(1900, 930), () => const TablesScreen()),
+    'm_mat_ket_noi_1900': (
+      const Size(1900, 930),
+      () => const SyncBanner(debugOffline: true, child: TablesScreen()),
+    ),
+    'm_mat_ket_noi_dien_thoai': (
+      phone,
+      () => const SyncBanner(debugOffline: true, child: TablesScreen()),
+    ),
     '3c_goi_mon_1900': (
       const Size(1900, 930),
       () => OrderScreen(orderId: order7),
@@ -290,6 +350,16 @@ void main() {
     'a_nhan_su': (phone, () => const StaffScreen()),
     'b_ho_so_nhan_vien': (phone, () => StaffDetailScreen(staffId: anId)),
     'c_nhap_kho': (phone, () => const StockScreen()),
+    'n_nguyen_lieu': (tablet, () => const StockScreen()),
+    'n_kiem_kho': (phone, () => const StockCountScreen()),
+    'n_them_nguyen_lieu': (
+      phone,
+      () => _DialogHost((c) => showIngredientDialog(c)),
+    ),
+    'n_cong_thuc': (
+      const Size(1024, 768),
+      () => _DialogHost((c) => showRecipeDialog(c, traSua)),
+    ),
     'd_trang_chinh_dt': (phone, () => const HomeScreen()),
     'e_dang_nhap_tk': (phone, () => const AccountScreen()),
     'f_so_thu_chi': (phone, () => const CashBookScreen()),
@@ -299,7 +369,20 @@ void main() {
         (c) => showDialog(
           context: c,
           builder: (_) => StockAlertDialog(
-            products: [traSua.copyWith(name: 'Coca', stockQty: 0, unit: 'lon')],
+            items: [
+              Ingredient(
+                id: 'x',
+                name: 'Sữa đặc',
+                unit: 'ml',
+                lowThreshold: 500,
+                stockQty: 0,
+                active: true,
+                sortOrder: 0,
+                updatedAt: DateTime(2026),
+                deleted: false,
+                synced: false,
+              ),
+            ],
           ),
         ),
       ),
@@ -310,7 +393,9 @@ void main() {
     'g_mang_ve_size': (tablet, () => OrderScreen(orderId: takeaway2)),
     'm_them_mon_tai_cho': (
       phone,
-      () => _DialogHost((c) => showAddDialog(c, traSua, tops, tableLabel: 'Bàn 3')),
+      () => _DialogHost(
+        (c) => showAddDialog(c, traSua, tops, tableLabel: 'Bàn 3'),
+      ),
     ),
     'n_bang_luong': (
       const Size(1024, 768),
@@ -335,4 +420,114 @@ void main() {
       await shot(tester, e.key, e.value.$1, e.value.$2());
     }, skip: !enabled);
   }
+
+  for (final (name, size) in [
+    ('q_chot_ca', const Size(560, 1700)),
+    ('q2_chot_ca_may_tinh', const Size(1280, 1500)),
+  ]) {
+    testWidgets(name, (tester) async {
+      await seed(tester);
+      await tester.runAsync(() async {
+        final t = DateTime.now();
+        final day = DateTime(t.year, t.month, t.day);
+        await db.addExpense(
+          kind: 'chi',
+          category: 'Đá',
+          amount: 30000,
+          staffId: anId,
+          at: day.add(const Duration(minutes: 1)),
+        );
+        await db.closeShift(
+          staffId: anId,
+          data: await db.currentShiftCash(
+            now: day.add(const Duration(minutes: 2)),
+          ),
+          openingCash: 500000,
+          counted: 470000,
+          withdrawn: 0,
+          now: day.add(const Duration(minutes: 2)),
+        );
+        await db.addExpense(
+          kind: 'chi',
+          category: 'Sữa',
+          amount: 120000,
+          note: '4 hộp Ông Thọ',
+          staffId: binhId,
+        );
+        await db.addExpense(
+          kind: 'chi',
+          category: 'Gas',
+          amount: 350000,
+          staffId: anId,
+        );
+        await db.addExpense(
+          kind: 'thu',
+          category: 'Bán ve chai',
+          amount: 25000,
+          staffId: binhId,
+        );
+      });
+      await shot(tester, name, size, const CloseShiftScreen());
+    }, skip: !enabled);
+  }
+
+  testWidgets('p_thanh_toan_momo', (tester) async {
+    await seed(tester);
+    await tester.runAsync(() async {
+      await db.setPaymentSetting('bank_bin', '970436');
+      await db.setPaymentSetting('bank_account', '0123456789');
+      await db.setPaymentSetting('momo_account', '99MM25291M22007658');
+      await db.setPaymentSetting('momo_holder', 'COFFEE YEN LAN');
+    });
+    final o = await tester.runAsync(
+      () =>
+          (db.select(db.orders)..where((t) => t.id.equals(order7))).getSingle(),
+    );
+    debugDisableShadows = false;
+    const size = Size(1024, 900);
+    await tester.binding.setSurfaceSize(size);
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          Provider<AppDatabase>.value(value: db),
+          ChangeNotifierProvider.value(value: auth),
+          ChangeNotifierProvider(create: (_) => SyncService(db)),
+        ],
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: buildTheme().copyWith(
+            textTheme: buildTheme().textTheme.apply(fontFamily: 'Roboto'),
+          ),
+          home: _DialogHost((c) => showPayment(c, o!)),
+        ),
+      ),
+    );
+    Future<void> settle() async {
+      for (var i = 0; i < 6; i++) {
+        await tester.runAsync(
+          () => Future.delayed(const Duration(milliseconds: 60)),
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    await settle();
+    await tester.tap(find.text('CHUYỂN KHOẢN'));
+    await settle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('p_thanh_toan_ngan_hang.png'),
+    );
+    await tester.tap(find.text('MOMO'));
+    await settle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('p_thanh_toan_momo.png'),
+    );
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 2));
+    debugDisableShadows = true;
+  }, skip: !enabled);
 }

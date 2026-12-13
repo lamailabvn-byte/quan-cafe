@@ -5,11 +5,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 
 import '../data/database.dart';
-import '../ui/common.dart';
+import '../data/ingredient_store.dart';
 import 'web_audio_stub.dart' if (dart.library.js_interop) 'web_audio.dart';
 
-/// Cảnh báo hết hàng bằng âm thanh: tiếng bíp rồi đọc to tên món bằng giọng tiếng Việt.
-/// Mỗi món chỉ báo 1 lần, nhập thêm hàng rồi sắp hết lại thì báo lại.
+/// Cảnh báo hết nguyên liệu bằng âm thanh: tiếng bíp rồi đọc to bằng giọng tiếng Việt.
+/// Thêm: đọc "Bàn 5 đã thanh toán 85 nghìn" khi có đơn vừa thu tiền (mọi máy).
 class StockAlert {
   StockAlert(this.db, {FlutterTts? tts})
     : _tts = tts; // ignore: prefer_initializing_formals
@@ -22,42 +22,45 @@ class StockAlert {
 
   Future<void> load() async {
     enabled = (await db.getSetting('stock_voice')) != '0';
+    payVoice = (await db.getSetting('pay_voice')) != '0';
   }
 
-  // ---------- Báo mỗi lần bán món sắp hết / đã hết ----------
-  final _alerts = StreamController<List<Product>>.broadcast();
+  // ---------- Báo mỗi lần bán làm nguyên liệu sắp hết / đã hết ----------
+  final _alerts = StreamController<List<Ingredient>>.broadcast();
 
-  /// Món vừa bị trừ kho (bán trên máy này hoặc máy khác) mà còn ít / đã hết.
-  Stream<List<Product>> get alerts => _alerts.stream;
-  StreamSubscription<List<Product>>? _watch;
+  /// Nguyên liệu vừa bị trừ (bán trên máy này hoặc máy khác) mà còn ít / đã hết.
+  Stream<List<Ingredient>> get alerts => _alerts.stream;
+  StreamSubscription<List<Ingredient>>? _watch;
+  StreamSubscription<List<Order>>? _payWatch;
   Map<String, double>? _last;
 
-  /// Theo dõi số tồn: mỗi lần một món giảm xuống dưới mức cảnh báo thì báo món đó.
+  /// Theo dõi tồn nguyên liệu (mỗi lần giảm xuống dưới mức cảnh báo thì báo)
+  /// và các đơn vừa thanh toán (đọc "Bàn 5 đã thanh toán 85 nghìn").
   void startWatching() {
-    _watch ??= db.watchProducts().listen(onProducts);
+    _watch ??= db.watchIngredients().listen(onIngredients);
+    _payWatch ??= db.watchRecentPaid(DateTime.now()).listen(onPaidOrders);
   }
 
-  /// Xử lý danh sách món mới (tách riêng để kiểm thử). Trả về các món cần báo.
-  List<Product> onProducts(List<Product> list) {
+  /// Xử lý danh sách nguyên liệu mới (tách riêng để kiểm thử). Trả về các nguyên liệu cần báo.
+  List<Ingredient> onIngredients(List<Ingredient> list) {
     final prev = _last;
-    _last = {for (final p in list) p.id: p.stockQty};
+    _last = {for (final i in list) i.id: i.stockQty};
     if (prev == null) return const [];
     final hit = [
-      for (final p in list)
-        if (p.trackStock &&
-            p.active &&
-            prev[p.id] != null &&
-            p.stockQty < prev[p.id]! &&
-            p.stockQty <= p.lowStockThreshold)
-          p,
+      for (final i in list)
+        if (i.active &&
+            prev[i.id] != null &&
+            i.stockQty < prev[i.id]! - 1e-9 &&
+            i.stockQty <= i.lowThreshold)
+          i,
     ];
     if (hit.isNotEmpty) {
       _alerts.add(hit);
       if (enabled) {
         unawaited(
           _say([
-            for (final p in hit) phrase(p),
-          ], out: hit.any((p) => p.stockQty <= 0)),
+            for (final i in hit) phrase(i),
+          ], out: hit.any((i) => i.stockQty <= 0)),
         );
       }
     }
@@ -69,32 +72,82 @@ class StockAlert {
     await db.setSetting('stock_voice', v ? '1' : '0');
   }
 
-  /// Câu sẽ được đọc cho một món.
-  static String phrase(Product p) {
-    if (p.stockQty <= 0) return '${p.name} đã hết hàng';
-    return '${p.name} sắp hết hàng, còn ${fmtQty(p.stockQty)} ${p.unit}';
+  /// Câu sẽ được đọc cho một nguyên liệu.
+  static String phrase(Ingredient i) {
+    if (i.stockQty <= 0) return 'Đã hết ${i.name}';
+    return 'Sắp hết ${i.name}, còn ${fmtAmount(i.stockQty)} ${i.unit}';
   }
 
-  /// Gọi sau mỗi lần tính tiền. Trả về danh sách câu cần báo (để kiểm thử).
+  /// Kiểm tra ngay các nguyên liệu sắp hết. Trả về danh sách câu cần báo (để kiểm thử).
   Future<List<String>> checkNow() async {
-    final low = await db.lowStockProducts();
-    final lowIds = {for (final p in low) p.id};
+    final low = await db.lowIngredients();
+    final lowIds = {for (final i in low) i.id};
     _announced.removeWhere((id) => !lowIds.contains(id)); // đã nhập thêm hàng
-    final fresh = low
-        .where((p) => p.active && !_announced.contains(p.id))
-        .toList();
+    final fresh = low.where((i) => !_announced.contains(i.id)).toList();
     if (fresh.isEmpty) return const [];
-    _announced.addAll(fresh.map((p) => p.id));
-    final lines = [for (final p in fresh) phrase(p)];
+    _announced.addAll(fresh.map((i) => i.id));
+    final lines = [for (final i in fresh) phrase(i)];
     if (enabled) {
       // Không chờ đọc xong để màn hình không bị đứng.
-      unawaited(_say(lines, out: fresh.any((p) => p.stockQty <= 0)));
+      unawaited(_say(lines, out: fresh.any((i) => i.stockQty <= 0)));
     }
     return lines;
   }
 
+  // ---------- Đọc khi thanh toán ----------
+  /// Đọc "Bàn 5 đã thanh toán 85 nghìn" trên mọi máy (tắt được trong Cài đặt).
+  bool payVoice = true;
+  Set<String>? _paidSeen;
+
+  Future<void> setPayVoice(bool v) async {
+    payVoice = v;
+    await db.setSetting('pay_voice', v ? '1' : '0');
+  }
+
+  /// Danh sách đơn đã thu gần đây. Lần đầu chỉ ghi nhớ, sau đó đơn mới thu
+  /// (trong 5 phút) thì đọc. Trả về câu đã đọc (để kiểm thử).
+  List<String> onPaidOrders(List<Order> list) {
+    final seen = _paidSeen;
+    _paidSeen = {...?seen, for (final o in list) o.id};
+    if (seen == null) return const [];
+    final now = DateTime.now();
+    final fresh = [
+      for (final o in list.reversed)
+        if (!seen.contains(o.id) &&
+            o.paidAt != null &&
+            now.difference(o.paidAt!).inMinutes < 5)
+          paidPhrase(o.tableLabel, o.total),
+    ];
+    if (fresh.isNotEmpty && payVoice) {
+      unawaited(_say(fresh, attention: false));
+    }
+    return fresh;
+  }
+
+  static String paidPhrase(String? table, int total) {
+    final who = (table == null || table.trim().isEmpty)
+        ? 'Đơn mang về'
+        : table.trim();
+    return '$who đã thanh toán ${speakMoney(total)}';
+  }
+
+  /// Đọc số tiền: 85000 -> "85 nghìn", 1250000 -> "1 triệu 250 nghìn".
+  static String speakMoney(int v) {
+    if (v <= 0) return '0 đồng';
+    final parts = <String>[];
+    final ty = v ~/ 1000000000;
+    final tr = (v ~/ 1000000) % 1000;
+    final ng = (v ~/ 1000) % 1000;
+    final d = v % 1000;
+    if (ty > 0) parts.add('$ty tỷ');
+    if (tr > 0) parts.add('$tr triệu');
+    if (ng > 0) parts.add('$ng nghìn');
+    if (d > 0) parts.add('$d đồng');
+    return parts.join(' ');
+  }
+
   Future<void> test() =>
-      _say(['Thử loa cảnh báo. Cà phê sữa sắp hết hàng, còn 3 ly']);
+      _say(['Thử loa cảnh báo. Sắp hết sữa đặc, còn 300 ml']);
 
   /// Link đọc giọng Việt của Google (bản web, máy không có giọng Việt).
   static String onlineVoiceUrl(String text) {
@@ -105,18 +158,25 @@ class StockAlert {
 
   /// Bản web: máy không có giọng Việt thì đọc qua mạng, lỗi thì phát file ghi âm sẵn.
   /// Trả về true nếu đã phát xong (không cần dùng giọng của máy).
-  Future<bool> _sayWeb(List<String> lines, bool out) async {
+  Future<bool> _sayWeb(
+    List<String> lines,
+    bool out, {
+    bool attention = true,
+  }) async {
     if (!kIsWeb) return false;
     if (hasVietnamese == null) await checkVietnamese();
     if (hasVietnamese == true) return false;
     await playAudioUrl('assets/assets/sounds/ting.mp3');
     var ok = true;
     for (final l in lines) {
-      ok = await playAudioUrl(onlineVoiceUrl('Chú ý. $l.'), rate: 0.9);
+      ok = await playAudioUrl(
+        onlineVoiceUrl(attention ? 'Chú ý. $l.' : '$l.'),
+        rate: 0.9,
+      );
       if (!ok) break;
       await Future<void>.delayed(const Duration(milliseconds: 500));
     }
-    if (!ok) {
+    if (!ok && attention) {
       await playAudioUrl(
         out
             ? 'assets/assets/sounds/het_hang.mp3'
@@ -195,14 +255,33 @@ class StockAlert {
     return hasVietnamese;
   }
 
-  Future<void> _say(List<String> lines, {bool out = false}) async {
+  /// Đọc lần lượt, không chồng tiếng nhau (cảnh báo và báo thanh toán cùng lúc).
+  Future<void> _queue = Future.value();
+
+  Future<void> _say(
+    List<String> lines, {
+    bool out = false,
+    bool attention = true,
+  }) {
+    final next = _queue.then(
+      (_) => _sayNow(lines, out: out, attention: attention),
+    );
+    _queue = next.catchError((_) {});
+    return next;
+  }
+
+  Future<void> _sayNow(
+    List<String> lines, {
+    bool out = false,
+    bool attention = true,
+  }) async {
     try {
-      if (await _sayWeb(lines, out)) return;
+      if (await _sayWeb(lines, out, attention: attention)) return;
       await SystemSound.play(SystemSoundType.alert);
       final tts = _tts ??= FlutterTts();
       await _prepare(tts);
       for (final l in lines) {
-        await tts.speak('Chú ý. $l.');
+        await tts.speak(attention ? 'Chú ý. $l.' : '$l.');
         await Future<void>.delayed(const Duration(milliseconds: 700));
       }
     } catch (e) {

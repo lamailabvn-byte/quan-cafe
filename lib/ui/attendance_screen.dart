@@ -287,7 +287,14 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                   ),
                   subtitle: Text(
                     '${fmtTime(a.checkIn)} - ${a.checkOut == null ? 'đang làm' : fmtTime(a.checkOut!)}'
-                    '${(a.editLog ?? '').isNotEmpty ? ' · đã sửa giờ' : ''}',
+                    '${attendanceTag(a)}'
+                    '${a.checkOut == null && auth.isOwner ? '\nBấm để chấm về giùm' : ''}',
+                    style: AppDatabase.isAutoCheckout(a)
+                        ? const TextStyle(
+                            color: AppColors.danger,
+                            fontWeight: FontWeight.w600,
+                          )
+                        : null,
                   ),
                   onTap: auth.isOwner
                       ? () => editAttendanceDialog(context, a, s)
@@ -546,6 +553,23 @@ class _MonthlyHoursViewState extends State<MonthlyHoursView> {
                               },
                             ),
                           ),
+                        if (canEdit)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: OutlinedButton.icon(
+                              icon: const Icon(Icons.more_time),
+                              label: const Text('Thêm giờ phát sinh'),
+                              onPressed: () async {
+                                if (await addExtraHoursDialog(
+                                  context,
+                                  one,
+                                  _month,
+                                )) {
+                                  setState(() {});
+                                }
+                              },
+                            ),
+                          ),
                       ],
                       const SizedBox(height: 16),
                       Text(
@@ -565,7 +589,8 @@ class _MonthlyHoursViewState extends State<MonthlyHoursView> {
                           ),
                         ),
                       if (one != null)
-                        for (final (a, _) in rows) _sessionCard(a, evals[a.id])
+                        for (final (a, st) in rows)
+                          _sessionCard(a, evals[a.id], st)
                       else
                         for (final e in byStaff.entries) ...[
                           InkWell(
@@ -587,7 +612,12 @@ class _MonthlyHoursViewState extends State<MonthlyHoursView> {
                               ),
                             ),
                           ),
-                          for (final a in e.value) _sessionCard(a, evals[a.id]),
+                          for (final a in e.value)
+                            _sessionCard(
+                              a,
+                              evals[a.id],
+                              rows.firstWhere((r) => r.$1.id == a.id).$2,
+                            ),
                         ],
                     ],
                   );
@@ -598,16 +628,33 @@ class _MonthlyHoursViewState extends State<MonthlyHoursView> {
     );
   }
 
-  Widget _sessionCard(AttendanceData a, SessionEval? e) {
+  Widget _sessionCard(AttendanceData a, SessionEval? e, [StaffData? st]) {
+    final canEdit =
+        st != null && (context.read<AuthService?>()?.isOwner ?? false);
+    final extra = AppDatabase.isExtraAttendance(a);
     final bad = (e?.late ?? false) || (e?.early ?? false);
     final out = a.checkOut;
     return Card(
       margin: const EdgeInsets.symmetric(vertical: 3),
       child: ListTile(
         dense: true,
+        onTap: canEdit
+            ? () async {
+                await editAttendanceDialog(context, a, st);
+                if (mounted) setState(() {});
+              }
+            : null,
         leading: Icon(
-          bad ? Icons.warning_amber : Icons.event_available,
-          color: bad ? AppColors.danger : AppColors.secondary,
+          extra
+              ? Icons.more_time
+              : bad
+              ? Icons.warning_amber
+              : Icons.event_available,
+          color: extra
+              ? AppColors.primary
+              : bad
+              ? AppColors.danger
+              : AppColors.secondary,
         ),
         title: Text(
           '${weekdayNames[a.checkIn.weekday - 1]} ${fmtDate(a.checkIn)}  ·  '
@@ -615,12 +662,26 @@ class _MonthlyHoursViewState extends State<MonthlyHoursView> {
           '${out != null && dayOnly(out) != dayOnly(a.checkIn) ? ' (${fmtDate(out)})' : ''}',
           style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
         ),
-        subtitle: sessionNote(e).isEmpty
+        subtitle: sessionNote(e).isEmpty && attendanceTag(a).isEmpty && !canEdit
             ? null
             : Text(
-                sessionNote(e).trim(),
-                style: TextStyle(color: bad ? AppColors.danger : null),
+                [
+                  if (AppDatabase.isAutoCheckout(a)) 'Tự động chấm về',
+                  if (sessionNote(e).trim().isNotEmpty) sessionNote(e).trim(),
+                  if (extra)
+                    'Giờ phát sinh'
+                  else if (!AppDatabase.isAutoCheckout(a) &&
+                      attendanceTag(a).isNotEmpty)
+                    'Đã sửa giờ',
+                  if (canEdit) 'Bấm để sửa',
+                ].join(' · '),
+                style: TextStyle(
+                  color: bad || AppDatabase.isAutoCheckout(a)
+                      ? AppColors.danger
+                      : null,
+                ),
               ),
+
         trailing: Text(
           out == null ? '-' : fmtDuration(e?.hours ?? workedHours(a, out)),
           style: const TextStyle(fontWeight: FontWeight.bold),
@@ -1012,8 +1073,11 @@ Future<void> editAttendanceDialog(
   final db = context.read<AppDatabase>();
   final editor = context.read<AuthService>().current!.name;
   var inAt = a.checkIn;
-  var outAt = a.checkOut;
-  final reason = TextEditingController();
+  final open = a.checkOut == null;
+  var outAt = a.checkOut ?? DateTime.now();
+  final reason = TextEditingController(
+    text: open ? 'Chấm về giùm (quên chấm công về)' : '',
+  );
   String? error;
   await showDialog<void>(
     context: context,
@@ -1029,7 +1093,11 @@ Future<void> editAttendanceDialog(
         }
 
         return AlertDialog(
-          title: Text('Sửa giờ ${s.name} ngày ${fmtDate(a.checkIn)}'),
+          title: Text(
+            open
+                ? 'Chấm về giùm ${s.name}'
+                : 'Sửa giờ ${s.name} ngày ${fmtDate(a.checkIn)}',
+          ),
           content: SizedBox(
             width: 400,
             child: SingleChildScrollView(
@@ -1052,13 +1120,28 @@ Future<void> editAttendanceDialog(
                   ListTile(
                     contentPadding: EdgeInsets.zero,
                     leading: const Icon(Icons.logout),
-                    title: const Text('Giờ ra'),
+                    title: Text(open ? 'Giờ về thực tế' : 'Giờ ra'),
+                    subtitle: dayOnly(outAt) != dayOnly(inAt)
+                        ? Text('ngày ${fmtDate(outAt)}')
+                        : null,
                     trailing: OutlinedButton(
                       onPressed: () async {
-                        final d = await pick(outAt ?? DateTime.now());
-                        if (d != null) setState(() => outAt = d);
+                        final d = await pick(outAt);
+                        if (d == null) return;
+                        // Ca qua đêm: chọn giờ sớm hơn giờ vào thì hiểu là sáng hôm sau.
+                        var v = DateTime(
+                          inAt.year,
+                          inAt.month,
+                          inAt.day,
+                          d.hour,
+                          d.minute,
+                        );
+                        if (!v.isAfter(inAt)) {
+                          v = v.add(const Duration(days: 1));
+                        }
+                        setState(() => outAt = v);
                       },
-                      child: Text(outAt == null ? 'đang làm' : fmtTime(outAt!)),
+                      child: Text(fmtTime(outAt)),
                     ),
                   ),
                   const SizedBox(height: 8),
@@ -1097,6 +1180,15 @@ Future<void> editAttendanceDialog(
             ),
           ),
           actions: [
+            if (AppDatabase.isExtraAttendance(a))
+              TextButton(
+                style: TextButton.styleFrom(foregroundColor: AppColors.danger),
+                onPressed: () async {
+                  await db.deleteExtraAttendance(a.id);
+                  if (ctx.mounted) Navigator.pop(ctx);
+                },
+                child: const Text('Xóa giờ phát sinh'),
+              ),
             TextButton(
               onPressed: () => Navigator.pop(ctx),
               child: const Text('Đóng'),
@@ -1116,7 +1208,7 @@ Future<void> editAttendanceDialog(
                 }
                 if (ctx.mounted) Navigator.pop(ctx);
               },
-              child: const Text('Lưu'),
+              child: Text(open ? 'Chấm về' : 'Lưu'),
             ),
           ],
         );
@@ -1124,6 +1216,156 @@ Future<void> editAttendanceDialog(
     ),
   );
 }
+
+/// Thêm giờ công phát sinh cho một người: chọn ngày, giờ bắt đầu, số giờ, lý do.
+/// Lưu thành một lượt chấm công nên tự cộng vào tổng giờ và tiền lương.
+Future<bool> addExtraHoursDialog(
+  BuildContext context,
+  String staffId,
+  DateTime month,
+) async {
+  final db = context.read<AppDatabase>();
+  final editor = context.read<AuthService>().current!.name;
+  final st = await (db.select(
+    db.staff,
+  )..where((s) => s.id.equals(staffId))).getSingleOrNull();
+  if (!context.mounted) return false;
+  final now = DateTime.now();
+  var day = monthStart(now) == monthStart(month) ? dayOnly(now) : month;
+  if (day.isAfter(now)) day = dayOnly(now);
+  var start = const TimeOfDay(hour: 18, minute: 0);
+  final hours = TextEditingController(text: '1');
+  final reason = TextEditingController();
+  String? error;
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setState) {
+        final h = double.tryParse(hours.text.replaceAll(',', '.')) ?? 0;
+        final from = DateTime(
+          day.year,
+          day.month,
+          day.day,
+          start.hour,
+          start.minute,
+        );
+        final to = from.add(Duration(minutes: (h * 60).round()));
+        return AlertDialog(
+          title: Text('Thêm giờ phát sinh: ${st?.name ?? ''}'),
+          content: SizedBox(
+            width: 400,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.event),
+                    title: const Text('Ngày'),
+                    trailing: OutlinedButton(
+                      onPressed: () async {
+                        final d = await showDatePicker(
+                          context: ctx,
+                          initialDate: day,
+                          firstDate: DateTime(now.year - 1),
+                          lastDate: now,
+                        );
+                        if (d != null) setState(() => day = d);
+                      },
+                      child: Text(fmtDate(day)),
+                    ),
+                  ),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.schedule),
+                    title: const Text('Bắt đầu lúc'),
+                    trailing: OutlinedButton(
+                      onPressed: () async {
+                        final t = await showTimePicker(
+                          context: ctx,
+                          initialTime: start,
+                        );
+                        if (t != null) setState(() => start = t);
+                      },
+                      child: Text(fmtTime(from)),
+                    ),
+                  ),
+                  TextField(
+                    controller: hours,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: InputDecoration(
+                      labelText: 'Số giờ (VD: 1.5 = 1 tiếng 30 phút)',
+                      helperText: h > 0
+                          ? 'Từ ${fmtTime(from)} đến ${fmtTime(to)}'
+                                '${dayOnly(to) != dayOnly(from) ? ' (${fmtDate(to)})' : ''}'
+                          : null,
+                    ),
+                    onChanged: (_) => setState(() {}),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: reason,
+                    decoration: const InputDecoration(
+                      labelText: 'Lý do (bắt buộc)',
+                      hintText: 'VD: ở lại dọn kho, làm thêm sự kiện',
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Muốn bớt giờ: bấm vào lượt chấm công bên dưới để sửa giờ vào / ra.',
+                    style: TextStyle(fontSize: 12, color: Colors.grey),
+                  ),
+                  if (error != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(
+                        error!,
+                        style: const TextStyle(color: AppColors.danger),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Thôi'),
+            ),
+            FilledButton(
+              onPressed: () async {
+                final err = await db.addExtraAttendance(
+                  staffId,
+                  from: from,
+                  to: to,
+                  reason: reason.text,
+                  editorName: editor,
+                );
+                if (err != null) {
+                  setState(() => error = err);
+                  return;
+                }
+                if (ctx.mounted) Navigator.pop(ctx, true);
+              },
+              child: const Text('Thêm'),
+            ),
+          ],
+        );
+      },
+    ),
+  );
+  return ok == true;
+}
+
+/// Chữ thêm sau giờ của một lượt: app tự chấm về, hoặc chủ quán đã sửa giờ.
+String attendanceTag(AttendanceData a) => AppDatabase.isAutoCheckout(a)
+    ? ' · Tự động chấm về'
+    : (a.editLog ?? '').isNotEmpty
+    ? ' · đã sửa giờ'
+    : '';
 
 /// Một dòng tóm tắt giờ công tháng của nhân viên: lượt, giờ / ca, đi trễ, về sớm.
 String staffHoursLine(StaffHours h) {

@@ -63,10 +63,16 @@ class TodayScreen extends StatelessWidget {
                       const Color(0xFF2E7D32),
                     ),
                     _stat(
-                      'Chuyển khoản',
+                      'CK ngân hàng',
                       formatMoney((r?.transfer ?? 0) + (r?.other ?? 0)),
                       Icons.qr_code_2,
                       const Color(0xFF163A96),
+                    ),
+                    _stat(
+                      'MoMo',
+                      formatMoney(r?.momo ?? 0),
+                      Icons.account_balance_wallet,
+                      const Color(0xFFA50064),
                     ),
                     _stat(
                       'Số đơn đã thu',

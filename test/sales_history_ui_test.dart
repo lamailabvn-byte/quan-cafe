@@ -49,6 +49,6 @@ void main() {
     expect(find.text('87.000'), findsOneWidget);
     expect(find.text('-7.000đ'), findsOneWidget);
     expect(find.text('80.000đ'), findsWidgets);
-    expect(find.text('Chuyển khoản'), findsWidgets);
+    expect(find.text('CK ngân hàng'), findsWidgets);
   });
 }

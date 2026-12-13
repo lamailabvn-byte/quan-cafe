@@ -77,7 +77,8 @@ class ExcelExport {
         title == 'Theo ngày' ? 'Ngày' : 'Tháng',
         'Số đơn',
         'Tiền mặt',
-        'Chuyển khoản',
+        'CK ngân hàng',
+        'MoMo',
         'Khác',
         'Giảm giá',
         'Tổng thu',
@@ -88,6 +89,7 @@ class ExcelExport {
           _i(r.count),
           _i(r.cash),
           _i(r.transfer),
+          _i(r.momo),
           _i(r.other),
           _i(r.discount),
           _i(r.total),
@@ -99,6 +101,7 @@ class ExcelExport {
         _i(sum((r) => r.count)),
         _i(sum((r) => r.cash)),
         _i(sum((r) => r.transfer)),
+        _i(sum((r) => r.momo)),
         _i(sum((r) => r.other)),
         _i(sum((r) => r.discount)),
         _i(sum((r) => r.total)),
@@ -270,7 +273,12 @@ class ExcelExport {
         _t(st.name),
         _t(fmtDate(a.checkIn)),
         _t(fmtTime(a.checkIn)),
-        _t(a.checkOut == null ? 'chưa ra ca' : fmtTime(a.checkOut!)),
+        _t(
+          a.checkOut == null
+              ? 'chưa ra ca'
+              : '${fmtTime(a.checkOut!)}'
+                    '${AppDatabase.isAutoCheckout(a) ? ' (tự động)' : ''}',
+        ),
         _t(e?.shifts.map((x) => x.name).join(' + ') ?? ''),
         _i(e?.lateMinutes ?? 0),
         _i(e?.earlyMinutes ?? 0),

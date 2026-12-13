@@ -4,12 +4,16 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import 'hub_section.dart';
+
+import '../auth/auth_service.dart';
 import '../payment/vietqr.dart';
 
 import '../alerts/stock_alert.dart';
 import '../config.dart';
 import '../data/database.dart';
 import '../update/update_service.dart';
+import '../update/windows_updater.dart';
 import '../printing/printer_service.dart';
 import '../sync/sync_service.dart';
 import '../sync/print_relay.dart';
@@ -32,8 +36,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final _bankAccount = TextEditingController();
   final _bankHolder = TextEditingController();
   String _bankBin = '';
+  final _momoAccount = TextEditingController();
+  final _momoHolder = TextEditingController();
   final _updateUrl = TextEditingController();
   bool _voice = true;
+  bool _payVoice = true;
   bool? _viVoice;
   bool _attendanceDevice = false;
   String? _printer;
@@ -68,6 +75,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _bankBin = s['bank_bin'] ?? '';
       _bankAccount.text = s['bank_account'] ?? '';
       _bankHolder.text = s['bank_holder'] ?? '';
+      _momoAccount.text = s['momo_account'] ?? '';
+      _momoHolder.text = s['momo_holder'] ?? '';
       _printer = s['printer_name'];
       _paper = s['paper_width'] ?? '58';
       _drawer = s['open_drawer'] == '1';
@@ -79,6 +88,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _tables.text = s['table_count'] ?? '40';
       _updateUrl.text = s['update_url'] ?? defaultUpdateBase;
       _voice = s['stock_voice'] != '0';
+      _payVoice = s['pay_voice'] != '0';
       _attendanceDevice = s['attendance_device'] == '1';
       _printers = printers;
       _loaded = true;
@@ -93,12 +103,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
     await db.setSetting('shop_address', _address.text.trim());
     await db.setSetting('shop_phone', _phone.text.trim());
     await db.setSetting('receipt_footer', _footer.text.trim());
-    await db.setSetting('bank_bin', _bankBin);
-    await db.setSetting(
-      'bank_account',
-      _bankAccount.text.replaceAll(RegExp(r'\s'), ''),
-    );
-    await db.setSetting('bank_holder', _bankHolder.text.trim());
+    if (context.read<AuthService>().isOwner) {
+      await db.setPaymentSetting('bank_bin', _bankBin);
+      await db.setPaymentSetting(
+        'bank_account',
+        _bankAccount.text.replaceAll(RegExp(r'\s'), ''),
+      );
+      await db.setPaymentSetting('bank_holder', _bankHolder.text.trim());
+      await db.setPaymentSetting('momo_bin', VietQr.momoBin);
+      await db.setPaymentSetting(
+        'momo_account',
+        _momoAccount.text.replaceAll(RegExp(r'\s'), '').toUpperCase(),
+      );
+      await db.setPaymentSetting('momo_holder', _momoHolder.text.trim());
+    }
     await db.setSetting('printer_name', _printer ?? '');
     await db.setSetting('paper_width', _paper);
     await db.setSetting('open_drawer', _drawer ? '1' : '0');
@@ -114,6 +132,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (n != null && n > 0 && n <= 200)
       await db.setSetting('table_count', '$n');
     await alert?.setEnabled(_voice);
+    await alert?.setPayVoice(_payVoice);
     await db.setSetting('attendance_device', _attendanceDevice ? '1' : '0');
     await db.setSetting('update_url', _updateUrl.text.trim());
   }
@@ -122,6 +141,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final m = ScaffoldMessenger.of(context);
     await _save();
     if (!mounted) return;
+    if (WindowsUpdater.supported) {
+      final w = WindowsUpdater.instance;
+      m.showSnackBar(const SnackBar(content: Text('Đang kiểm tra bản mới...')));
+      final msg = await w.checkNow(manual: true);
+      if (!mounted) return;
+      m.hideCurrentSnackBar();
+      if (w.readyVersion != null) {
+        await confirmWindowsUpdate(context);
+      } else {
+        m.showSnackBar(SnackBar(content: Text(msg)));
+      }
+      return;
+    }
     final up = UpdateService(context.read<AppDatabase>());
     try {
       final info = await up.check();
@@ -222,43 +254,79 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   labelText: 'Lời chào cuối phiếu',
                 ),
               ),
-              const SizedBox(height: 24),
-              Text(
-                'Tài khoản ngân hàng (mã QR chuyển khoản)',
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'Khách chọn chuyển khoản thì hiện mã QR có sẵn số tiền; phiếu tạm tính in kèm mã. '
-                'Nhập trên từng máy dùng để tính tiền.',
-                style: TextStyle(color: Colors.grey.shade700, fontSize: 13),
-              ),
-              const SizedBox(height: 8),
-              DropdownButtonFormField<String>(
-                initialValue: _bankBin,
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Ngân hàng'),
-                items: [
-                  const DropdownMenuItem(value: '', child: Text('Chưa chọn')),
-                  for (final (bin, name) in VietQr.banks)
-                    DropdownMenuItem(value: bin, child: Text(name)),
-                ],
-                onChanged: (v) => setState(() => _bankBin = v ?? ''),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _bankAccount,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'Số tài khoản'),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _bankHolder,
-                textCapitalization: TextCapitalization.characters,
-                decoration: const InputDecoration(
-                  labelText: 'Tên chủ tài khoản (không bắt buộc)',
+              // Tài khoản nhận tiền: chỉ chủ quán và admin xem / sửa.
+              if (context.read<AuthService>().isOwner) ...[
+                const SizedBox(height: 24),
+                Text(
+                  'Tài khoản ngân hàng (mã QR chuyển khoản)',
+                  style: Theme.of(context).textTheme.titleMedium,
                 ),
-              ),
+                const SizedBox(height: 4),
+                Text(
+                  'Khách chọn chuyển khoản thì hiện mã QR có sẵn số tiền; phiếu tạm tính in kèm mã. '
+                  'Lưu chung cho cả quán, máy nào cũng dùng được.',
+                  style: TextStyle(color: Colors.grey.shade700, fontSize: 13),
+                ),
+                const SizedBox(height: 8),
+                DropdownButtonFormField<String>(
+                  initialValue: _bankBin,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'Ngân hàng'),
+                  items: [
+                    const DropdownMenuItem(value: '', child: Text('Chưa chọn')),
+                    for (final (bin, name) in VietQr.banks)
+                      DropdownMenuItem(value: bin, child: Text(name)),
+                  ],
+                  onChanged: (v) => setState(() => _bankBin = v ?? ''),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _bankAccount,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'Số tài khoản'),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _bankHolder,
+                  textCapitalization: TextCapitalization.characters,
+                  decoration: const InputDecoration(
+                    labelText: 'Tên chủ tài khoản (không bắt buộc)',
+                  ),
+                ),
+                const SizedBox(height: 24),
+                Text(
+                  'Tài khoản MoMo (mã QR MoMo)',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Ví MoMo nhận tiền qua số tài khoản ở Ngân hàng Bản Việt (BVBank), '
+                  'xem trong app MoMo > Nhận tiền > tài khoản ngân hàng. Khách quét bằng MoMo '
+                  'hoặc app ngân hàng nào cũng được.',
+                  style: TextStyle(color: Colors.grey.shade700, fontSize: 13),
+                ),
+                const SizedBox(height: 8),
+                const InputDecorator(
+                  decoration: InputDecoration(labelText: 'Ngân hàng'),
+                  child: Text('BVBank - NH TMCP Bản Việt'),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _momoAccount,
+                  textCapitalization: TextCapitalization.characters,
+                  decoration: const InputDecoration(
+                    labelText: 'Số tài khoản MoMo (VD 99MM...)',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _momoHolder,
+                  textCapitalization: TextCapitalization.characters,
+                  decoration: const InputDecoration(
+                    labelText: 'Tên chủ tài khoản (không bắt buộc)',
+                  ),
+                ),
+              ],
               const SizedBox(height: 24),
               Text(
                 'Phiên bản & cập nhật',
@@ -275,7 +343,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ],
               ),
-              if (!kIsWeb) ...[
+              if (WindowsUpdater.supported)
+                ListenableBuilder(
+                  listenable: WindowsUpdater.instance,
+                  builder: (_, _) => Text(
+                    'App tự tải bản mới (mỗi 3 tiếng), mở lại app là cài. '
+                    '${WindowsUpdater.instance.status}',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                ),
+              if (!kIsWeb && !WindowsUpdater.supported) ...[
                 const SizedBox(height: 8),
                 TextField(
                   controller: _updateUrl,
@@ -455,12 +532,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Đọc to cảnh báo hết hàng'),
+                title: const Text('Đọc to cảnh báo hết nguyên liệu'),
                 subtitle: const Text(
-                  'Bíp và đọc tên món khi sắp hết hoặc đã hết',
+                  'Bíp và đọc tên nguyên liệu khi sắp hết hoặc đã hết',
                 ),
                 value: _voice,
                 onChanged: (v) => setState(() => _voice = v),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Đọc khi thanh toán'),
+                subtitle: const Text(
+                  'VD: "Bàn 5 đã thanh toán 85 nghìn" (máy nào bán cũng đọc)',
+                ),
+                value: _payVoice,
+                onChanged: (v) => setState(() => _payVoice = v),
               ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
@@ -510,6 +596,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               const SizedBox(height: 24),
               const _SyncSection(),
+              const SizedBox(height: 24),
+              const HubSection(),
               const SizedBox(height: 24),
               const WipeTestDataCard(),
               const SizedBox(height: 24),

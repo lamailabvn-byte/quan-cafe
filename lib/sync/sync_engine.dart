@@ -8,11 +8,24 @@ import 'remote.dart';
 /// - Kéo: lấy các dòng server_updated_at mới hơn lần kéo trước, ghi vào máy nếu mới hơn bản đang có.
 /// - Tồn kho được tính lại từ phiếu nhập và đơn đã bán, nên nhiều máy cùng bán không bị lệch.
 class SyncEngine {
-  SyncEngine(this.db, this.remote, this.shopId);
+  SyncEngine(
+    this.db,
+    this.remote,
+    this.shopId, {
+    this.cursorPrefix = 'sync_cursor_',
+    this.inclusiveCursor = true,
+  });
 
   final AppDatabase db;
   final SyncRemote remote;
   final String shopId;
+
+  /// Khóa lưu mốc kéo về của từng bảng. Máy chủ trong quán (POS) dùng mốc riêng
+  /// ('hub_cursor_') để không lẫn với mốc của Supabase.
+  final String cursorPrefix;
+
+  /// Supabase trả các dòng có mốc >= since (trùng dòng cuối); máy chủ POS trả > since.
+  final bool inclusiveCursor;
 
   static const pageSize = 500;
 
@@ -31,6 +44,7 @@ class SyncEngine {
     'products': {'price_m', 'price_l', 'is_topping'},
     'order_items': {'variant'},
     'shifts': {'days'},
+    'cash_closings': {'expense_total', 'other_income'},
   };
   static final _serverMissing = <String>{};
 
@@ -44,6 +58,9 @@ class SyncEngine {
     db.staff,
     db.shifts,
     db.products,
+    db.ingredients,
+    db.recipeItems,
+    db.ingredientEntries,
     db.stockEntries,
     db.shiftRegistrations,
     db.attendance,
@@ -65,6 +82,25 @@ class SyncEngine {
     'shop_config',
     'pay_adjustments',
     'activity_log',
+    'ingredients',
+    'recipe_items',
+    'ingredient_entries',
+  };
+
+  /// Cột chỉ có trên máy (mỗi máy tự tính), không gửi lên / không nhận từ server.
+  static const localOnlyColumns = {
+    'ingredients': {'stock_qty'},
+  };
+
+  /// Bảng mà khi đổi thì phải tính lại tồn kho.
+  static const stockTables = {
+    'products',
+    'stock_entries',
+    'orders',
+    'order_items',
+    'ingredients',
+    'recipe_items',
+    'ingredient_entries',
   };
   static final _serverMissingTables = <String>{};
 
@@ -92,15 +128,7 @@ class SyncEngine {
     for (final t in want) {
       pulled += await _optional(t, () => _pull(t));
     }
-    if (pullOnly == null ||
-        pullOnly.any(
-          (n) => const {
-            'products',
-            'stock_entries',
-            'orders',
-            'order_items',
-          }.contains(n),
-        )) {
+    if (pullOnly == null || pullOnly.any(stockTables.contains)) {
       await db.recomputeStock();
     }
     return SyncResult(pushed, pulled);
@@ -249,13 +277,42 @@ DELETE FROM shifts WHERE synced = 0
     return data.length - heldIds.length;
   }
 
+  /// Bảng đồng bộ theo tên (null nếu không phải bảng đồng bộ).
+  TableInfo<Table, dynamic>? tableByName(String name) =>
+      tables.where((x) => x.actualTableName == name).firstOrNull;
+
+  /// Dòng trên máy -> dạng gửi lên server (ngày giờ ISO, true/false).
+  Map<String, dynamic> toRemote(
+    TableInfo<Table, dynamic> t,
+    Map<String, dynamic> row,
+  ) => _toRemote(t, row);
+
+  /// Dòng dạng server -> dòng trên máy. [synced] = false: máy chủ POS nhận từ
+  /// máy trong quán, còn phải đẩy tiếp lên Supabase.
+  Map<String, dynamic> toLocal(
+    TableInfo<Table, dynamic> t,
+    Map<String, dynamic> row, {
+    bool synced = true,
+  }) {
+    final out = _toLocal(t, row);
+    if (!synced) out['synced'] = 0;
+    return out;
+  }
+
+  /// Ghi các dòng vào máy (giữ bản có updated_at mới hơn).
+  Future<void> upsertLocal(
+    TableInfo<Table, dynamic> t,
+    List<Map<String, dynamic>> rows,
+  ) => _upsertLocal(t, rows);
+
   Map<String, dynamic> _toRemote(
     TableInfo<Table, dynamic> t,
     Map<String, dynamic> row,
   ) {
     final out = <String, dynamic>{'shop_id': shopId};
+    final localOnly = localOnlyColumns[t.actualTableName] ?? const <String>{};
     for (final c in t.$columns) {
-      if (c.name == 'synced') continue;
+      if (c.name == 'synced' || localOnly.contains(c.name)) continue;
       final v = row[c.name];
       out[c.name] = switch (c.type) {
         DriftSqlType.dateTime when v != null =>
@@ -273,7 +330,7 @@ DELETE FROM shifts WHERE synced = 0
   // ---------- Kéo về ----------
   Future<int> _pull(TableInfo<Table, dynamic> t) async {
     final name = t.actualTableName;
-    final cursorKey = 'sync_cursor_$name';
+    final cursorKey = '$cursorPrefix$name';
     var since = await db.getSetting(cursorKey);
     var total = 0;
     while (true) {
@@ -284,7 +341,10 @@ DELETE FROM shifts WHERE synced = 0
       await _upsertLocal(t, local);
       total += rows.length;
       final last = rows.last['server_updated_at'] as String;
-      final newCursor = last == since && rows.length == pageSize ? null : last;
+      final newCursor =
+          inclusiveCursor && last == since && rows.length == pageSize
+          ? null
+          : last;
       if (newCursor == null)
         break; // tránh lặp vô hạn khi cả trang cùng một thời điểm
       since = newCursor;
@@ -299,7 +359,9 @@ DELETE FROM shifts WHERE synced = 0
     Map<String, dynamic> row,
   ) {
     final out = <String, dynamic>{};
+    final localOnly = localOnlyColumns[t.actualTableName] ?? const <String>{};
     for (final c in t.$columns) {
+      if (localOnly.contains(c.name)) continue;
       if (c.name == 'synced') {
         out['synced'] = 1;
         continue;

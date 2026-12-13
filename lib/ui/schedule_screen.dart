@@ -845,8 +845,8 @@ class _AttendanceRulesCardState extends State<AttendanceRulesCard> {
                 ),
                 field(
                   lk,
-                  'Hết ca quá ... phút chưa chấm công về thì khóa',
-                  'Theo lịch làm việc; nhân viên phải chấm công về mới dùng tiếp. 0 = không khóa',
+                  'Hết ca quá ... phút chưa chấm công về thì app tự chấm về',
+                  'Theo lịch làm việc; giờ về ghi bằng giờ hết ca, có chữ "Tự động". 0 = tắt',
                 ),
               ],
             ),
@@ -933,8 +933,8 @@ class _AttendanceRulesCardState extends State<AttendanceRulesCard> {
                 row(
                   Icons.lock_clock,
                   _lock == 0
-                      ? 'Quên chấm công về: không khóa'
-                      : 'Hết ca quá $_lock phút chưa chấm công về: khóa máy',
+                      ? 'Quên chấm công về: không tự chấm'
+                      : 'Hết ca quá $_lock phút chưa chấm về: app tự chấm về (giờ hết ca)',
                 ),
               ],
             ],

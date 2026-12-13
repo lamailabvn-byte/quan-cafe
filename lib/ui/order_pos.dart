@@ -319,8 +319,9 @@ class PosBill extends StatelessWidget {
                       Text(
                         'Số ${order.code}  ·  ${fmtDate(order.createdAt)} ${fmtTime(order.createdAt)}',
                         style: const TextStyle(
-                          color: Colors.white70,
-                          fontSize: 12,
+                          color: Colors.white,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ],
@@ -568,7 +569,11 @@ class PosBill extends StatelessWidget {
                 ),
                 Text(
                   label,
-                  style: const TextStyle(color: Colors.white70, fontSize: 11),
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ],
             ),

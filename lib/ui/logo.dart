@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// Logo Coffee Yến Lan (hình tròn, nền trong suốt).
+/// Logo Yến Lan Coffee (hình tròn, nền trong suốt).
 class AppLogo extends StatelessWidget {
   const AppLogo({super.key, this.size = 96});
   final double size;

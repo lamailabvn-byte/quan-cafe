@@ -5,7 +5,6 @@ import 'package:provider/provider.dart';
 import 'package:quan_cafe/auth/auth_service.dart';
 import 'package:quan_cafe/data/database.dart';
 import 'package:quan_cafe/sync/sync_service.dart';
-import 'package:quan_cafe/ui/attendance_screen.dart';
 import 'package:quan_cafe/ui/home_screen.dart';
 import 'package:quan_cafe/ui/shift_lock_watcher.dart';
 import 'package:quan_cafe/ui/tables_screen.dart';
@@ -74,6 +73,60 @@ void main() {
     },
   );
 
+  test(
+    'tự chấm công về: giờ về = giờ hết ca, có chữ Tự động, chạy lại không đổi',
+    () async {
+      final db = AppDatabase(NativeDatabase.memory());
+      final auth = AuthService(db);
+      final chu = await auth.createStaff(
+        name: 'Chủ',
+        pin: '1234',
+        role: Role.owner,
+      );
+      final nv = await auth.createStaff(
+        name: 'Hoa',
+        pin: '5678',
+        role: Role.staff,
+      );
+      final sang = await db.saveShift(
+        name: 'Sáng',
+        start: '06:00',
+        end: '12:00',
+      );
+      await db.registerShift(nv.id, sang, day);
+      await db.registerShift(chu.id, sang, day);
+      await db.checkIn(nv.id, at: t(6));
+      await db.checkIn(chu.id, at: t(6));
+      // 12:29 chưa tới giờ.
+      expect(await db.autoCheckOutOverdue(now: t(12, 29)), 0);
+      expect(await db.openAttendance(nv.id), isNotNull);
+      expect(await db.autoCheckOutOverdue(now: t(12, 30)), 1);
+      expect(await db.openAttendance(nv.id), isNull);
+      final a = await (db.select(
+        db.attendance,
+      )..where((x) => x.staffId.equals(nv.id))).getSingle();
+      expect(a.checkOut, t(12));
+      expect(AppDatabase.isAutoCheckout(a), isTrue);
+      expect(await db.autoCheckOutOverdue(now: t(13)), 0);
+      // Chủ quán không bị tự chấm.
+      expect(await db.openAttendance(chu.id), isNotNull);
+      // Lương tính đủ ca sáng.
+      final ev = await db.sessionEvals(day, day.add(const Duration(days: 1)));
+      expect(ev[a.id]!.shiftUnits, 1);
+      // Chủ quán sửa giờ về thực tế.
+      expect(
+        await db.editAttendance(
+          a.id,
+          checkIn: a.checkIn,
+          checkOut: t(12, 20),
+          reason: 'về trễ dọn quán',
+          editorName: 'Chủ',
+        ),
+        isNull,
+      );
+    },
+  );
+
   test('ca cách nhau ít hơn giờ khóa thì nối luôn, cách xa thì không', () {
     Shift s(String id, String a, String b) => Shift(
       id: id,
@@ -118,7 +171,7 @@ void main() {
     );
   });
 
-  testWidgets('quá giờ khóa: đang bán thì bị đóng về trang chính, hiện hộp khóa', (
+  testWidgets('quá giờ: app tự chấm về, đang bán thì đóng về trang chính', (
     tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(400, 860));
@@ -161,6 +214,7 @@ void main() {
         ],
         child: MaterialApp(
           navigatorKey: key,
+          navigatorObservers: [shiftRouteTracker],
           builder: (c, child) => ShiftLockWatcher(
             navigatorKey: key,
             interval: const Duration(seconds: 1),
@@ -186,17 +240,26 @@ void main() {
     });
     await tester.pump(const Duration(seconds: 1));
     await settle();
+    // App tự chấm về (giờ về = giờ hết ca), đóng màn bán hàng về trang chính.
     expect(find.byType(TablesScreen), findsNothing);
-    expect(find.text('Đã hết ca - máy bị khóa'), findsOneWidget);
+    expect(find.textContaining('tự chấm công về cho An'), findsOneWidget);
+    final a = await tester.runAsync(
+      () => (db.select(
+        db.attendance,
+      )..where((x) => x.staffId.equals(an.id))).getSingle(),
+    );
+    expect(a!.checkOut, isNotNull);
+    expect(AppDatabase.isAutoCheckout(a), isTrue);
 
-    // Bấm Bán hàng trên trang chính cũng bị khóa; đi chấm công được.
-    await tester.tap(find.text('Đi chấm công về'));
+    // Bấm Bán hàng lại: chưa vào ca.
+    await tester.pump(const Duration(seconds: 10)); // snackbar tắt
     await settle();
-    expect(find.byType(AttendanceScreen), findsOneWidget);
-    await tester.runAsync(() => db.checkOut(an.id));
-    await tester.pageBack();
-    await settle();
-    expect(find.text('Đã hết ca - máy bị khóa'), findsNothing);
+    await tester.tap(find.text('Bán hàng'));
+    for (var i = 0; i < 10; i++) {
+      await settle();
+    }
+    expect(find.text('Chưa vào ca'), findsOneWidget);
+    expect(find.byType(TablesScreen), findsNothing);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 1));
   });

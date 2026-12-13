@@ -529,15 +529,20 @@ class _PaymentDialogState extends State<_PaymentDialog> {
     return (s.toList()..sort()).take(5).toList();
   }
 
+  static const _momoColor = Color(0xFFA50064);
+
   Widget _methodCard(String key, String label, IconData icon, Color color) {
-    final on = _method == key;
+    // Ô CHUYỂN KHOẢN sáng khi chọn ngân hàng hoặc MoMo.
+    final on = key == 'cash' ? _method == 'cash' : _method != 'cash';
     return Expanded(
       child: Material(
         color: on ? color : Colors.white,
         borderRadius: BorderRadius.circular(14),
         child: InkWell(
           borderRadius: BorderRadius.circular(14),
-          onTap: () => setState(() => _method = key),
+          onTap: () => setState(() {
+            if (key == 'cash' || _method == 'cash') _method = key;
+          }),
           child: Container(
             height: 96,
             decoration: BoxDecoration(
@@ -688,14 +693,34 @@ class _PaymentDialogState extends State<_PaymentDialog> {
                   ),
               ] else ...[
                 const SizedBox(height: 12),
+                Row(
+                  children: [
+                    _accountButton(
+                      'transfer',
+                      'NGÂN HÀNG',
+                      Icons.account_balance,
+                      AppColors.primary,
+                    ),
+                    const SizedBox(width: 10),
+                    _accountButton(
+                      'momo',
+                      'MOMO',
+                      Icons.account_balance_wallet,
+                      _momoColor,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
                 TransferQr(
+                  key: ValueKey(_method),
+                  momo: _method == 'momo',
                   amount: _total,
                   info: '${widget.order.tableLabel ?? ''} ${widget.order.code}',
                 ),
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
                   child: Text(
-                    'Kiểm tra tiền đã vào tài khoản rồi mới bấm Thanh toán.',
+                    'Kiểm tra tiền đã vào tài khoản rồi mới bấm Đã nhận.',
                     style: TextStyle(color: Colors.grey.shade700),
                   ),
                 ),
@@ -714,17 +739,18 @@ class _PaymentDialogState extends State<_PaymentDialog> {
           height: 52,
           child: FilledButton.icon(
             style: FilledButton.styleFrom(
-              backgroundColor: _method == 'cash'
-                  ? AppColors.success
-                  : AppColors.primary,
+              backgroundColor: switch (_method) {
+                'cash' => AppColors.success,
+                'momo' => _momoColor,
+                _ => AppColors.primary,
+              },
             ),
             icon: const Icon(Icons.check_circle),
-            label: Text(
-              _method == 'cash'
-                  ? 'Thanh toán tiền mặt'
-                  : 'Thanh toán chuyển khoản',
-              style: const TextStyle(fontSize: 16),
-            ),
+            label: Text(switch (_method) {
+              'cash' => 'Thanh toán tiền mặt',
+              'momo' => 'Đã nhận MoMo',
+              _ => 'Đã nhận chuyển khoản',
+            }, style: const TextStyle(fontSize: 16)),
             onPressed:
                 _busy ||
                     (_method == 'cash' && _given.text.isNotEmpty && change < 0)
@@ -745,6 +771,38 @@ class _PaymentDialogState extends State<_PaymentDialog> {
     );
   }
 
+  /// Nút chọn tài khoản nhận: Ngân hàng hoặc MoMo, mỗi cái một mã QR.
+  Widget _accountButton(String key, String label, IconData icon, Color color) {
+    final on = _method == key;
+    return Expanded(
+      child: SizedBox(
+        height: 52,
+        child: on
+            ? FilledButton.icon(
+                style: FilledButton.styleFrom(backgroundColor: color),
+                onPressed: () {},
+                icon: Icon(icon),
+                label: Text(
+                  label,
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+              )
+            : OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: color,
+                  side: BorderSide(color: color, width: 2),
+                ),
+                onPressed: () => setState(() => _method = key),
+                icon: Icon(icon),
+                label: Text(
+                  label,
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+              ),
+      ),
+    );
+  }
+
   Widget _line(String label, int v) => Padding(
     padding: const EdgeInsets.only(bottom: 6),
     child: Row(
@@ -753,11 +811,18 @@ class _PaymentDialogState extends State<_PaymentDialog> {
   );
 }
 
-/// Mã QR chuyển khoản (VietQR) có sẵn số tiền. Chưa cài tài khoản ngân hàng thì nhắc vào Cài đặt.
+/// Mã QR chuyển khoản (VietQR) có sẵn số tiền, vào tài khoản ngân hàng hoặc ví MoMo
+/// ([momo]). Chưa cài tài khoản thì nhắc vào Cài đặt.
 class TransferQr extends StatelessWidget {
-  const TransferQr({super.key, required this.amount, this.info});
+  const TransferQr({
+    super.key,
+    required this.amount,
+    this.info,
+    this.momo = false,
+  });
   final int amount;
   final String? info;
+  final bool momo;
 
   @override
   Widget build(BuildContext context) {
@@ -767,8 +832,12 @@ class TransferQr extends StatelessWidget {
       builder: (context, snap) {
         if (!snap.hasData) return const SizedBox(height: 40);
         final s = snap.data!;
-        final bin = s['bank_bin'] ?? '';
-        final acc = s['bank_account'] ?? '';
+        final p = momo ? 'momo' : 'bank';
+        final bin = momo
+            ? (s['momo_bin'] ?? VietQr.momoBin)
+            : (s['bank_bin'] ?? '');
+        final acc = s['${p}_account'] ?? '';
+        final holder = s['${p}_holder'] ?? '';
         if (bin.isEmpty || acc.isEmpty) {
           return Container(
             padding: const EdgeInsets.all(10),
@@ -776,9 +845,12 @@ class TransferQr extends StatelessWidget {
               color: const Color(0xFFFFF3E0),
               borderRadius: BorderRadius.circular(10),
             ),
-            child: const Text(
-              'Muốn hiện mã QR chuyển khoản có sẵn số tiền: vào Cài đặt > '
-              'Tài khoản ngân hàng, nhập ngân hàng và số tài khoản.',
+            child: Text(
+              momo
+                  ? 'Muốn hiện mã QR MoMo có sẵn số tiền: vào Cài đặt > '
+                        'Tài khoản MoMo, nhập số tài khoản MoMo (99MM...).'
+                  : 'Muốn hiện mã QR chuyển khoản có sẵn số tiền: vào Cài đặt > '
+                        'Tài khoản ngân hàng, nhập ngân hàng và số tài khoản.',
             ),
           );
         }
@@ -802,11 +874,15 @@ class TransferQr extends StatelessWidget {
               ),
               const SizedBox(height: 6),
               Text(
-                '${VietQr.bankName(bin)} · $acc',
+                momo ? 'MoMo · $acc' : '${VietQr.bankName(bin)} · $acc',
                 style: const TextStyle(fontWeight: FontWeight.w700),
               ),
-              if ((s['bank_holder'] ?? '').isNotEmpty)
-                Text(s['bank_holder']!.toUpperCase()),
+              if (holder.isNotEmpty) Text(holder.toUpperCase()),
+              if (momo)
+                Text(
+                  'Khách quét bằng app MoMo hoặc app ngân hàng',
+                  style: TextStyle(color: Colors.grey.shade700, fontSize: 12),
+                ),
             ],
           ),
         );
