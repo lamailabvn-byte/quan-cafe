@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:drift/drift.dart' as drift show TableUpdate;
+import 'package:drift/drift.dart' show BooleanExpressionOperators;
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -137,34 +138,46 @@ class SyncService extends ChangeNotifier {
     }
   }
 
-  /// Xin vé máy chủ bằng người đang dùng máy (mã băm mật khẩu có sẵn trong máy).
+  /// Xin vé máy chủ bằng mã băm mật khẩu có sẵn trong máy: ưu tiên người đang
+  /// dùng máy; Admin đăng nhập bằng email (không có mật khẩu riêng) thì mượn
+  /// tài khoản chủ quán / nhân viên còn làm có mật khẩu (máy POS chỉ cần biết
+  /// máy này thuộc quán, mọi máy trong quán vốn đã có dữ liệu này).
   Future<bool> _autoLogin(String base) async {
-    final id = await db.getSetting('session_staff') ?? '';
-    if (id.isEmpty) {
-      autoHubStatus = 'Chưa có người đăng nhập trên máy';
+    final cur = await db.getSetting('session_staff') ?? '';
+    final all =
+        await (db.select(db.staff)..where(
+              (x) =>
+                  x.active.equals(true) &
+                  x.deleted.equals(false) &
+                  x.passwordHash.isNotNull(),
+            ))
+            .get();
+    int rank(StaffData s) => s.id == cur
+        ? 0
+        : (s.role == 'owner' || s.role == 'admin')
+        ? 1
+        : 2;
+    all.sort((a, b) => rank(a).compareTo(rank(b)));
+    if (all.isEmpty) {
+      autoHubStatus = 'Quán chưa có ai đặt mật khẩu';
       return false;
     }
-    final s = await (db.select(
-      db.staff,
-    )..where((x) => x.id.equals(id))).getSingleOrNull();
-    final hash = s?.passwordHash;
-    if (s == null || hash == null) {
-      autoHubStatus = 'Người đang dùng máy chưa có mật khẩu';
-      return false;
-    }
-    try {
-      final r = await HubRemote.loginWithHash(base, s.id, hash);
-      if (r.shopId != shopId) {
-        autoHubStatus = 'Máy POS chưa vào đúng quán';
-        return false;
+    for (final s in all.take(3)) {
+      try {
+        final r = await HubRemote.loginWithHash(base, s.id, s.passwordHash!);
+        if (r.shopId != shopId) {
+          autoHubStatus = 'Máy POS chưa vào đúng quán';
+          return false;
+        }
+        _autoToken = r.token;
+        await db.setSetting('hub_auto_token', r.token);
+        return true;
+      } on HubException catch (e) {
+        // Máy POS chưa kịp nhận mật khẩu mới của người này: thử người khác.
+        autoHubStatus = e.message;
       }
-      _autoToken = r.token;
-      await db.setSetting('hub_auto_token', r.token);
-      return true;
-    } on HubException catch (e) {
-      autoHubStatus = e.message;
-      return false;
     }
+    return false;
   }
 
   void _enterHub() {

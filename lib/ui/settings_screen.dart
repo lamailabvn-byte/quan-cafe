@@ -364,15 +364,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ],
               const SizedBox(height: 24),
               Text('Máy in', style: Theme.of(context).textTheme.titleMedium),
-              if (kIsWeb)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 8),
-                  child: Text(
-                    'Bản web in qua app QuanCafe-In trên máy tính tiền Windows '
-                    '(chạy được cả Win 7). Tải về: <địa chỉ trang web>/tools/QuanCafe-In.zip, '
-                    'giải nén rồi chạy CaiDat.bat 1 lần.',
-                  ),
-                ),
               if (!_ps.supported)
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 8),
@@ -398,7 +389,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 Row(
                   children: [
-                    if (_printers.isEmpty)
+                    if (_printers.isEmpty && kIsWeb)
+                      // Bản 1.28.3: điện thoại không cắm máy in -> bill in ở máy
+                      // tính tiền (qua wifi quán, hoặc qua mạng khi dùng 4G/5G).
+                      Expanded(
+                        child: Text(
+                          context.watch<SyncService>().canHubPrint
+                              ? 'Bill được in trực tiếp tại máy chủ (qua wifi)'
+                              : 'Bill gửi lên Server sang máy chủ',
+                          style: const TextStyle(color: Color(0xFF2E7D32)),
+                        ),
+                      )
+                    else if (_printers.isEmpty)
                       Expanded(
                         child: Text(
                           _ps.hint,

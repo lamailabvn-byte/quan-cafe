@@ -13,8 +13,8 @@ bool get supabaseConfigured =>
     supabaseUrl.isNotEmpty && supabaseAnonKey.isNotEmpty;
 
 /// Phiên bản app (khớp với "version:" trong pubspec.yaml). Dùng để kiểm tra bản mới.
-const appVersion = '1.28.1';
-const appBuild = 51;
+const appVersion = '1.28.4';
+const appBuild = 54;
 
 /// Nơi để file update/version.json và file APK mới (cùng chỗ với bản web).
 /// Bản 1.28: địa chỉ máy POS trong quán (https, chứng chỉ thật) để app mở từ link
