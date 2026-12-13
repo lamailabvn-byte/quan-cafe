@@ -241,5 +241,76 @@ void main() {
     expect(HubRemote.isHubHost('yenlancoffee.9-an-au.workers.dev'), false);
     expect(HubRemote.isHubHost('localhost'), false);
     expect(HubRemote.isHubHost('8.8.8.8'), false);
+    expect(HubRemote.isHubHost('yenlan.lamphongtro.vn'), false);
+    expect(HubRemote.isHubHost('pos.lamphongtro.vn'), false);
+  });
+
+  // ---------- Bản 1.28: link chung ----------
+
+  test('link chung: cho trang khác gọi vào (CORS + mạng nội bộ)', () async {
+    final c = HttpClient();
+    final req = await c.openUrl('OPTIONS', Uri.parse('$base/api/hub/info'));
+    req.headers
+      ..set('origin', 'https://yenlan.lamphongtro.vn')
+      ..set('access-control-request-method', 'POST')
+      ..set('access-control-request-headers', 'content-type, x-hub-token')
+      ..set('access-control-request-private-network', 'true');
+    final res = await req.close();
+    await res.drain<void>();
+    expect(res.statusCode, 204);
+    expect(res.headers.value('access-control-allow-origin'), '*');
+    expect(
+      res.headers.value('access-control-allow-headers'),
+      contains('x-hub-token'),
+    );
+    expect(res.headers.value('access-control-allow-private-network'), 'true');
+    c.close();
+    final info = await HubRemote.info(base);
+    expect(info['shop_id'], 'shop1');
+  });
+
+  test('link chung: xin vé bằng mã băm mật khẩu có sẵn trong máy', () async {
+    final s = (await pos.staffByUsername('an.nv'))!;
+    final r = await HubRemote.loginWithHash(base, s.id, s.passwordHash!);
+    expect(r.shopId, 'shop1');
+    await engineFor(r.token).run(); // vé dùng được
+    expect(
+      () => HubRemote.loginWithHash(base, s.id, 'sai'),
+      throwsA(isA<HubException>()),
+    );
+    expect(
+      () => HubRemote.loginWithHash(base, 'khong-co', s.passwordHash!),
+      throwsA(isA<HubException>()),
+    );
+  });
+
+  test('link chung: mở cổng https khi có chứng chỉ', () async {
+    final dir = await Directory.systemTemp.createTemp('hub_cert');
+    final p = await Process.run('openssl', [
+      'req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:P-256',
+      '-nodes', '-days', '2', '-subj', '/CN=localhost',
+      '-keyout', '${dir.path}/k.pem', '-out', '${dir.path}/c.pem',
+    ]);
+    expect(p.exitCode, 0, reason: '${p.stderr}');
+    await pos.setSetting(
+      'hub_cert_chain',
+      await File('${dir.path}/c.pem').readAsString(),
+    );
+    await pos.setSetting(
+      'hub_cert_key',
+      await File('${dir.path}/k.pem').readAsString(),
+    );
+    await hub.startSecure();
+    expect(hub.secureError, isNull);
+    expect(hub.secureRunning, true);
+    final c = HttpClient()..badCertificateCallback = (_, _, _) => true;
+    final req = await c.getUrl(
+      Uri.parse('https://127.0.0.1:${HubServer.securePort}/api/hub/info'),
+    );
+    final res = await req.close();
+    final body = await utf8.decodeStream(res);
+    expect(jsonDecode(body)['secure'], true);
+    c.close();
+    await dir.delete(recursive: true);
   });
 }

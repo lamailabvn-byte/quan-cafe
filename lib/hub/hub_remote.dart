@@ -123,6 +123,54 @@ class HubRemote implements SyncRemote {
     );
   }
 
+  /// Hỏi nhanh máy POS còn sống không (dùng để tự dò, chờ tối đa vài giây).
+  static Future<Map<String, dynamic>> info(
+    String base, {
+    http.Client? client,
+  }) async {
+    final c = client ?? http.Client();
+    try {
+      final r = await c
+          .get(Uri.parse('$base/api/hub/info'))
+          .timeout(const Duration(seconds: 4));
+      _check(r);
+      return Map<String, dynamic>.from(jsonDecode(r.body) as Map);
+    } finally {
+      if (client == null) c.close();
+    }
+  }
+
+  /// Xin vé bằng mã băm mật khẩu đã có trong máy (máy đã vào quán qua Supabase).
+  static Future<HubLogin> loginWithHash(
+    String base,
+    String staffId,
+    String passwordHash, {
+    http.Client? client,
+  }) async {
+    final c = client ?? http.Client();
+    try {
+      final r = await c
+          .post(
+            Uri.parse('$base/api/hub/login'),
+            headers: {'content-type': 'application/json'},
+            body: jsonEncode({
+              'staff_id': staffId,
+              'password_hash': passwordHash,
+            }),
+          )
+          .timeout(timeout);
+      _check(r);
+      final m = jsonDecode(utf8.decode(r.bodyBytes)) as Map;
+      return HubLogin(
+        shopId: m['shop_id'] as String,
+        token: m['token'] as String,
+        shopName: m['shop_name'] as String? ?? '',
+      );
+    } finally {
+      if (client == null) c.close();
+    }
+  }
+
   /// Địa chỉ máy chủ POS khi app web được mở từ chính máy POS (http://IP:cổng).
   /// Mở bằng link Cloudflare / localhost thì không phải chế độ máy chủ.
   static String? detectFromPage() {
@@ -139,7 +187,8 @@ class HubRemote implements SyncRemote {
     if (h == cloud ||
         h.endsWith('.workers.dev') ||
         h.endsWith('.pages.dev') ||
-        h.endsWith('.netlify.app')) {
+        h.endsWith('.netlify.app') ||
+        h.endsWith('lamphongtro.vn')) {
       return false;
     }
     // Địa chỉ trong mạng nội bộ: 192.168.x.x, 10.x.x.x, 172.16-31.x.x, hoặc tên máy .local
