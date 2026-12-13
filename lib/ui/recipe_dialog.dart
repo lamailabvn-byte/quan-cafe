@@ -9,12 +9,17 @@ import 'stock_screen.dart';
 /// Nhập công thức một món: 1 ly dùng bao nhiêu của từng nguyên liệu.
 /// Món có size: Tại chỗ, Mang về M, Mang về L nhập riêng (bỏ trống = dùng công thức
 /// tại chỗ; L bỏ trống thì dùng M).
-Future<void> showRecipeDialog(BuildContext context, Product product) {
+/// [readOnly]: chỉ xem (nhân viên chưa được cấp quyền "Nhập món").
+Future<void> showRecipeDialog(
+  BuildContext context,
+  Product product, {
+  bool readOnly = false,
+}) {
   return showDialog(
     context: context,
     builder: (_) => Provider.value(
       value: context.read<AppDatabase>(),
-      child: _RecipeDialog(product: product),
+      child: _RecipeDialog(product: product, readOnly: readOnly),
     ),
   );
 }
@@ -27,8 +32,9 @@ class _Line {
 }
 
 class _RecipeDialog extends StatefulWidget {
-  const _RecipeDialog({required this.product});
+  const _RecipeDialog({required this.product, this.readOnly = false});
   final Product product;
+  final bool readOnly;
 
   @override
   State<_RecipeDialog> createState() => _RecipeDialogState();
@@ -68,7 +74,9 @@ class _RecipeDialogState extends State<_RecipeDialog> {
       _costs = costs;
       _loaded = true;
       for (final s in _sizes) {
-        if (_lines[s]!.isEmpty && s == '') _lines[s]!.add(_Line(null, 0));
+        if (_lines[s]!.isEmpty && s == '' && !widget.readOnly) {
+          _lines[s]!.add(_Line(null, 0));
+        }
       }
     });
   }
@@ -84,9 +92,11 @@ class _RecipeDialogState extends State<_RecipeDialog> {
   static double? _num(String s) =>
       double.tryParse(s.trim().replaceAll(',', '.'));
 
+  bool _narrow = false;
+
   String _label(String s) => switch (s) {
-    'M' => 'Mang về M',
-    'L' => 'Mang về L',
+    'M' => _narrow ? 'M' : 'Mang về M',
+    'L' => _narrow ? 'L' : 'Mang về L',
     _ => _sized ? 'Tại chỗ' : 'Công thức',
   };
 
@@ -155,8 +165,22 @@ class _RecipeDialogState extends State<_RecipeDialog> {
     final emptyHere = lines.every(
       (l) => l.ingredientId == null || (_num(l.amount.text) ?? 0) <= 0,
     );
+    final ro = widget.readOnly;
+    _narrow = MediaQuery.sizeOf(context).width < 600;
     return AlertDialog(
-      title: Text('Công thức: ${widget.product.name}'),
+      insetPadding: _narrow
+          ? const EdgeInsets.symmetric(horizontal: 12, vertical: 24)
+          : const EdgeInsets.symmetric(horizontal: 40, vertical: 24),
+      contentPadding: _narrow
+          ? const EdgeInsets.fromLTRB(16, 12, 16, 8)
+          : const EdgeInsets.fromLTRB(24, 16, 24, 8),
+      title: Text(
+        'Công thức: ${widget.product.name}',
+        style: TextStyle(
+          fontSize: _narrow ? 19 : 22,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
       content: SizedBox(
         width: 520,
         child: !_loaded
@@ -196,7 +220,7 @@ class _RecipeDialogState extends State<_RecipeDialog> {
                           style: const TextStyle(color: Colors.black54),
                         ),
                       ),
-                    if (_size != '')
+                    if (_size != '' && !ro)
                       Wrap(
                         spacing: 8,
                         children: [
@@ -216,21 +240,62 @@ class _RecipeDialogState extends State<_RecipeDialog> {
                         ],
                       ),
                     const SizedBox(height: 8),
-                    if (active.isEmpty)
+                    if (ro && emptyHere && _size == '')
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 8),
+                        child: Text('Món này chưa có công thức.'),
+                      ),
+                    if (ro)
+                      for (final l in lines)
+                        if (l.ingredientId != null)
+                          Container(
+                            margin: const EdgeInsets.only(bottom: 6),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 10,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: const Color(0xFFCFD8E8),
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    byId[l.ingredientId]?.name ?? '?',
+                                    style: const TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                                Text(
+                                  '${l.amount.text} ${byId[l.ingredientId]?.unit ?? ''}',
+                                  style: const TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                    if (active.isEmpty && !ro)
                       const Padding(
                         padding: EdgeInsets.only(bottom: 8),
                         child: Text(
                           'Chưa có nguyên liệu nào. Bấm "Nguyên liệu mới" để thêm.',
                         ),
                       ),
-                    for (final l in lines)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              flex: 3,
-                              child: DropdownButtonFormField<String>(
+                    if (!ro)
+                      for (final l in lines)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Builder(
+                            builder: (context) {
+                              final dd = DropdownButtonFormField<String>(
                                 key: ValueKey(
                                   '${identityHashCode(l)}-${l.ingredientId}',
                                 ),
@@ -256,12 +321,8 @@ class _RecipeDialogState extends State<_RecipeDialog> {
                                 ],
                                 onChanged: (v) =>
                                     setState(() => l.ingredientId = v),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              flex: 2,
-                              child: TextField(
+                              );
+                              final amt = TextField(
                                 controller: l.amount,
                                 onChanged: (_) => setState(() {}),
                                 keyboardType:
@@ -273,57 +334,81 @@ class _RecipeDialogState extends State<_RecipeDialog> {
                                   suffixText: byId[l.ingredientId]?.unit,
                                   isDense: true,
                                 ),
-                              ),
-                            ),
-                            IconButton(
-                              tooltip: 'Bỏ dòng này',
-                              icon: const Icon(Icons.close),
-                              onPressed: () => setState(() {
-                                lines.remove(l);
-                              }),
-                            ),
-                          ],
+                              );
+                              final x = IconButton(
+                                tooltip: 'Bỏ dòng này',
+                                icon: const Icon(Icons.close),
+                                onPressed: () => setState(() {
+                                  lines.remove(l);
+                                }),
+                              );
+                              if (_narrow) {
+                                return Column(
+                                  children: [
+                                    dd,
+                                    const SizedBox(height: 6),
+                                    Row(
+                                      children: [
+                                        Expanded(child: amt),
+                                        x,
+                                      ],
+                                    ),
+                                  ],
+                                );
+                              }
+                              return Row(
+                                children: [
+                                  Expanded(flex: 3, child: dd),
+                                  const SizedBox(width: 8),
+                                  Expanded(flex: 2, child: amt),
+                                  x,
+                                ],
+                              );
+                            },
+                          ),
                         ),
+                    if (!ro)
+                      Wrap(
+                        spacing: 8,
+                        children: [
+                          OutlinedButton.icon(
+                            icon: const Icon(Icons.add),
+                            label: const Text('Thêm nguyên liệu'),
+                            onPressed: () =>
+                                setState(() => lines.add(_Line(null, 0))),
+                          ),
+                          TextButton.icon(
+                            icon: const Icon(Icons.add_box),
+                            label: const Text('Nguyên liệu mới'),
+                            onPressed: () {
+                              final empty = lines
+                                  .where((x) => x.ingredientId == null)
+                                  .firstOrNull;
+                              final line = empty ?? _Line(null, 0);
+                              if (empty == null)
+                                setState(() => lines.add(line));
+                              _newIngredient(line);
+                            },
+                          ),
+                        ],
                       ),
-                    Wrap(
-                      spacing: 8,
-                      children: [
-                        OutlinedButton.icon(
-                          icon: const Icon(Icons.add),
-                          label: const Text('Thêm nguyên liệu'),
-                          onPressed: () =>
-                              setState(() => lines.add(_Line(null, 0))),
-                        ),
-                        TextButton.icon(
-                          icon: const Icon(Icons.add_box),
-                          label: const Text('Nguyên liệu mới'),
-                          onPressed: () {
-                            final empty = lines
-                                .where((x) => x.ingredientId == null)
-                                .firstOrNull;
-                            final line = empty ?? _Line(null, 0);
-                            if (empty == null) setState(() => lines.add(line));
-                            _newIngredient(line);
-                          },
-                        ),
-                      ],
-                    ),
                     const SizedBox(height: 12),
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFE8F5E9),
-                        borderRadius: BorderRadius.circular(10),
+                    if (!ro)
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFE8F5E9),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          cost > 0
+                              ? 'Giá vốn 1 ${widget.product.isTopping ? 'phần' : widget.product.unit}: '
+                                    '${formatMoney(cost)}đ · bán ${formatMoney(_price)}đ'
+                                    ' · lời ${formatMoney(_price - cost)}đ'
+                              : 'Giá vốn: nhập kho có "Tổng tiền cả lô" thì app tự tính.',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
                       ),
-                      child: Text(
-                        cost > 0
-                            ? 'Giá vốn 1 ${widget.product.isTopping ? 'phần' : widget.product.unit}: '
-                                  '${formatMoney(cost)}đ · bán ${formatMoney(_price)}đ'
-                                  ' · lời ${formatMoney(_price - cost)}đ'
-                            : 'Giá vốn: nhập kho có "Tổng tiền cả lô" thì app tự tính.',
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                    ),
                   ],
                 ),
               ),
@@ -331,12 +416,13 @@ class _RecipeDialogState extends State<_RecipeDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Hủy'),
+          child: Text(ro ? 'Đóng' : 'Hủy'),
         ),
-        FilledButton(
-          onPressed: _loaded ? _save : null,
-          child: const Text('Lưu công thức'),
-        ),
+        if (!ro)
+          FilledButton(
+            onPressed: _loaded ? _save : null,
+            child: const Text('Lưu công thức'),
+          ),
       ],
     );
   }

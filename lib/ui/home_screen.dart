@@ -116,7 +116,10 @@ class HomeScreen extends StatelessWidget {
             ]
             .where(
               (i) =>
-                  auth.can(i.$1) &&
+                  // Nhập món: ai bán hàng cũng xem được thực đơn + công thức,
+                  // sửa thì phải có quyền "Nhập món, sửa giá, sửa công thức".
+                  (auth.can(i.$1) ||
+                      (i.$3 == 'Nhập món' && auth.can(Permission.sell))) &&
                   (i.$3 != 'Nhật ký thao tác' || auth.isOwner),
             )
             .toList();

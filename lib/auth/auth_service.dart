@@ -285,7 +285,7 @@ enum Permission {
   discount('Giảm giá'),
   checkIn('Chấm công'),
   pickShift('Xem / đăng ký lịch làm'),
-  manageMenu('Nhập món, sửa giá'),
+  manageMenu('Sửa món, giá và công thức (không có thì chỉ xem)'),
   manageStock('Nhập kho'),
   viewReports('Xem doanh thu, báo cáo'),
   cashBook('Sổ thu chi, xem lời lỗ'),

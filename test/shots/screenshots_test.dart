@@ -352,6 +352,14 @@ void main() {
     'c_nhap_kho': (phone, () => const StockScreen()),
     'n_nguyen_lieu': (tablet, () => const StockScreen()),
     'n_kiem_kho': (phone, () => const StockCountScreen()),
+    'n_cong_thuc_dt': (
+      phone,
+      () => _DialogHost((c) => showRecipeDialog(c, traSua)),
+    ),
+    'n_cong_thuc_xem': (
+      phone,
+      () => _DialogHost((c) => showRecipeDialog(c, traSua, readOnly: true)),
+    ),
     'n_them_nguyen_lieu': (
       phone,
       () => _DialogHost((c) => showIngredientDialog(c)),
