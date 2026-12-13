@@ -61,6 +61,12 @@ jobs:
         if: steps.check.outputs.need == 'true'
         run: |
           set -euo pipefail
+          # Token dán vào secret hay dính khoảng trắng / xuống dòng / chữ "Bearer": bỏ đi.
+          T=$(printf '%s' "$CF_DNS_API_TOKEN" | sed 's/^[[:space:]]*\(Bearer[[:space:]]*\)\{0,1\}//' | tr -d '[:space:]')
+          echo "::add-mask::$T"
+          export CF_DNS_API_TOKEN="$T"
+          V=$(curl -sS https://api.cloudflare.com/client/v4/user/tokens/verify -H "Authorization: Bearer $T" | python3 -c 'import json,sys; r=json.load(sys.stdin); print(r.get("success"), (r.get("result") or {}).get("status"), [e.get("message") for e in r.get("errors",[])])')
+          echo "Kiểm tra token Cloudflare: $V (độ dài ${#T})"
           gh release download v4.21.0 --repo go-acme/lego --pattern '*_linux_amd64.tar.gz' --dir /tmp/lego
           tar -xzf /tmp/lego/*.tar.gz -C /tmp/lego lego
           # lego v4 bắt có email tài khoản ACME; Let's Encrypt không còn gửi mail nhắc hạn.
