@@ -12,6 +12,10 @@ name: Chứng chỉ máy POS (https link chung)
 on:
   schedule:
     - cron: "17 19 * * 1" # thứ Hai 2:17 sáng giờ VN
+  # Chạy thử trên branch khi sửa chính file này (workflow chưa có trên main).
+  push:
+    branches: [claude/project-thread-ujj30f]
+    paths: [.github/workflows/pos-cert.yml]
   workflow_dispatch:
     inputs:
       ep_cap_moi:
