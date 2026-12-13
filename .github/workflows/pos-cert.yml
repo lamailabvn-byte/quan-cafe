@@ -56,11 +56,12 @@ jobs:
             [ "$LEFT" -gt 30 ] && NEED=false
           fi
           echo "need=$NEED" >> "$GITHUB_OUTPUT"
+      # Giữ lego v4 (bản 5 đổi cách gõ lệnh).
       - name: Xin chứng chỉ (lego + DNS Cloudflare)
         if: steps.check.outputs.need == 'true'
         run: |
           set -euo pipefail
-          gh release download --repo go-acme/lego --pattern '*_linux_amd64.tar.gz' --dir /tmp/lego
+          gh release download v4.21.0 --repo go-acme/lego --pattern '*_linux_amd64.tar.gz' --dir /tmp/lego
           tar -xzf /tmp/lego/*.tar.gz -C /tmp/lego lego
           EMAIL_ARG=()
           [ -n "${ACME_EMAIL:-}" ] && EMAIL_ARG=(--email "$ACME_EMAIL")
