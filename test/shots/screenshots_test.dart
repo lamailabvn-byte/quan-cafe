@@ -287,6 +287,15 @@ void main() {
     debugDisableShadows = false;
     await tester.binding.setSurfaceSize(size);
     tester.view.physicalSize = size;
+    SyncBanner.debugState = name.contains('icon_cloud')
+        ? SyncState.cloud
+        : name.contains('icon_wifi')
+        ? SyncState.hub
+        : name.contains('icon_xoay')
+        ? SyncState.connecting
+        : name.startsWith('n_mat_mang')
+        ? SyncState.offline
+        : null;
     tester.view.devicePixelRatio = 1;
     await tester.pumpWidget(
       MultiProvider(
@@ -343,6 +352,17 @@ void main() {
       phone,
       () => const SyncBanner(debugOffline: true, child: TablesScreen()),
     ),
+    'n_mat_mang_1900': (
+      const Size(1900, 930),
+      () => const SyncBanner(debugOffline: true, child: TablesScreen()),
+    ),
+    'n_mat_mang_trang_chinh_dt': (
+      phone,
+      () => const SyncBanner(debugOffline: true, child: HomeScreen()),
+    ),
+    'n_icon_cloud_trang_chinh_dt': (phone, () => const HomeScreen()),
+    'n_icon_wifi_trang_chinh_dt': (phone, () => const HomeScreen()),
+    'n_icon_xoay_trang_chinh_dt': (phone, () => const HomeScreen()),
     '3c_goi_mon_1900': (
       const Size(1900, 930),
       () => OrderScreen(orderId: order7),
