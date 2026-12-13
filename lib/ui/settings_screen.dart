@@ -398,7 +398,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 Row(
                   children: [
-                    if (_printers.isEmpty)
+                    if (_printers.isEmpty &&
+                        context.watch<SyncService>().canHubPrint)
+                      // Bản 1.28: đang nối máy POS thì bill in thẳng ở máy POS.
+                      const Expanded(
+                        child: Text(
+                          'Đang nối máy POS: để "Không có", bill sẽ in ở máy tính tiền.',
+                          style: TextStyle(color: Color(0xFF2E7D32)),
+                        ),
+                      )
+                    else if (_printers.isEmpty)
                       Expanded(
                         child: Text(
                           _ps.hint,
