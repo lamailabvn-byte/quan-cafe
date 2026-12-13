@@ -63,9 +63,9 @@ jobs:
           set -euo pipefail
           gh release download v4.21.0 --repo go-acme/lego --pattern '*_linux_amd64.tar.gz' --dir /tmp/lego
           tar -xzf /tmp/lego/*.tar.gz -C /tmp/lego lego
-          EMAIL_ARG=()
-          [ -n "${ACME_EMAIL:-}" ] && EMAIL_ARG=(--email "$ACME_EMAIL")
-          /tmp/lego/lego --accept-tos "${EMAIL_ARG[@]}" --path /tmp/lego/data \
+          # lego v4 bắt có email tài khoản ACME; Let's Encrypt không còn gửi mail nhắc hạn.
+          EMAIL="${ACME_EMAIL:-admin@${HOST#*.}}"
+          /tmp/lego/lego --accept-tos --email "$EMAIL" --path /tmp/lego/data \
             --dns cloudflare --dns.resolvers 1.1.1.1:53 \
             --domains "$HOST" --key-type ec256 run
       - name: Ghi lên Supabase
