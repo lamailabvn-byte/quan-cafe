@@ -1,9 +1,11 @@
 import 'wipe_test_data.dart';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart'
+    show kIsWeb, defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import 'diag_section.dart';
 import 'hub_section.dart';
 
 import '../auth/auth_service.dart';
@@ -572,7 +574,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   label: const Text('Thử loa'),
                 ),
               ),
-              if (_viVoice == false && kIsWeb)
+              if (_viVoice == false &&
+                  (kIsWeb || defaultTargetPlatform == TargetPlatform.windows))
                 const Padding(
                   padding: EdgeInsets.only(top: 8),
                   child: Text(
@@ -580,7 +583,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     'của Google qua mạng. Mất mạng thì phát câu báo ghi âm sẵn.',
                   ),
                 ),
-              if (_viVoice == false && !kIsWeb)
+              if (_viVoice == false &&
+                  !kIsWeb &&
+                  defaultTargetPlatform != TargetPlatform.windows)
                 Container(
                   margin: const EdgeInsets.only(top: 8),
                   padding: const EdgeInsets.all(12),
@@ -600,6 +605,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               const _SyncSection(),
               const SizedBox(height: 24),
               const HubSection(),
+              const SizedBox(height: 24),
+              const DiagSection(),
               const SizedBox(height: 24),
               const WipeTestDataCard(),
               const SizedBox(height: 24),

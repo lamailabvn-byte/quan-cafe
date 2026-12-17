@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -482,19 +484,62 @@ Future<void> showPayment(BuildContext context, Order order) async {
     if (r.settings.name == OrderScreen.routeName) passedOrder = true;
     return false;
   });
-  var msg = '';
+  final o = await db.watchOrder(order.id).first;
+  final head =
+      'Đã thu ${formatMoney(o?.total ?? 0)}đ - ${order.tableLabel ?? ''}';
   final printer = PrinterService(db);
-  if (await printer.ready()) {
+  if (!await printer.ready()) {
+    messenger.showSnackBar(SnackBar(content: Text(head)));
+    return;
+  }
+  // In ở luồng riêng: máy in kẹt thì báo lỗi + nút In lại, màn hình vẫn dùng được.
+  Future<void> doPrint(String prefix) async {
+    var msg = prefix;
+    var failed = false;
     try {
       final r = await printer.printReceipt(order.id);
-      if (r != 'Đã in') msg = '. $r';
+      if (r != 'Đã in') msg = '$msg. $r';
     } catch (e) {
-      msg = '. Không in được: $e';
+      failed = true;
+      msg = '$msg. Không in được: ${_errText(e)}';
     }
+    messenger.hideCurrentSnackBar();
+    if (!failed) {
+      // Windows nhận lệnh nhưng máy in không ra giấy: báo cho nhân viên biết sớm.
+      unawaited(
+        printer.stuckWarning().then((w) {
+          if (w == null) return;
+          messenger.showSnackBar(
+            SnackBar(
+              content: Text(w),
+              duration: const Duration(seconds: 30),
+              backgroundColor: const Color(0xFFC62828),
+            ),
+          );
+        }),
+      );
+    }
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(msg),
+        duration: Duration(seconds: failed ? 30 : 4),
+        action: failed
+            ? SnackBarAction(
+                label: 'In lại',
+                onPressed: () =>
+                    doPrint('In lại phiếu ${order.tableLabel ?? ''}'),
+              )
+            : null,
+      ),
+    );
   }
-  final o = await db.watchOrder(order.id).first;
-  msg = 'Đã thu ${formatMoney(o?.total ?? 0)}đ - ${order.tableLabel ?? ''}$msg';
-  messenger.showSnackBar(SnackBar(content: Text(msg)));
+
+  await doPrint(head);
+}
+
+String _errText(Object e) {
+  final s = '$e';
+  return s.startsWith('Bad state: ') ? s.substring(11) : s;
 }
 
 class _PaymentDialog extends StatefulWidget {

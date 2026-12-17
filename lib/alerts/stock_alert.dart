@@ -7,6 +7,16 @@ import 'package:flutter_tts/flutter_tts.dart';
 import '../data/database.dart';
 import '../data/ingredient_store.dart';
 import 'web_audio_stub.dart' if (dart.library.js_interop) 'web_audio.dart';
+import 'win_audio_stub.dart' if (dart.library.ffi) 'win_audio.dart';
+
+/// App Windows: không dùng flutter_tts (thư viện báo kết quả sai luồng, có thể làm
+/// treo app; Windows tiếng Anh lại không có giọng Việt). Luôn đọc bằng giọng Việt
+/// online, mất mạng thì phát câu ghi âm sẵn. Âm thanh phát ở luồng riêng.
+bool get _isWindows =>
+    !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
+
+Future<bool> _play(String src, {double rate = 1.0}) =>
+    kIsWeb ? playAudioUrl(src, rate: rate) : playWinAudio(src);
 
 /// Cảnh báo hết nguyên liệu bằng âm thanh: tiếng bíp rồi đọc to bằng giọng tiếng Việt.
 /// Thêm: đọc "Bàn 5 đã thanh toán 85 nghìn" khi có đơn vừa thu tiền (mọi máy).
@@ -156,20 +166,24 @@ class StockAlert {
         '&tl=vi&q=${Uri.encodeQueryComponent(t)}';
   }
 
-  /// Bản web: máy không có giọng Việt thì đọc qua mạng, lỗi thì phát file ghi âm sẵn.
-  /// Trả về true nếu đã phát xong (không cần dùng giọng của máy).
-  Future<bool> _sayWeb(
+  /// Bản web (máy không có giọng Việt) và app Windows: đọc qua mạng, lỗi thì
+  /// phát file ghi âm sẵn. Trả về true nếu đã phát xong (không cần dùng giọng của máy).
+  Future<bool> _sayOnline(
     List<String> lines,
     bool out, {
     bool attention = true,
   }) async {
-    if (!kIsWeb) return false;
-    if (hasVietnamese == null) await checkVietnamese();
-    if (hasVietnamese == true) return false;
-    await playAudioUrl('assets/assets/sounds/ting.mp3');
+    if (_isWindows) {
+      hasVietnamese = false;
+    } else {
+      if (!kIsWeb) return false;
+      if (hasVietnamese == null) await checkVietnamese();
+      if (hasVietnamese == true) return false;
+    }
+    await _play('assets/assets/sounds/ting.mp3');
     var ok = true;
     for (final l in lines) {
-      ok = await playAudioUrl(
+      ok = await _play(
         onlineVoiceUrl(attention ? 'Chú ý. $l.' : '$l.'),
         rate: 0.9,
       );
@@ -177,7 +191,7 @@ class StockAlert {
       await Future<void>.delayed(const Duration(milliseconds: 500));
     }
     if (!ok && attention) {
-      await playAudioUrl(
+      await _play(
         out
             ? 'assets/assets/sounds/het_hang.mp3'
             : 'assets/assets/sounds/sap_hang.mp3',
@@ -249,6 +263,7 @@ class StockAlert {
 
   /// Kiểm tra máy có giọng tiếng Việt (cho màn Cài đặt).
   Future<bool?> checkVietnamese() async {
+    if (_isWindows) return hasVietnamese = false;
     try {
       await _prepare(_tts ??= FlutterTts());
     } catch (_) {}
@@ -276,7 +291,7 @@ class StockAlert {
     bool attention = true,
   }) async {
     try {
-      if (await _sayWeb(lines, out, attention: attention)) return;
+      if (await _sayOnline(lines, out, attention: attention)) return;
       await SystemSound.play(SystemSoundType.alert);
       final tts = _tts ??= FlutterTts();
       await _prepare(tts);

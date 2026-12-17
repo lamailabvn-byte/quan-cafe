@@ -4,6 +4,7 @@ import '../data/database.dart';
 import 'android_usb_printer.dart';
 import 'bridge_printer.dart';
 import 'escpos.dart';
+import '../diag/diag.dart';
 import 'windows_printer_stub.dart' if (dart.library.ffi) 'windows_printer.dart';
 
 class PrinterChoice {
@@ -95,7 +96,7 @@ class PrinterService {
   Future<List<PrinterChoice>> listPrinters() async {
     if (_isWindows) {
       return [
-        for (final n in WindowsPrinter.instance.listPrinters())
+        for (final n in await WindowsPrinter.listPrintersAsync())
           PrinterChoice(n, n),
       ];
     }
@@ -128,8 +129,38 @@ class PrinterService {
     } else if (_isAndroid) {
       await AndroidUsbPrinter.printRaw(name, bytes);
     } else {
-      WindowsPrinter.instance.printRaw(name, bytes);
+      Diag.step('in phiếu ra máy in "$name"');
+      try {
+        await WindowsPrinter.printRawAsync(name, bytes);
+        Diag.step('in xong');
+      } catch (e) {
+        Diag.step('in lỗi');
+        Diag.write('In lỗi ("$name"): $e');
+        rethrow;
+      }
     }
+  }
+
+  /// App Windows: vài giây sau khi in, xem lệnh in còn kẹt trong hàng chờ của
+  /// Windows không (phiếu không ra giấy, khởi động lại máy mới ra hết).
+  /// Trả về câu cảnh báo, hoặc null nếu bình thường / không kiểm tra được.
+  Future<String?> stuckWarning({
+    Duration after = const Duration(seconds: 12),
+  }) async {
+    if (!_isWindows) return null;
+    final name = await db.getSetting('printer_name');
+    if (name == null || name.isEmpty) return null;
+    await Future<void>.delayed(after);
+    final q = await WindowsPrinter.queueInfoAsync(name);
+    if (q == null) return null;
+    final (jobs, status) = q;
+    if (jobs == 0) return null;
+    final why = WindowsPrinter.statusText(status);
+    Diag.write(
+      'Máy in "$name" còn $jobs lệnh chưa in (trạng thái $status $why)',
+    );
+    return 'Máy in chưa in ra: còn $jobs phiếu kẹt trong máy'
+        '${why.isEmpty ? '' : ' ($why)'}. Kiểm tra nguồn, giấy, cáp USB của máy in';
   }
 
   /// In phiếu: [provisional] = phiếu tạm tính cho khách xem trước khi trả tiền.

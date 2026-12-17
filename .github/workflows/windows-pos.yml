@@ -5,7 +5,7 @@ name: App Windows (máy POS)
 
 on:
   push:
-    branches: [claude/project-thread-9cg5l0, claude/project-thread-kqf1ow, claude/project-thread-nc9vff, claude/project-thread-ujj30f]
+    branches: [claude/project-thread-qrtb3y, claude/project-thread-9cg5l0, claude/project-thread-kqf1ow, claude/project-thread-nc9vff, claude/project-thread-ujj30f]
     paths-ignore: ['**.md']
   workflow_dispatch:
     inputs:
