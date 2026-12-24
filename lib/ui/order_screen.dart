@@ -475,7 +475,7 @@ Future<void> showPayment(BuildContext context, Order order) async {
   final printer = PrinterService(db);
   final paid = await showDialog<_Paid>(
     context: context,
-    builder: (_) => _PaymentDialog(order: order, printer: printer),
+    builder: (_) => _PaymentDialog(order: order),
   );
   if (paid == null) return;
   // Đóng màn hình gọi món (và bảng hóa đơn nếu đang mở trên điện thoại), về sơ đồ bàn.
@@ -569,10 +569,8 @@ String _errText(Object e) {
 enum _Paid { withBill, noBill }
 
 class _PaymentDialog extends StatefulWidget {
-  const _PaymentDialog({required this.order, required this.printer});
+  const _PaymentDialog({required this.order});
   final Order order;
-
-  final PrinterService printer;
 
   @override
   State<_PaymentDialog> createState() => _PaymentDialogState();
@@ -585,18 +583,6 @@ class _PaymentDialogState extends State<_PaymentDialog> {
   final _given = TextEditingController();
   String _method = 'cash';
   bool _busy = false;
-
-  /// Máy này in được (có máy in, hoặc nhờ được máy tính tiền). Không in được
-  /// thì chỉ hiện một nút THANH TOÁN.
-  bool _canPrint = true;
-
-  @override
-  void initState() {
-    super.initState();
-    widget.printer.ready().then((v) {
-      if (mounted && !v) setState(() => _canPrint = false);
-    });
-  }
 
   int get _disc =>
       (int.tryParse(_discount.text) ?? 0).clamp(0, widget.order.subtotal);
@@ -662,7 +648,15 @@ class _PaymentDialogState extends State<_PaymentDialog> {
   Widget build(BuildContext context) {
     final change = _givenAmount - _total;
     return AlertDialog(
-      title: Text('Thanh toán ${widget.order.tableLabel ?? ''}'),
+      title: Row(
+        children: [
+          Expanded(child: Text('Thanh toán ${widget.order.tableLabel ?? ''}')),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Quay lại'),
+          ),
+        ],
+      ),
       content: SizedBox(
         width: 440,
         child: SingleChildScrollView(
@@ -805,7 +799,7 @@ class _PaymentDialogState extends State<_PaymentDialog> {
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
                   child: Text(
-                    'Kiểm tra tiền đã vào tài khoản rồi mới bấm Đã nhận.',
+                    'Kiểm tra tiền đã vào tài khoản rồi mới bấm nút dưới đây.',
                     style: TextStyle(color: Colors.grey.shade700),
                   ),
                 ),
@@ -814,7 +808,7 @@ class _PaymentDialogState extends State<_PaymentDialog> {
           ),
         ),
       ),
-      actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      actionsPadding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
       actions: [
         SizedBox(
           width: 440,
@@ -823,37 +817,26 @@ class _PaymentDialogState extends State<_PaymentDialog> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(switch (_method) {
-                'cash' => 'Đã nhận tiền mặt, chọn:',
-                'momo' => 'Đã nhận tiền MoMo, chọn:',
-                _ => 'Đã nhận chuyển khoản, chọn:',
+                'cash' => 'Đã nhận tiền mặt, in bill không?',
+                'momo' => 'Đã nhận tiền MoMo, in bill không?',
+                _ => 'Đã nhận chuyển khoản, in bill không?',
               }, style: const TextStyle(fontWeight: FontWeight.bold)),
               const SizedBox(height: 8),
-              if (_canPrint)
-                Row(
-                  children: [
-                    Expanded(
-                      child: _payButton(
-                        'KHÔNG IN',
-                        Icons.print_disabled,
-                        _Paid.noBill,
-                        outlined: true,
-                      ),
+              Row(
+                children: [
+                  Expanded(
+                    child: _payButton(
+                      'KHÔNG IN',
+                      Icons.print_disabled,
+                      _Paid.noBill,
+                      outlined: true,
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: _payButton('IN BILL', Icons.print, _Paid.withBill),
-                    ),
-                  ],
-                )
-              else
-                _payButton('THANH TOÁN', Icons.check_circle, _Paid.noBill),
-              const SizedBox(height: 6),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('Quay lại'),
-                ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _payButton('IN BILL', Icons.print, _Paid.withBill),
+                  ),
+                ],
               ),
             ],
           ),
