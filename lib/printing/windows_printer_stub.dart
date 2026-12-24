@@ -1,3 +1,5 @@
+class PrintQueueStuck implements Exception {}
+
 /// Bản thay thế cho nền tảng không có dart:ffi (web): không in trực tiếp được.
 class WindowsPrinter {
   WindowsPrinter._();
@@ -19,5 +21,8 @@ class WindowsPrinter {
   static Future<(int jobs, int status)?> queueInfoAsync(
     String printerName,
   ) async => null;
+  static Future<(int deleted, int left)> clearQueueAsync(
+    String printerName,
+  ) async => (0, 0);
   static String statusText(int s) => '';
 }

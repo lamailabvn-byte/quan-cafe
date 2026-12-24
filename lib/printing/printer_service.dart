@@ -7,6 +7,10 @@ import 'escpos.dart';
 import '../diag/diag.dart';
 import 'windows_printer_stub.dart' if (dart.library.ffi) 'windows_printer.dart';
 
+export 'windows_printer_stub.dart'
+    if (dart.library.ffi) 'windows_printer.dart'
+    show PrintQueueStuck;
+
 class PrinterChoice {
   const PrinterChoice(this.key, this.label);
   final String key; // giá trị lưu trong cài đặt
@@ -139,6 +143,33 @@ class PrinterService {
         rethrow;
       }
     }
+  }
+
+  /// Các máy in đang dùng trên máy này (hóa đơn và tem).
+  Future<Set<String>> _printerNames() async => {
+    for (final k in ['printer_name', 'label_printer_name'])
+      if ((await db.getSetting(k) ?? '').isNotEmpty) (await db.getSetting(k))!,
+  };
+
+  /// Có xem / xóa được hàng chờ in của máy này không (chỉ app Windows).
+  static bool get canClearQueue => _isWindows;
+
+  /// Xóa lệnh in đang chờ trên máy này. Trả về câu báo cho người dùng.
+  Future<String> clearQueue() async {
+    var deleted = 0, left = 0;
+    for (final n in await _printerNames()) {
+      final (d, l) = await WindowsPrinter.clearQueueAsync(n);
+      deleted += d;
+      left += l;
+    }
+    Diag.write('Xóa hàng chờ in: đã xóa $deleted, còn $left');
+    if (left > 0) {
+      return 'Đã xóa $deleted lệnh, còn $left lệnh chưa xóa được. '
+          'Tắt máy in, khởi động lại máy tính rồi xóa lại';
+    }
+    return deleted == 0
+        ? 'Không có lệnh in nào đang chờ'
+        : 'Đã xóa $deleted lệnh in cũ';
   }
 
   /// App Windows: vài giây sau khi in, xem lệnh in còn kẹt trong hàng chờ của

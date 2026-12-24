@@ -472,11 +472,12 @@ Future<void> showPayment(BuildContext context, Order order) async {
   final db = context.read<AppDatabase>();
   final nav = Navigator.of(context);
   final messenger = ScaffoldMessenger.of(context);
-  final paid = await showDialog<bool>(
+  final printer = PrinterService(db);
+  final paid = await showDialog<_Paid>(
     context: context,
-    builder: (_) => _PaymentDialog(order: order),
+    builder: (_) => _PaymentDialog(order: order, printer: printer),
   );
-  if (paid != true) return;
+  if (paid == null) return;
   // Đóng màn hình gọi món (và bảng hóa đơn nếu đang mở trên điện thoại), về sơ đồ bàn.
   var passedOrder = false;
   nav.popUntil((r) {
@@ -487,20 +488,35 @@ Future<void> showPayment(BuildContext context, Order order) async {
   final o = await db.watchOrder(order.id).first;
   final head =
       'Đã thu ${formatMoney(o?.total ?? 0)}đ - ${order.tableLabel ?? ''}';
-  final printer = PrinterService(db);
-  if (!await printer.ready()) {
+  if (paid == _Paid.noBill) {
     messenger.showSnackBar(SnackBar(content: Text(head)));
     return;
   }
+  // Xóa các phiếu cũ đang kẹt trong máy (không đụng tới đơn bán).
+  Future<bool> clearQueue() async {
+    String msg;
+    var ok = true;
+    try {
+      msg = await printer.clearQueue();
+    } catch (e) {
+      ok = false;
+      msg = 'Không xóa được lệnh in cũ: ${_errText(e)}';
+    }
+    messenger.showSnackBar(SnackBar(content: Text(msg)));
+    return ok;
+  }
+
   // In ở luồng riêng: máy in kẹt thì báo lỗi + nút In lại, màn hình vẫn dùng được.
   Future<void> doPrint(String prefix) async {
     var msg = prefix;
     var failed = false;
+    var stuck = false;
     try {
       final r = await printer.printReceipt(order.id);
       if (r != 'Đã in') msg = '$msg. $r';
     } catch (e) {
       failed = true;
+      stuck = e is PrintQueueStuck;
       msg = '$msg. Không in được: ${_errText(e)}';
     }
     messenger.hideCurrentSnackBar();
@@ -514,6 +530,11 @@ Future<void> showPayment(BuildContext context, Order order) async {
               content: Text(w),
               duration: const Duration(seconds: 30),
               backgroundColor: const Color(0xFFC62828),
+              action: SnackBarAction(
+                label: 'Xóa lệnh chờ',
+                textColor: Colors.white,
+                onPressed: clearQueue,
+              ),
             ),
           );
         }),
@@ -525,9 +546,11 @@ Future<void> showPayment(BuildContext context, Order order) async {
         duration: Duration(seconds: failed ? 30 : 4),
         action: failed
             ? SnackBarAction(
-                label: 'In lại',
-                onPressed: () =>
-                    doPrint('In lại phiếu ${order.tableLabel ?? ''}'),
+                label: stuck ? 'Xóa lệnh cũ, in lại' : 'In lại',
+                onPressed: () async {
+                  if (stuck && !await clearQueue()) return;
+                  await doPrint('In lại phiếu ${order.tableLabel ?? ''}');
+                },
               )
             : null,
       ),
@@ -542,9 +565,14 @@ String _errText(Object e) {
   return s.startsWith('Bad state: ') ? s.substring(11) : s;
 }
 
+/// Đã thu tiền: có in bill cho khách hay không.
+enum _Paid { withBill, noBill }
+
 class _PaymentDialog extends StatefulWidget {
-  const _PaymentDialog({required this.order});
+  const _PaymentDialog({required this.order, required this.printer});
   final Order order;
+
+  final PrinterService printer;
 
   @override
   State<_PaymentDialog> createState() => _PaymentDialogState();
@@ -557,6 +585,18 @@ class _PaymentDialogState extends State<_PaymentDialog> {
   final _given = TextEditingController();
   String _method = 'cash';
   bool _busy = false;
+
+  /// Máy này in được (có máy in, hoặc nhờ được máy tính tiền). Không in được
+  /// thì chỉ hiện một nút THANH TOÁN.
+  bool _canPrint = true;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.printer.ready().then((v) {
+      if (mounted && !v) setState(() => _canPrint = false);
+    });
+  }
 
   int get _disc =>
       (int.tryParse(_discount.text) ?? 0).clamp(0, widget.order.subtotal);
@@ -776,43 +816,103 @@ class _PaymentDialogState extends State<_PaymentDialog> {
       ),
       actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context, false),
-          child: const Text('Quay lại'),
-        ),
         SizedBox(
-          height: 52,
-          child: FilledButton.icon(
-            style: FilledButton.styleFrom(
-              backgroundColor: switch (_method) {
-                'cash' => AppColors.success,
-                'momo' => _momoColor,
-                _ => AppColors.primary,
-              },
-            ),
-            icon: const Icon(Icons.check_circle),
-            label: Text(switch (_method) {
-              'cash' => 'Thanh toán tiền mặt',
-              'momo' => 'Đã nhận MoMo',
-              _ => 'Đã nhận chuyển khoản',
-            }, style: const TextStyle(fontSize: 16)),
-            onPressed:
-                _busy ||
-                    (_method == 'cash' && _given.text.isNotEmpty && change < 0)
-                ? null
-                : () async {
-                    setState(() => _busy = true);
-                    final nav = Navigator.of(context);
-                    await context.read<AppDatabase>().payOrder(
-                      widget.order.id,
-                      discount: _disc,
-                      paymentMethod: _method,
-                    );
-                    nav.pop(true);
-                  },
+          width: 440,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(switch (_method) {
+                'cash' => 'Đã nhận tiền mặt, chọn:',
+                'momo' => 'Đã nhận tiền MoMo, chọn:',
+                _ => 'Đã nhận chuyển khoản, chọn:',
+              }, style: const TextStyle(fontWeight: FontWeight.bold)),
+              const SizedBox(height: 8),
+              if (_canPrint)
+                Row(
+                  children: [
+                    Expanded(
+                      child: _payButton(
+                        'KHÔNG IN',
+                        Icons.print_disabled,
+                        _Paid.noBill,
+                        outlined: true,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _payButton('IN BILL', Icons.print, _Paid.withBill),
+                    ),
+                  ],
+                )
+              else
+                _payButton('THANH TOÁN', Icons.check_circle, _Paid.noBill),
+              const SizedBox(height: 6),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Quay lại'),
+                ),
+              ),
+            ],
           ),
         ),
       ],
+    );
+  }
+
+  Future<void> _pay(_Paid result) async {
+    setState(() => _busy = true);
+    final nav = Navigator.of(context);
+    await context.read<AppDatabase>().payOrder(
+      widget.order.id,
+      discount: _disc,
+      paymentMethod: _method,
+    );
+    nav.pop(result);
+  }
+
+  /// Nút thu tiền xong rồi in / không in bill.
+  Widget _payButton(
+    String label,
+    IconData icon,
+    _Paid result, {
+    bool outlined = false,
+  }) {
+    final color = switch (_method) {
+      'cash' => AppColors.success,
+      'momo' => _momoColor,
+      _ => AppColors.primary,
+    };
+    final short =
+        _method == 'cash' && _given.text.isNotEmpty && _givenAmount < _total;
+    final onPressed = _busy || short ? null : () => _pay(result);
+    final text = FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Text(
+        label,
+        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+      ),
+    );
+    return SizedBox(
+      height: 60,
+      child: outlined
+          ? OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: color,
+                side: BorderSide(color: color, width: 2),
+              ),
+              onPressed: onPressed,
+              icon: Icon(icon),
+              label: text,
+            )
+          : FilledButton.icon(
+              style: FilledButton.styleFrom(backgroundColor: color),
+              onPressed: onPressed,
+              icon: Icon(icon),
+              label: text,
+            ),
     );
   }
 

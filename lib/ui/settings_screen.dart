@@ -170,6 +170,38 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  Future<void> _clearQueue() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Xóa lệnh in đang chờ?'),
+        content: const Text(
+          'Các phiếu chưa in ra giấy trên máy này sẽ bị xóa. Đơn bán và doanh thu '
+          'vẫn giữ nguyên, cần phiếu nào thì vào Lịch sử bán để in lại.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Quay lại'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Xóa'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    String msg;
+    try {
+      msg = await _ps.clearQueue();
+    } catch (e) {
+      msg = 'Không xóa được: $e';
+    }
+    messenger.showSnackBar(SnackBar(content: Text(msg)));
+  }
+
   Future<void> _testPrint() async {
     final m = ScaffoldMessenger.of(context);
     await _save();
@@ -457,6 +489,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   icon: const Icon(Icons.print),
                   label: const Text('In thử'),
                 ),
+                if (PrinterService.canClearQueue) ...[
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    onPressed: _clearQueue,
+                    icon: const Icon(Icons.delete_sweep),
+                    label: const Text('Xóa lệnh in đang chờ'),
+                  ),
+                ],
                 const SizedBox(height: 24),
                 Text(
                   'Máy in tem dán ly',
