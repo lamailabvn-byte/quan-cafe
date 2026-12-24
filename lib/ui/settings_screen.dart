@@ -1,9 +1,11 @@
 import 'wipe_test_data.dart';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart'
+    show kIsWeb, defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import 'diag_section.dart';
 import 'hub_section.dart';
 
 import '../auth/auth_service.dart';
@@ -166,6 +168,38 @@ class _SettingsScreenState extends State<SettingsScreen> {
     } catch (e) {
       m.showSnackBar(SnackBar(content: Text('Không kiểm tra được: $e')));
     }
+  }
+
+  Future<void> _clearQueue() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Xóa lệnh in đang chờ?'),
+        content: const Text(
+          'Các phiếu chưa in ra giấy trên máy này sẽ bị xóa. Đơn bán và doanh thu '
+          'vẫn giữ nguyên, cần phiếu nào thì vào Lịch sử bán để in lại.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Quay lại'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Xóa'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    String msg;
+    try {
+      msg = await _ps.clearQueue();
+    } catch (e) {
+      msg = 'Không xóa được: $e';
+    }
+    messenger.showSnackBar(SnackBar(content: Text(msg)));
   }
 
   Future<void> _testPrint() async {
@@ -455,6 +489,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   icon: const Icon(Icons.print),
                   label: const Text('In thử'),
                 ),
+                if (PrinterService.canClearQueue) ...[
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    onPressed: _clearQueue,
+                    icon: const Icon(Icons.delete_sweep),
+                    label: const Text('Xóa lệnh in đang chờ'),
+                  ),
+                ],
                 const SizedBox(height: 24),
                 Text(
                   'Máy in tem dán ly',
@@ -572,7 +614,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   label: const Text('Thử loa'),
                 ),
               ),
-              if (_viVoice == false && kIsWeb)
+              if (_viVoice == false &&
+                  (kIsWeb || defaultTargetPlatform == TargetPlatform.windows))
                 const Padding(
                   padding: EdgeInsets.only(top: 8),
                   child: Text(
@@ -580,7 +623,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     'của Google qua mạng. Mất mạng thì phát câu báo ghi âm sẵn.',
                   ),
                 ),
-              if (_viVoice == false && !kIsWeb)
+              if (_viVoice == false &&
+                  !kIsWeb &&
+                  defaultTargetPlatform != TargetPlatform.windows)
                 Container(
                   margin: const EdgeInsets.only(top: 8),
                   padding: const EdgeInsets.all(12),
@@ -600,6 +645,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               const _SyncSection(),
               const SizedBox(height: 24),
               const HubSection(),
+              const SizedBox(height: 24),
+              const DiagSection(),
               const SizedBox(height: 24),
               const WipeTestDataCard(),
               const SizedBox(height: 24),

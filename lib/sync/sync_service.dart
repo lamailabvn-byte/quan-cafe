@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config.dart';
 import '../data/database.dart';
+import '../diag/diag.dart';
 import '../hub/hub_remote.dart';
 import '../ui/hub_section.dart' show hubHostPlatform;
 import 'supabase_remote.dart';
@@ -733,6 +734,9 @@ class SyncService extends ChangeNotifier {
     _startFast();
     _running = true;
     notifyListeners();
+    Diag.step(
+      _useHub ? 'đồng bộ qua máy chủ trong quán' : 'đồng bộ với server',
+    );
     try {
       lastResult =
           await (_useHub && _hubTok != null
@@ -747,7 +751,9 @@ class SyncService extends ChangeNotifier {
               .run(pullOnly: pullOnly, pushOnly: pushOnly);
       lastSyncAt = DateTime.now();
       lastError = null;
+      Diag.step('đồng bộ xong');
     } catch (e) {
+      Diag.step('đồng bộ lỗi');
       if (viaHub) {
         // Máy POS lỗi / mất wifi: chuyển về Supabase và thử lại ngay, không báo lỗi.
         if (e is HubException && e.status == 401) {

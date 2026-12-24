@@ -12,9 +12,7 @@ Future<void> migrateOldSupportDir() async {
     final dir = await getApplicationSupportDirectory();
     final now = File('${dir.path}\\shared_preferences.json');
     if (now.existsSync()) return;
-    final old = File(
-      '${dir.parent.path}\\quan_cafe\\shared_preferences.json',
-    );
+    final old = File('${dir.parent.path}\\quan_cafe\\shared_preferences.json');
     if (!old.existsSync()) return;
     dir.createSync(recursive: true);
     old.copySync(now.path);

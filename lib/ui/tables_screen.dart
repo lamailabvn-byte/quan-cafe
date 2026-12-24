@@ -10,6 +10,7 @@ import 'order_pos.dart' show PosButton, PosColors;
 import 'order_screen.dart';
 import 'report_screen.dart';
 import 'theme.dart';
+import 'sync_banner.dart';
 
 /// Sơ đồ bàn: bấm vào bàn để gọi món. Bàn có khách hiện tổng tiền và thời gian ngồi.
 class TablesScreen extends StatefulWidget {
@@ -57,7 +58,10 @@ class _TablesScreenState extends State<TablesScreen> {
     if (MediaQuery.sizeOf(context).width >= 900) return _pos(context);
     final db = context.read<AppDatabase>();
     return Scaffold(
-      appBar: AppBar(title: const Text('Bán hàng')),
+      appBar: AppBar(
+        title: const Text('Bán hàng'),
+        actions: const [SyncStatusIcon(size: 22), SizedBox(width: 8)],
+      ),
       floatingActionButton: FloatingActionButton.extended(
         icon: const Icon(Icons.takeout_dining),
         label: const Text('Mang về'),
@@ -206,6 +210,7 @@ class _TablesScreenState extends State<TablesScreen> {
                                 ),
                               ),
                             ),
+                            const SyncStatusIcon(size: 24),
                           ],
                         ),
                         const Divider(color: Colors.white54, height: 20),

@@ -25,6 +25,7 @@ import 'today_screen.dart';
 import 'activity_log_screen.dart';
 import 'settings_screen.dart';
 import 'shift_lock_watcher.dart';
+import 'sync_banner.dart';
 
 /// Trang chính: hiện các chức năng theo quyền.
 class HomeScreen extends StatelessWidget {
@@ -116,7 +117,10 @@ class HomeScreen extends StatelessWidget {
             ]
             .where(
               (i) =>
-                  auth.can(i.$1) &&
+                  // Nhập món: ai bán hàng cũng xem được thực đơn + công thức,
+                  // sửa thì phải có quyền "Nhập món, sửa giá, sửa công thức".
+                  (auth.can(i.$1) ||
+                      (i.$3 == 'Nhập món' && auth.can(Permission.sell))) &&
                   (i.$3 != 'Nhật ký thao tác' || auth.isOwner),
             )
             .toList();
@@ -264,13 +268,22 @@ class _Header extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          'Xin chào, $name',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 20,
-                            fontWeight: FontWeight.w700,
-                          ),
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                'Xin chào, $name',
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 2),
+                            const SyncStatusIcon(size: 20),
+                          ],
                         ),
                         Text(
                           '${weekdayNames[now.weekday - 1]}, ${fmtDate(now)}',

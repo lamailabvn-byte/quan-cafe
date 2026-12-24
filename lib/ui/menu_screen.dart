@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../auth/auth_service.dart';
 import '../data/database.dart';
 import '../data/ingredient_store.dart';
 import '../printing/money.dart';
@@ -14,16 +15,25 @@ class MenuScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final db = context.read<AppDatabase>();
+    final canEdit = context.read<AuthService>().can(Permission.manageMenu);
     return Scaffold(
-      appBar: AppBar(title: const Text('Nhập món')),
-      floatingActionButton: FloatingActionButton.extended(
-        icon: const Icon(Icons.create_new_folder),
-        label: const Text('Thêm mục Cha'),
-        onPressed: () async {
-          final name = await askText(context, 'Thêm mục Cha', 'VD: Bánh ngọt');
-          if (name != null) await db.addCategory(name);
-        },
+      appBar: AppBar(
+        title: Text(canEdit ? 'Nhập món' : 'Thực đơn & công thức (chỉ xem)'),
       ),
+      floatingActionButton: !canEdit
+          ? null
+          : FloatingActionButton.extended(
+              icon: const Icon(Icons.create_new_folder),
+              label: const Text('Thêm mục Cha'),
+              onPressed: () async {
+                final name = await askText(
+                  context,
+                  'Thêm mục Cha',
+                  'VD: Bánh ngọt',
+                );
+                if (name != null) await db.addCategory(name);
+              },
+            ),
       body: StreamBuilder<List<Category>>(
         stream: db.watchCategories(),
         builder: (context, catSnap) => StreamBuilder<List<Product>>(
@@ -73,6 +83,7 @@ class _CategoryNode extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final canEdit = context.read<AuthService>().can(Permission.manageMenu);
     final db = context.read<AppDatabase>();
     final children = all.where((c) => c.parentId == category.id).toList();
     final items = products.where((p) => p.categoryId == category.id).toList();
@@ -89,41 +100,44 @@ class _CategoryNode extends StatelessWidget {
           ),
         ),
         subtitle: Text('${children.length} danh mục con, ${items.length} món'),
-        trailing: PopupMenuButton<String>(
-          onSelected: (v) async {
-            switch (v) {
-              case 'product':
-                await showProductDialog(context, categoryId: category.id);
-              case 'sub':
-                final n = await askText(
-                  context,
-                  'Thêm danh mục con trong "${category.name}"',
-                  'Tên danh mục (VD: Cà phê, Trà)',
-                );
-                if (n != null) await db.addCategory(n, parentId: category.id);
-              case 'rename':
-                final n = await askText(
-                  context,
-                  'Đổi tên',
-                  'Tên mới',
-                  initial: category.name,
-                );
-                if (n != null) await db.renameCategory(category.id, n);
-              case 'delete':
-                final err = await db.deleteCategory(category.id);
-                if (err != null && context.mounted) {
-                  ScaffoldMessenger.of(context)
-                      .showSnackBar(SnackBar(content: Text(err)));
-                }
-            }
-          },
-          itemBuilder: (_) => const [
-            PopupMenuItem(value: 'product', child: Text('Thêm món')),
-            PopupMenuItem(value: 'sub', child: Text('Thêm danh mục con')),
-            PopupMenuItem(value: 'rename', child: Text('Đổi tên')),
-            PopupMenuItem(value: 'delete', child: Text('Xóa')),
-          ],
-        ),
+        trailing: !context.read<AuthService>().can(Permission.manageMenu)
+            ? null
+            : PopupMenuButton<String>(
+                onSelected: (v) async {
+                  switch (v) {
+                    case 'product':
+                      await showProductDialog(context, categoryId: category.id);
+                    case 'sub':
+                      final n = await askText(
+                        context,
+                        'Thêm danh mục con trong "${category.name}"',
+                        'Tên danh mục (VD: Cà phê, Trà)',
+                      );
+                      if (n != null)
+                        await db.addCategory(n, parentId: category.id);
+                    case 'rename':
+                      final n = await askText(
+                        context,
+                        'Đổi tên',
+                        'Tên mới',
+                        initial: category.name,
+                      );
+                      if (n != null) await db.renameCategory(category.id, n);
+                    case 'delete':
+                      final err = await db.deleteCategory(category.id);
+                      if (err != null && context.mounted) {
+                        ScaffoldMessenger.of(context)
+                            .showSnackBar(SnackBar(content: Text(err)));
+                      }
+                  }
+                },
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: 'product', child: Text('Thêm món')),
+                  PopupMenuItem(value: 'sub', child: Text('Thêm danh mục con')),
+                  PopupMenuItem(value: 'rename', child: Text('Đổi tên')),
+                  PopupMenuItem(value: 'delete', child: Text('Xóa')),
+                ],
+              ),
         children: [
           for (final c in children)
             _CategoryNode(
@@ -170,16 +184,19 @@ class _CategoryNode extends StatelessWidget {
                           ? Colors.green.shade700
                           : null,
                     ),
-                    onPressed: () => showRecipeDialog(context, p),
+                    onPressed: () =>
+                        showRecipeDialog(context, p, readOnly: !canEdit),
                   ),
-                  const Icon(Icons.edit),
+                  if (canEdit) const Icon(Icons.edit),
                 ],
               ),
-              onTap: () => showProductDialog(
-                context,
-                categoryId: category.id,
-                product: p,
-              ),
+              onTap: canEdit
+                  ? () => showProductDialog(
+                      context,
+                      categoryId: category.id,
+                      product: p,
+                    )
+                  : () => showRecipeDialog(context, p, readOnly: true),
             ),
           if (children.isEmpty && items.isEmpty)
             const ListTile(

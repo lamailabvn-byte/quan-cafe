@@ -5,7 +5,7 @@ name: App Windows (máy POS)
 
 on:
   push:
-    branches: [claude/project-thread-9cg5l0, claude/project-thread-kqf1ow, claude/project-thread-nc9vff, claude/project-thread-ujj30f]
+    branches: [claude/project-thread-v7vg9f, claude/project-thread-qrtb3y, claude/project-thread-9cg5l0, claude/project-thread-kqf1ow, claude/project-thread-nc9vff, claude/project-thread-ujj30f]
     paths-ignore: ['**.md']
   workflow_dispatch:
     inputs:
@@ -56,6 +56,29 @@ jobs:
       - run: flutter --version
       - run: flutter config --enable-windows-desktop
       - run: flutter pub get
+      # Máy in ảo đang tạm dừng = máy in hết giấy: thử chặn dồn lệnh, xóa hàng chờ, file .bat.
+      - name: Thử hàng chờ in thật của Windows
+        shell: pwsh
+        run: |
+          Set-Service Spooler -StartupType Automatic; Start-Service Spooler
+          Get-PrinterDriver | Format-Table Name
+          $drv = (Get-PrinterDriver | Select-Object -First 1).Name
+          if (-not $drv) { Add-PrinterDriver -Name 'Generic / Text Only'; $drv = 'Generic / Text Only' }
+          Add-PrinterPort -Name 'C:\thu-in.prn' -ErrorAction SilentlyContinue
+          Add-Printer -Name 'MayInThu' -DriverName $drv -PortName 'C:\thu-in.prn'
+          $p = Get-CimInstance Win32_Printer -Filter "Name='MayInThu'"
+          Invoke-CimMethod -InputObject $p -MethodName Pause | Out-Null
+          $env:MAY_IN_THU = 'MayInThu'
+          flutter test tool/dev/windows_queue_test.dart
+          if ($LASTEXITCODE) { throw 'Thử hàng chờ in bị lỗi' }
+          $n = @(Get-PrintJob -PrinterName MayInThu).Count
+          if ($n -lt 1) { throw "Cần có lệnh kẹt để thử .bat, đang có $n" }
+          cmd /c "tool\windows\3-xoa-lenh-in-ket.bat < nul"
+          if ((Get-Service Spooler).Status -ne 'Running') { throw 'Dịch vụ in chưa chạy lại' }
+          $n = @(Get-PrintJob -PrinterName MayInThu).Count
+          if ($n -ne 0) { throw ".bat chưa xóa hết, còn $n" }
+          'Hàng chờ in + .bat OK'
+          exit 0
       - run: flutter build windows --release
       - uses: actions/download-artifact@v4
         with:

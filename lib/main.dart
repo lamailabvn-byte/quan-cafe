@@ -9,6 +9,7 @@ import 'config.dart';
 import 'data/connection/reset_native.dart'
     if (dart.library.js_interop) 'data/connection/reset_web.dart';
 import 'data/database.dart';
+import 'diag/diag.dart';
 import 'hub/hub_server.dart';
 import 'sync/print_relay.dart';
 import 'sync/sync_service.dart';
@@ -30,6 +31,8 @@ final navigatorKey = GlobalKey<NavigatorState>();
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // App Windows: nhật ký treo / lỗi / phím bấm (xem ở Cài đặt > Chẩn đoán máy).
+  Diag.start();
   // App Windows: có bản mới đã tải sẵn thì cài trước khi mở (app tự mở lại).
   if (await WindowsUpdater.applyPendingOnStart()) {
     exit(0);
