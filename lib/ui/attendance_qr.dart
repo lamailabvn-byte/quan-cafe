@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:provider/provider.dart';
@@ -110,9 +111,28 @@ class _AttendanceScanScreenState extends State<AttendanceScanScreen> {
     formats: const [BarcodeFormat.qrCode],
   );
   bool _done = false;
+  bool _slow = false;
+  Timer? _slowTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    if (kIsWeb) {
+      // Bản 1.28.9: bộ đọc mã nằm sẵn trong app (web/zxing_reader.js + .wasm).
+      // Trước đây iPhone phải tải từ jsdelivr, mạng chặn thì camera lên hình mà
+      // không đọc được mã; Android dùng bộ đọc của máy, máy thiếu thì cũng im lặng.
+      MobileScannerPlatform.instance
+        ..setBarcodeLibraryScriptUrl('zxing_reader.js')
+        ..setWebBarcodeReader(WebBarcodeReader.zxingWasm);
+    }
+    _slowTimer = Timer(const Duration(seconds: 10), () {
+      if (mounted) setState(() => _slow = true);
+    });
+  }
 
   @override
   void dispose() {
+    _slowTimer?.cancel();
     _ctrl.dispose();
     super.dispose();
   }
@@ -141,42 +161,66 @@ class _AttendanceScanScreenState extends State<AttendanceScanScreen> {
               child: Padding(
                 padding: const EdgeInsets.all(24),
                 child: Text(
-                  'Không mở được camera. Cho phép app dùng camera rồi thử lại.\n($error)',
+                  scanErrorText(error),
                   textAlign: TextAlign.center,
                   style: const TextStyle(color: Colors.white),
                 ),
               ),
             ),
           ),
-          Center(
-            child: Container(
-              width: 250,
-              height: 250,
-              decoration: BoxDecoration(
-                border: Border.all(color: Colors.white, width: 3),
-                borderRadius: BorderRadius.circular(20),
-              ),
-            ),
-          ),
-          const Positioned(
-            left: 0,
-            right: 0,
-            bottom: 48,
-            child: Text(
-              'Đưa camera vào mã QR trên máy của quán',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
+          // Đang báo lỗi thì ẩn khung ngắm + câu hướng dẫn để khỏi đè chữ.
+          ValueListenableBuilder(
+            valueListenable: _ctrl,
+            builder: (context, state, _) => state.error != null
+                ? const SizedBox.shrink()
+                : Stack(
+                    children: [
+                      Center(
+                        child: Container(
+                          width: 250,
+                          height: 250,
+                          decoration: BoxDecoration(
+                            border: Border.all(color: Colors.white, width: 3),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        left: 16,
+                        right: 16,
+                        bottom: 48,
+                        child: Text(
+                          _slow
+                              ? 'Chưa đọc được mã. Đưa máy lại gần cho mã nằm gọn trong khung, '
+                                    'giữ yên và tránh bị chói màn hình.'
+                              : 'Đưa camera vào mã QR trên máy của quán',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
           ),
         ],
       ),
     );
   }
 }
+
+/// Câu báo khi màn quét không chạy được, theo đúng nguyên nhân.
+String scanErrorText(MobileScannerException error) => switch (error.errorCode) {
+  MobileScannerErrorCode.permissionDenied =>
+    'App chưa được phép dùng camera. Mở cài đặt trình duyệt, cho phép '
+        'camera cho trang này rồi quét lại.',
+  MobileScannerErrorCode.unsupported =>
+    'Trình duyệt không cho dùng camera ở trang này. Mở app bằng link '
+        'https://yenlan.lamphongtro.vn rồi quét lại.',
+  _ => 'Chưa mở được phần quét mã. Đóng app, mở lại rồi quét lại.\n($error)',
+};
 
 /// Quét mã rồi vào / ra ca cho người đang đăng nhập. Trả về câu báo kết quả.
 Future<String?> scanAndCheck(
